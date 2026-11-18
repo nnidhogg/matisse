@@ -8,7 +8,8 @@ encoder.json and vocab.bpe; the two share the pattern and special token, and the
 r50k_base, as tiktoken does. The rank files of GPT-2, cl100k_base and o200k_base are fetched from the URLs tiktoken
 reads them from and held to the SHA-256 tiktoken pins; Llama 3's is distributed by Meta under its own license and is
 read from a file the caller names, with load_encoding(). A Hugging Face tokenizer.json is read under the pattern its
-pre-tokenizer runs, with load_tokenizer_json().
+pre-tokenizer runs, with load_tokenizer_json(), which also reads a file under a pattern no rank file is published under,
+tekken, named by its pattern alone, which get_encoding() does not know.
 """
 
 from __future__ import annotations
@@ -28,14 +29,14 @@ class Source:
     tokenizer: str
     """The pattern's name in matisse, as lookup::tokenizer() knows it."""
 
-    file: str
-    """The rank file's name, the last part of its URL."""
+    file: str | None
+    """The rank file's name, the last part of its URL, None for a pattern no rank file is published under."""
 
     url: str | None
     """The URL tiktoken reads the rank file from, None when no vendor publishes one to fetch."""
 
-    sha256: str
-    """The SHA-256 of the pinned rank file, which the shipped report is held to."""
+    sha256: str | None
+    """The SHA-256 of the pinned rank file, which the shipped report is held to, None when there is none."""
 
     width: int
     """The widest window of the pattern's report, as the shipped report is decided."""
@@ -77,6 +78,19 @@ LLAMA3_PATTERN = (
     r"""\s+(?!\S)|\s+"""
 )
 """Llama 3's pattern, as meta-llama/llama3's llama/tokenizer.py spells it."""
+
+TEKKEN_PATTERN = "|".join(
+    [
+        r"""[^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]*[\p{Ll}\p{Lm}\p{Lo}\p{M}]+""",
+        r"""[^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]+[\p{Ll}\p{Lm}\p{Lo}\p{M}]*""",
+        r"""\p{N}""",
+        r""" ?[^\s\p{L}\p{N}]+[\r\n/]*""",
+        r"""\s*[\r\n]+""",
+        r"""\s+(?!\S)""",
+        r"""\s+""",
+    ]
+)
+"""Tekken's pattern, as the tokenizer.json of mistralai/Mistral-Nemo-Instruct-2407 spells it."""
 
 O200K_HARMONY_SPECIALS: dict[str, int] = {
     "<|endoftext|>": 199999,
@@ -152,6 +166,19 @@ SOURCES: dict[str, Source] = {
     ),
 }
 """Every encoding matisse_tokenizer knows, by its name."""
+
+TOKENIZER_JSON_SOURCES: dict[str, Source] = {
+    "tekken": Source(
+        tokenizer="tekken",
+        file=None,
+        url=None,
+        sha256=None,
+        width=5,
+        pat_str=TEKKEN_PATTERN,
+    ),
+}
+"""The encodings of the patterns no rank file is published under, by name, which only load_tokenizer_json() reads a
+file under and get_encoding() does not know."""
 
 TOKENIZER_JSONS: dict[str, str] = {
     "8414cab924d8b9b33013f0d221c5862f365ee9be39c5c2bfae8a5a9e970478a6": "gpt2",
@@ -263,8 +290,9 @@ def load_tokenizer_json(path: str | os.PathLike[str]) -> core.Encoding:
 
     matisse's loader recognizes the pre-tokenizer by the published spelling of each pattern matisse describes, and the
     encoding is named by that pattern's encoding: gpt2, o200k_base or llama3, and llama3 for the cl100k conversions on
-    the Hugging Face Hub, which carry Llama 3's pattern; no tokenizer.json is read under cl100k_base's, which Hugging
-    Face's engine reads otherwise than tiktoken. Its ids are those Hugging Face tokenizers gives the file with
+    the Hugging Face Hub, which carry Llama 3's pattern, or by the pattern itself where no rank file is published under
+    it, tekken; no tokenizer.json is read under cl100k_base's, which Hugging Face's engine reads otherwise than
+    tiktoken. Its ids are those Hugging Face tokenizers gives the file with
     add_special_tokens false, a special token's spelling cut out where a call allows it, as tiktoken's calls allow one,
     an added token that is not special cut out by every call, and those the file marks normalized cut out of the
     stretches the others leave, as Hugging Face cuts them. A file
@@ -289,12 +317,13 @@ def encoding_of_tokenizer(tokenizer: str) -> tuple[str, Source]:
     """Returns the encoding a pattern names, the first the registry lists under it.
 
     Args:
-        tokenizer: The pattern's name in matisse, gpt2, cl100k, o200k or llama3.
+        tokenizer: The pattern's name in matisse, gpt2, cl100k, o200k, llama3 or tekken.
 
     Returns:
         The encoding's name and its source.
     """
-    return next((name, source) for name, source in SOURCES.items() if source.tokenizer == tokenizer)
+    sources = SOURCES | TOKENIZER_JSON_SOURCES
+    return next((name, source) for name, source in sources.items() if source.tokenizer == tokenizer)
 
 
 def list_encoding_names() -> list[str]:

@@ -401,15 +401,17 @@ jobs:
             python3 tools/unicode/generate_classes.py --version 16.0.0 ucd/PropList.txt ucd/DerivedGeneralCategory.txt \
                   libs/$name/src/class_ranges.inc letter_ranges=L number_ranges=N white_space_ranges=White_Space
           done
-          python3 tools/unicode/generate_classes.py --version 16.0.0 ucd/PropList.txt ucd/DerivedGeneralCategory.txt \
-                libs/o200k/src/class_ranges.inc upper_ranges=Lu lower_ranges=Ll title_ranges=Lt modifier_ranges=Lm \
-                other_letter_ranges=Lo mark_ranges=M number_ranges=N white_space_ranges=White_Space
+          for name in o200k tekken; do
+            python3 tools/unicode/generate_classes.py --version 16.0.0 ucd/PropList.txt ucd/DerivedGeneralCategory.txt \
+                  libs/$name/src/class_ranges.inc upper_ranges=Lu lower_ranges=Ll title_ranges=Lt modifier_ranges=Lm \
+                  other_letter_ranges=Lo mark_ranges=M number_ranges=N white_space_ranges=White_Space
+          done
 
       # The checked-in tables must be exactly what the pinned database generates.
       - name: Verify the checked-in tables match
         run: |
           git diff --exit-code libs/gpt2/src/class_ranges.inc libs/cl100k/src/class_ranges.inc \
-                libs/llama3/src/class_ranges.inc libs/o200k/src/class_ranges.inc
+                libs/llama3/src/class_ranges.inc libs/o200k/src/class_ranges.inc libs/tekken/src/class_ranges.inc
 
       - name: Restore the pinned vocabulary files
         id: vocab
@@ -497,6 +499,7 @@ jobs:
           #include <matisse/lookup/tokenizers.hpp>
           #include <matisse/o200k/tokenizer.hpp>
           #include <matisse/pretok/segmenter.hpp>
+          #include <matisse/tekken/tokenizer.hpp>
           #include <matisse/validate/report.hpp>
           int main()
           {

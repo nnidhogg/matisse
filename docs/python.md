@@ -115,14 +115,16 @@ ids = encoding.encode("Hello, world!<|eot_id|>", allowed_special="all")
 ```
 
 `load_tokenizer_json(path)` returns an `Encoding` read from a Hugging Face tokenizer.json by matisse's
-`read_tokenizer_json()`, under the one of the four patterns whose published spelling the file's pre-tokenizer runs, as
+`read_tokenizer_json()`, under the one of the five patterns whose published spelling the file's pre-tokenizer runs, as
 `tokenizer_json_spelling()` finds it, and with the file's added special tokens as its special tokens. The encoding is
-named by that pattern's encoding, gpt2, o200k_base or llama3, and offers every call above. The cl100k conversions on the
-Hugging Face Hub, Xenova/gpt-4 among them, carry cl100k's pattern as tiktoken shipped it before its possessive rewrite,
-which is Llama 3's, so they read as llama3 with cl100k's vocabulary and special tokens, and on the corpora of the test
-strategy their ids are Hugging Face's, which are tiktoken's cl100k_base ids there. No file reads as cl100k_base, since
-Hugging Face's engine reads cl100k_base's published `\p{N}{1,3}+` as the interval repeated and so segments otherwise
-than tiktoken.
+named by that pattern's encoding, gpt2, o200k_base or llama3, or by the pattern itself where no rank file is published
+under it, tekken for Mistral NeMo's files and those of the models built on its tokenizer, and offers every call above.
+`get_encoding()` and `list_encoding_names()` do not know tekken, since there is no file to fetch, and the report of its
+pattern is decided when a file is read, to width five. The cl100k conversions on the Hugging Face Hub, Xenova/gpt-4
+among them, carry cl100k's pattern as tiktoken shipped it before its possessive rewrite, which is Llama 3's, so they
+read as llama3 with cl100k's vocabulary and special tokens, and on the corpora of the test strategy their ids are
+Hugging Face's, which are tiktoken's cl100k_base ids there. No file reads as cl100k_base, since Hugging Face's engine
+reads cl100k_base's published `\p{N}{1,3}+` as the interval repeated and so segments otherwise than tiktoken.
 
 Its ids are those Hugging Face tokenizers gives the file with `add_special_tokens=False`: a special token is cut out
 where it is allowed, as Hugging Face cuts its added tokens, those the file marks `normalized` out of the stretches the
@@ -650,7 +652,8 @@ without them.
   each content that is a vocabulary entry at the entry's id or given an entry outside the byte map, a hole; an added
   token's id decoded and read as no special token; a special token's own entry read as the ordinary token at its id and
   an entry outside the byte map as a hole; tokens marked lstrip and rstrip under a RobertaProcessing, streamed in two
-  parts at every place; and the refusal of an added token that overlaps a special token of its pass.
+  parts at every place; the refusal of an added token that overlaps a special token of its pass; and a file under
+  Tekken's pattern, read as tekken, which `get_encoding()` does not know.
 - **test_merges.py** holds `validate_merges()` to Hugging Face tokenizers: on six written tables over three letters at
   every window of up to three bytes, each verdict to the covering tokens Hugging Face gives every string up to the
   length past which no refutation is needed and each refutation to Hugging Face's tokens of it, and on GPT-2's pinned

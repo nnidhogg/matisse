@@ -27,6 +27,8 @@ and the same for libs/cl100k/src/class_ranges.inc and libs/llama3/src/class_rang
         libs/o200k/src/class_ranges.inc upper_ranges=Lu lower_ranges=Ll title_ranges=Lt modifier_ranges=Lm \\
         other_letter_ranges=Lo mark_ranges=M number_ranges=N white_space_ranges=White_Space
 
+and the same for libs/tekken/src/class_ranges.inc, since Tekken's pattern names o200k's sets.
+
 Pass --version to require the database to be a given version.
 
 Usage: tools/unicode/generate_classes.py [--version X.Y.Z] <PropList.txt> <DerivedGeneralCategory.txt> <output.inc>

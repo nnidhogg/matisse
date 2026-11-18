@@ -12,12 +12,14 @@ matisse gives the token ids the vendor's tokenizer gives, exactly, or it throws,
 encoding built from Meta's rank file, pattern and special tokens, as Meta's tokenizer.py builds it. It does so for four
 tokenizers: GPT-2, read from encoder.json and vocab.bpe or from a tiktoken rank file, and cl100k_base, o200k_base and
 Llama 3, read from their tiktoken rank files, each under its published pre-tokenizer pattern and with the vendor's
-special tokens, and for a Hugging Face tokenizer.json under GPT-2's, o200k's or Llama 3's pattern, whose ids are Hugging
-Face tokenizers' own for the file, with `add_special_tokens` false. On the fourteen corpora of
-[benchmarks.md](benchmarks.md) matisse's ids equal tiktoken's, Hugging Face tokenizers' and the bpe crate's by digest
-wherever each of them ran. The one caveat is the Unicode version: the class tables are pinned to Unicode 16.0.0, the
-version tiktoken's regex engine reads, and a text holding a code point whose class differs between Unicode versions can
-be segmented differently by an engine with tables of another version, as the section on Unicode below describes.
+special tokens, and for a Hugging Face tokenizer.json under GPT-2's, o200k's, Llama 3's or Tekken's pattern, whose ids
+are Hugging Face tokenizers' own for the file, with `add_special_tokens` false. Tekken's pattern, Mistral NeMo's, has no
+rank file and no tiktoken encoding, so Hugging Face tokenizers is its only vendor, and no vendor's ids of a Tekken file
+are pinned. On the fourteen corpora of [benchmarks.md](benchmarks.md) matisse's ids equal tiktoken's, Hugging Face
+tokenizers' and the bpe crate's by digest wherever each of them ran. The one caveat is the Unicode version: the class
+tables are pinned to Unicode 16.0.0, the version tiktoken's regex engine reads, and a text holding a code point whose
+class differs between Unicode versions can be segmented differently by an engine with tables of another version, as the
+section on Unicode below describes.
 
 Meta's `Tokenizer.encode`, the wrapper around that encoding in meta-llama/llama3's llama/tokenizer.py, first cuts a text
 into substrings of at most 400,000 characters and each of those at runs of more than 25,000 consecutive white space or
@@ -48,10 +50,10 @@ The model excludes the following, some of it permanently and some only in this v
   under cl100k's published pattern, since Oniguruma, Hugging Face's engine, reads its `\p{N}{1,3}+` as the interval
   repeated, so that Hugging Face would segment it otherwise than tiktoken; the cl100k conversions on the Hugging Face
   Hub carry Llama 3's pattern and are read under it.
-- **Tokenizers beyond GPT-2, cl100k_base, o200k_base and Llama 3.** Those four have pattern descriptions, in the gpt2,
-  cl100k, o200k and llama3 libraries, which lookup finds by name. A further tokenizer comes as a library of its own
-  under `libs/`, named in the lookup's list, with no change to the stage libraries, once its pattern has a description
-  that meets the conditions below; until then it has no encoder.
+- **Tokenizers beyond GPT-2, cl100k_base, o200k_base, Llama 3 and Tekken.** Those five have pattern descriptions, in the
+  gpt2, cl100k, o200k, llama3 and tekken libraries, which lookup finds by name. A further tokenizer comes as a library
+  of its own under `libs/`, named in the lookup's list, with no change to the stage libraries, once its pattern has a
+  description that meets the conditions below; until then it has no encoder.
 - **Definitions without a pre-tokenizer.** The `Encoder` takes a report, which holds a pattern, so a definition without
   one has no encoder. Its cuts are the windows of its merge table that `validate_merges()` certifies on the candidates a
   caller gives, for a byte-level table merged by the pair rule, as the section on merge tables below describes, and a
@@ -208,12 +210,12 @@ inventory's anchors reach 57.30 to 92.88 percent of the pre-token boundaries and
 The width is five by default, `validate::default_width`, for two reasons. The walk over the windows decides width five
 in 1.1 seconds for GPT-2 and 2.4 for cl100k, and at width five GPT-2's policy anchors are complete, every cut a wider
 window certifies being one of them, as the report on pre-tokenizer certification proves. The windows of a width are
-every string of that length over the class symbols, 14 for GPT-2, 16 for cl100k and Llama 3 and 30 for o200k, so each
-further symbol multiplies them, and `matisse-validate` takes widths two to five. The walk decides o200k to width three
-in 1.5 seconds, to four in 16 and to five in 245, holding 2.9 GB. Width four adds almost no factorization anchor to
-width three's, 23 on munch's C++ sources and none on twitter.json or wiki-zh, where the policy inventory gains 20,484 on
-munch's C++ sources, from 97.18 to 99.28 percent of the boundaries. o200k's tests, the corpus probe and the bench, which
-time the factorization inventory, therefore decide its report to width three.
+every string of that length over the class symbols, 14 for GPT-2, 16 for cl100k and Llama 3, 30 for o200k and 13 for
+Tekken, so each further symbol multiplies them, and `matisse-validate` takes widths two to five. The walk decides o200k
+to width three in 1.5 seconds, to four in 16 and to five in 245, holding 2.9 GB. Width four adds almost no factorization
+anchor to width three's, 23 on munch's C++ sources and none on twitter.json or wiki-zh, where the policy inventory gains
+20,484 on munch's C++ sources, from 97.18 to 99.28 percent of the boundaries. o200k's tests, the corpus probe and the
+bench, which time the factorization inventory, therefore decide its report to width three.
 
 Each chunk is a thread. `encode_parallel()` starts one `std::jthread` per chunk beyond the last, which runs on the
 calling thread, with no pool and no executor, so the chunk count, at most the count the caller asks for, is also the
@@ -323,19 +325,20 @@ cut inside one. Every entry point that reads a text decodes it as UTF-8 and refu
 `std::invalid_argument`, naming its byte offset within the stretch it reads. The class tables are pinned to Unicode
 16.0.0, which the alphabet's `unicode_version` reports, the version of the tables tiktoken 0.14.0's regex engine
 carries, so that matisse classes every code point as tiktoken does: on every Unicode scalar value, in the five contexts
-tools/unicode/check_tiktoken.py writes it in, matisse's ids equal tiktoken's under all four tokenizers. A code point
-assigned a letter or a number after 16.0.0 is in none of the tables' sets, so matisse puts it in the other class where
-an engine with tables of a later version reads it as a letter or a number, and the two can segment it differently.
-Hugging Face tokenizers' and the bpe crate's engines carry tables of their own, and on the fourteen corpora no id
-differs wherever each ran. Moving the pin can change the ids of some texts, so it happens only in a major release, as
-the README's Versioning and Stability section says.
+tools/unicode/check_tiktoken.py writes it in, matisse's ids equal tiktoken's under all four tokenizers tiktoken has.
+Tekken's engine is Oniguruma, through Hugging Face tokenizers' onig_sys 69.9.3, whose property tables are of Unicode
+16.0.0 as well. A code point assigned a letter or a number after 16.0.0 is in none of the tables' sets, so matisse puts
+it in the other class where an engine with tables of a later version reads it as a letter or a number, and the two can
+segment it differently. Hugging Face tokenizers' and the bpe crate's engines carry tables of their own, and on the
+fourteen corpora no id differs wherever each ran. Moving the pin can change the ids of some texts, so it happens only in
+a major release, as the README's Versioning and Stability section says.
 
 The model is defined on code points. A code point's class is the class of the first set of the pattern's alphabet that
 holds it, the sets GPT-2's, cl100k's and Llama 3's patterns name being L, N, White_Space and the literals' own, and
-o200k's Lu, Ll, Lt, Lm, Lo, M, N, White_Space and its literals', and everything else is of one other class. A literal
-matched caselessly holds its case partners, as cl100k's caseless `s` holds `S`, `s` and U+017F. Where the pattern reads
-upper and lower case apart, as o200k's does, the partners are split by case, `S` in a class of its own and U+017F with
-`s`. Beyond that there is no case folding and no normalization.
+o200k's and Tekken's Lu, Ll, Lt, Lm, Lo, M, N, White_Space and their literals', and everything else is of one other
+class. A literal matched caselessly holds its case partners, as cl100k's caseless `s` holds `S`, `s` and U+017F. Where
+the pattern reads upper and lower case apart, as o200k's does, the partners are split by case, `S` in a class of its own
+and U+017F with `s`. Beyond that there is no case folding and no normalization.
 
 The tables are generated by tools/unicode/generate_classes.py into each tokenizer library's src/class_ranges.inc,
 checked in so the build never touches the network, and pinned to the version of tiktoken's engine, which the reference
@@ -365,9 +368,9 @@ to classes does, and with it the ids of a text holding a code point whose class 
   definition alone, so the cache never changes an id, and on the three corpora of the test strategy the bound holds
   every piece the merge makes.
 - A `pretok::Class_table` keeps one table per distinct block of 256 code points and refuses an alphabet with more
-  distinct blocks than a byte indexes; GPT-2's, cl100k's, o200k's and Llama 3's have 133, 134, 141 and 134. Class
-  symbols are bytes, as munch's verifier alphabet is, which holds every class alphabet in sight. munch 3.1.0's
-  `token_automaton(merges, alphabet)` reads a character-level merge table over an alphabet of characters, so
+  distinct blocks than a byte indexes; GPT-2's, cl100k's, o200k's, Llama 3's and Tekken's have 133, 134, 141, 134 and
+  141 blocks. Class symbols are bytes, as munch's verifier alphabet is, which holds every class alphabet in sight. munch
+  3.1.0's `token_automaton(merges, alphabet)` reads a character-level merge table over an alphabet of characters, so
   character-level SentencePiece waits on a loader that supplies the alphabet and handles SentencePiece's normalizer and
   byte fallback, as the open questions of [design.md](design.md) describe.
 - `validate()` refuses a width of zero, a pattern that is not total, as `split_verifier()` refuses it, a certified
@@ -461,7 +464,7 @@ instead of weakening them:
   refuses a pattern that is not total with a shortest residual no alternative matches, which is where a wrong
   description shows first, and `validate()` decides its windows.
 - **A rank file under a known pattern.** `matisse-validate FILE --tiktoken PATTERN` reports a rank file read under gpt2,
-  cl100k, o200k or llama3, its windows and right context, and with `--input` the anchor supply on a text.
+  cl100k, o200k, llama3 or tekken, its windows and right context, and with `--input` the anchor supply on a text.
 - **No pre-tokenizer.** `matisse-validate FILE --input TEXT` reads a tokenizer.json whose pre-tokenizer is a ByteLevel
   without its regex and reports which windows of its merge table drawn from TEXT certify a cut, and `validate_merges()`
   decides the windows a caller names.

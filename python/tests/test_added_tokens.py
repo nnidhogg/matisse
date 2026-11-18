@@ -5,7 +5,8 @@ first and the longest of those that begin at one place; the tokens that are not 
 special ones where it allows them; and the vocabulary read whole, an added token's entry the ordinary token at its id
 and one outside the byte map a hole. Seeded small models are written as tokenizer.json files by the tests and read
 through every call that encodes, a stream pushed in two parts at every place among them; the stretches between the
-tokens are held to the encoding of the same file without its added tokens."""
+tokens are held to the encoding of the same file without its added tokens. A file under Tekken's pattern, which no rank
+file is published under, reads as tekken."""
 
 from __future__ import annotations
 
@@ -19,6 +20,7 @@ import random
 import pytest
 
 import matisse_tokenizer
+from matisse_tokenizer.registry import TEKKEN_PATTERN
 
 LETTERS = "ab"
 """The letters the models merge."""
@@ -430,3 +432,20 @@ def test_tokens_marked_lstrip_and_rstrip_take_white_space_under_a_roberta_proces
     assert ours.encode_ordinary("x<|r|>  ") == [ord("x"), stripping]
     for split in range(len("<|r|>  y")):
         assert streamed(ours, ["<|r|>  y"[:split], "<|r|>  y"[split:]]) == [stripping, ord("y")]
+
+
+def test_a_file_under_tekken_s_pattern_reads_as_tekken_which_get_encoding_does_not_know(tmp_path):
+    vocab = model_vocabulary([("a", "b")])
+    path = written(tmp_path, Model([("a", "b")], [Added("[INST]", len(vocab), True, False)], True, []))
+    document = json.loads(path.read_text(encoding="utf-8"))
+    split = {"type": "Split", "pattern": {"Regex": TEKKEN_PATTERN}, "behavior": "Isolated", "invert": False}
+    byte_level = {"type": "ByteLevel", "add_prefix_space": False, "trim_offsets": True, "use_regex": False}
+    document["pre_tokenizer"] = {"type": "Sequence", "pretokenizers": [split, byte_level]}
+    path.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+    ours = matisse_tokenizer.load_tokenizer_json(path)
+
+    assert ours.name == "tekken"
+    assert ours.encode("[INST]ab 12", allowed_special="all") == [len(vocab), vocab["ab"], ord(" "), ord("1"), ord("2")]
+    assert "tekken" not in matisse_tokenizer.list_encoding_names()
+    with pytest.raises(ValueError, match="Unknown encoding tekken"):
+        matisse_tokenizer.get_encoding("tekken")

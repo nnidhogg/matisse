@@ -14,7 +14,7 @@
 
 `matisse` is a **C++23 library** that reads the definition of a **real tokenizer**, decides where its output can be
 **cut with certainty**, and **encodes text in parallel** by cutting only there, with token ids byte-identical to the
-sequential encoding. The first version does this for **GPT-2**, **cl100k_base**, **o200k_base** and **Llama 3**, whose
+sequential encoding. It does this for **GPT-2**, **cl100k_base**, **o200k_base**, **Llama 3** and **Tekken**, whose
 deployed pre-tokenizer patterns have exact verifiers. It is not a general tokenizer library: it trains nothing, applies
 no normalizer but the identity, and does not try to match Hugging Face's feature surface. Its product is exactness
 against the reference tokenizer, shown on pinned vocabularies and corpora and on every code point under the Unicode
@@ -32,13 +32,14 @@ tables, and the runtime with its token ids, normalizers and special-token cuts.
 
 The version is 2.0.0, and matisse depends on munch 3.2.0, the release its submodule is pinned to. It loads GPT-2's
 encoder.json and vocab.bpe, tiktoken rank files and Hugging Face tokenizer.json files, and it encodes text under GPT-2,
-cl100k_base, o200k_base and Llama 3 sequentially, in parallel at certified cuts and as a stream, with the vendors'
-special tokens cut out where they are allowed and a tokenizer.json's other added tokens cut out always, and decodes ids
-back to bytes; validate decides each pattern's certified windows and those of a byte-level merge table without a
-pre-tokenizer, and `matisse-validate` reports them for a rank file or a tokenizer.json. The ids are held to the vendors'
-on pinned vocabularies, fixtures and corpora, with the classes of code points pinned to Unicode 16.0.0, tiktoken's
-version. How the libraries fit together and the decisions behind them are in [docs/design.md](docs/design.md), how each
-is called is in [docs/usage.md](docs/usage.md), and what every call guarantees is in [docs/limits.md](docs/limits.md).
+cl100k_base, o200k_base, Llama 3 and Tekken sequentially, in parallel at certified cuts and as a stream, with the
+vendors' special tokens cut out where they are allowed and a tokenizer.json's other added tokens cut out always, and
+decodes ids back to bytes; validate decides each pattern's certified windows and those of a byte-level merge table
+without a pre-tokenizer, and `matisse-validate` reports them for a rank file or a tokenizer.json. The ids are held to
+the vendors' on pinned vocabularies, fixtures and corpora, with the classes of code points pinned to Unicode 16.0.0,
+tiktoken's version. How the libraries fit together and the decisions behind them are in
+[docs/design.md](docs/design.md), how each is called is in [docs/usage.md](docs/usage.md), and what every call
+guarantees is in [docs/limits.md](docs/limits.md).
 
 ## **Libraries**
 
@@ -68,6 +69,9 @@ matisse::encode` for cl100k:
 - **llama3** describes Llama 3's pattern, which is cl100k's as tiktoken shipped it before the possessive rewrite; load
   reads its rank file with the 256 special tokens it supplies, and under it Llama 3's tokenizer.json and the cl100k
   conversions on the Hugging Face Hub, which carry that pattern.
+- **tekken** describes Tekken's pattern over its 13 classes, o200k's without the contraction suffixes and with single
+  numbers, under which load reads Mistral NeMo's tokenizer.json and those of the models built on its tokenizer; no rank
+  file is published under it, so it supplies no special tokens.
 
 The **lookup** library finds the tokenizer libraries by name, for the command line and any choice made at run time.
 
@@ -254,13 +258,13 @@ compatibility promise, and performance numbers are measurements, not contracts.
 
 **Targets and headers.** The surface includes how a consumer reaches it: the CMake targets `matisse::load`,
 `matisse::pretok`, `matisse::validate`, `matisse::encode`, `matisse::gpt2`, `matisse::cl100k`, `matisse::o200k`,
-`matisse::llama3` and `matisse::lookup`, with the umbrella `matisse::matisse` that links them all, the same names under
-`add_subdirectory` and in an installed package, and the include paths of the headers that declare the surface,
-`matisse/load/definition.hpp`, `matisse/pretok/pattern.hpp`, `classes.hpp`, `segmenter.hpp` and `verifier.hpp`,
-`matisse/validate/report.hpp`, `supply.hpp` and `merges.hpp`, `matisse/encode/encoder.hpp`, `piece_cache.hpp` and
-`stream_encoder.hpp`, each tokenizer's `matisse/<name>/tokenizer.hpp` and `matisse/lookup/tokenizers.hpp`. A target is
-renamed or a header moved only in a major release, as munch's 3.0.0 moved its verifier to a library and an include path
-of its own.
+`matisse::llama3`, `matisse::lookup` and `matisse::tekken`, with the umbrella `matisse::matisse` that links them all,
+the same names under `add_subdirectory` and in an installed package, and the include paths of the headers that declare
+the surface, `matisse/load/definition.hpp`, `matisse/pretok/pattern.hpp`, `classes.hpp`, `segmenter.hpp` and
+`verifier.hpp`, `matisse/validate/report.hpp`, `supply.hpp` and `merges.hpp`, `matisse/encode/encoder.hpp`,
+`piece_cache.hpp` and `stream_encoder.hpp`, each tokenizer's `matisse/<name>/tokenizer.hpp` and
+`matisse/lookup/tokenizers.hpp`. A target is renamed or a header moved only in a major release, as munch's 3.0.0 moved
+its verifier to a library and an include path of its own.
 
 **Copies and moves.** An `Encoder` is copied and moved and never assigned to, both assignments deleted, since nothing
 changes it after construction: a copy is an encoder of its own, which refuses a piece cache made for the original. A

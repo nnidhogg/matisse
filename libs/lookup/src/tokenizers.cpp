@@ -10,6 +10,7 @@
 #include "matisse/gpt2/tokenizer.hpp"
 #include "matisse/llama3/tokenizer.hpp"
 #include "matisse/o200k/tokenizer.hpp"
+#include "matisse/tekken/tokenizer.hpp"
 
 namespace matisse::lookup
 {
@@ -27,7 +28,11 @@ std::vector<Tokenizer> tokenizers()
             {.name = "llama3",
              .pattern = llama3::pattern(),
              .specials = llama3::specials(),
-             .spelling = llama3::spelling()}};
+             .spelling = llama3::spelling()},
+            {.name = "tekken",
+             .pattern = tekken::pattern(),
+             .specials = tekken::specials(),
+             .spelling = tekken::spelling()}};
 }
 
 std::optional<Tokenizer> tokenizer(const std::string_view name)
