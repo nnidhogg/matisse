@@ -490,7 +490,8 @@ TEST(Command_line_test, A_refused_tokenizer_json_exits_one_with_the_refusal_and_
     const auto normalized{(dir / "normalized.tokenizer.json").string()};
     const auto unknown{(dir / "unknown.tokenizer.json").string()};
 
-    write_bytes_tokenizer_json(normalized, R"({"type": "ByteLevel", "add_prefix_space": false})", R"({"type": "NFC"})");
+    write_bytes_tokenizer_json(
+            normalized, R"({"type": "ByteLevel", "add_prefix_space": false})", R"({"type": "NFKC"})");
 
     write_bytes_tokenizer_json(
             unknown,
@@ -502,7 +503,9 @@ TEST(Command_line_test, A_refused_tokenizer_json_exits_one_with_the_refusal_and_
     const auto [status, out, err]{run({normalized})};
 
     const auto refusal{std::format(
-            R"(read_tokenizer_json: normalizer of {} is a "NFC" object, where the reader takes null)", normalized)};
+            R"(read_tokenizer_json: normalizer of {} is a "NFKC" object, )"
+            R"(where the reader takes null, an NFC normalizer or a Sequence of them)",
+            normalized)};
 
     EXPECT_EQ(status, 1);
     EXPECT_EQ(err, "");

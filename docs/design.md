@@ -11,9 +11,9 @@ the measured numbers.
 matisse reads the definition of a real tokenizer, decides where its output can be cut with certainty, and encodes text
 in parallel by cutting only there, with token ids byte-identical to the sequential encoding. It does this for GPT-2,
 cl100k_base, o200k_base, Llama 3, Tekken and Qwen2, whose deployed pre-tokenizer patterns have exact verifiers. It is
-not a general tokenizer library. It trains nothing, applies no normalizer but the identity, and does not try to match
-Hugging Face's feature surface. Its product is exactness against the reference tokenizer, shown on pinned vocabularies
-and corpora.
+not a general tokenizer library. It trains nothing, applies no normalizer but NFC and the identity, and does not try to
+match Hugging Face's feature surface. Its product is exactness against the reference tokenizer, shown on pinned
+vocabularies and corpora.
 
 munch stays the decision library, with the verifier framework and the general constructions on abstract inputs, merge
 tables and vocabularies among them. matisse takes everything about specific real tokenizers, which is reading their
@@ -24,7 +24,7 @@ sense if no LLM existed, and if it would, it belongs in munch.
 matisse is also where the tokenizer pieces of an execution-contract compiler would live: the full-dictionary verifier,
 the two-mode WordPiece construction, a labeler carrying token ids, and certified-prefix streaming. Only the streaming is
 built, as the `Stream_encoder` described below, and it claims that every id it returns is a prefix of `encode()` of the
-whole text and that what it returns is the longest such prefix but for four exceptions.
+whole text and that what it returns is the longest such prefix but for five exceptions.
 
 The name is after Matisse's paper cut-outs, cutting with certainty, beside munch, the lexer library, and hopper, the
 parser toolkit.
@@ -52,16 +52,18 @@ cl100k::pattern() ──▶ validate::validate() ──▶ validate::Report ─�
                                                                         └──▶ encode::Stream_encoder: push(), finish()
 ```
 
-The libraries are of two kinds, as hopper's generic parse library sits beside its json and clike grammars. The four
+The libraries are of two kinds, as hopper's generic parse library sits beside its json and clike grammars. The five
 stage libraries hold nothing of a specific tokenizer and take its description as data. load reads tokenizer files into
 one definition type; its `read_gpt2()` reads the file format GPT-2 published, `read_tiktoken()` the rank files tiktoken
 publishes, and `read_tokenizer_json()` Hugging Face's tokenizer.json with a BPE model, its JSON read by hopper's parser.
 pretok holds the pre-tokenizer machinery over a pattern description: the classes of a text, the runtime segmenter, and
 the construction of a pattern's verifier. validate decides the certified windows and their right context and measures
-anchor supply. encode is the runtime. Beside them every tokenizer is a small library of its own, gpt2, cl100k, o200k,
-llama3, tekken and qwen2, holding its pattern description, the pattern's published spelling, its generated class tables,
-the vendor's special tokens for a file that names none, and its tests, and lookup finds the tokenizer libraries by name,
-for `matisse-validate` and any caller choosing a tokenizer at run time.
+anchor supply. normalize applies NFC as Hugging Face applies it, which load needs to decide the overlap of two tokens a
+file marks `normalized` and encode to read a text under a normalizer. encode is the runtime. Beside them every tokenizer
+is a small library of its own, gpt2, cl100k, o200k, llama3, tekken and qwen2, holding its pattern description, the
+pattern's published spelling, its generated class tables, the vendor's special tokens for a file that names none, and
+its tests, and lookup finds the tokenizer libraries by name, for `matisse-validate` and any caller choosing a tokenizer
+at run time.
 
 Each library is a target `matisse_<name>` with the alias `matisse::<name>`, in namespace `matisse::<name>`, and the
 umbrella `matisse::matisse` links all of them, as `hopper::hopper` links hopper's. A consumer that encodes under one
@@ -72,7 +74,8 @@ lives in the build tree only, with no alias, no install rule and no place in the
 name munch types links munch publicly, as hopper_json does: load, whose definition holds `munch::verifier::Merge`,
 pretok, whose pattern's sets are `munch::regex::utf8::Code_point_range` tables and whose verifier is a
 `munch::verifier::Verifier`, and validate, which decides on that verifier. A tokenizer library reaches munch through
-pretok. load links hopper_json privately, since none of its headers names a hopper type.
+pretok. load links hopper_json privately, since none of its headers names a hopper type, and load and encode link
+normalize privately, since none of their headers names its functions.
 
 The repository is laid out as hopper's is, one library per subject under libs/, each with include/, src/ and tests/, the
 tools beside them, munch and hopper as git submodules and googletest beside them:
@@ -88,6 +91,7 @@ matisse/
   libs/
     CMakeLists.txt
     common/     include/matisse/common/                   (the tests' SHA-256, neither installed nor exported)
+    normalize/  include/matisse/normalize/ src/  tests/  tests/data/
     load/       include/matisse/load/      src/  tests/  tests/data/
     pretok/     include/matisse/pretok/    src/  tests/  tests/data/
     validate/   include/matisse/validate/  src/  tests/  tests/data/
@@ -104,7 +108,7 @@ matisse/
     validate/   src/  tests/  tests/data/              (the matisse-validate command line)
     probes/     src/                                    (the corpus probe and the bench)
     fuzz/       include/  src/  seeds/                  (the libFuzzer harnesses)
-    unicode/    generate_classes.py
+    unicode/    generate_classes.py  generate_normalization.py
 ```
 
 The top-level CMakeLists.txt is hopper's with the prefix changed, and munch is consumed exactly as hopper consumes it:
@@ -236,6 +240,19 @@ and with it the ids of a text holding a code point whose class moved between ver
 version of its own, and the vendor cross-check below shows no difference on any corpus. Moving the pin can change the
 ids of some texts, so it is a major release, as the README's Versioning and Stability section says, with the fixtures
 regenerated under the new version.
+
+normalize's tables are generated as well, by tools/unicode/generate_normalization.py from UnicodeData.txt and
+CompositionExclusions.txt, with the source digests and the `--version` guard of generate_classes.py, into
+libs/normalize/src/normalization_tables.inc, which is checked in: the combining classes, the full canonical
+decompositions, the primary composites by their two parts and the starters before which no boundary of NFC stands. They
+are pinned to Unicode 9.0.0, the version of unicode-normalization-alignments 0.1.12's tables, the crate Hugging Face
+tokenizers 0.23.3 normalizes by, so that a code point given a decomposition after 9.0.0 is left as Hugging Face leaves
+it. normalize's tests hold `nfc()` to an NFC of their own, the plain decomposition, ordering by exchanges and
+composition with the blocking rule, written from the same two files of 9.0.0 in tests/data: on every Unicode scalar
+value alone, on 200,000 seeded sequences of starters, marks and Hangul, and on the 18,722 cases of 9.0.0's
+NormalizationTest.txt, with `last_boundary()` held at every scalar value to the definition of a boundary and on split
+texts to NFC of the two sides. CI regenerates the tables from the pinned database beside the class tables. Moving the
+pin can change ids as well, so it too is a major release.
 
 tools/unicode/check_tiktoken.py holds the pin to tiktoken, run with the newest tiktoken and the pinned rank files. Its
 first check needs nothing else: every code point a tokenizer's tables leave out of their sets must be read by tiktoken
@@ -456,6 +473,18 @@ offsets and zeroes type ids, or a Sequence of them, and a caller that wants such
 sequence of the template, special tokens added or not, so that a template `$A $A` writes them twice, and the reader
 refuses a template that holds the sequence A more than once or not at all.
 
+A tokenizer.json's normalizer is read as `Definition::normalizer`, its steps in order, each a `Normalization`: null and
+a Sequence of no member are no step, the identity, an NFC normalizer is `Normalization::nfc`, and a Sequence, nested or
+not, the steps of its members in order. Hugging Face normalizes each stretch the first pass of its added tokens leaves,
+apart, and cuts the second pass's tokens out of the stretches normalized, a token's content normalized when it is added
+(tokenizer/added_vocabulary.rs, `refresh_added_tokens()` and `extract_and_normalize()`); the pre-tokenizer and the model
+then read the normalized text. Its NFC is the unicode-normalization-alignments crate's, 0.1.12, whose tables are of
+Unicode 9.0.0, and normalize's `nfc()` transcribes its algorithm over tables of that version: the full canonical
+decomposition, the canonical ordering, by a stable sort of each run of non-starters by combining class, and the
+canonical composition, Hangul by arithmetic. normalize's `last_boundary()` returns where the last code point that begins
+a boundary of NFC begins, a starter of combining class zero that NFC_Quick_Check says yes to, before which NFC of a text
+is NFC of the two sides apart, as a stream needs.
+
 Hugging Face cuts its added tokens out of a text before the pre-tokenizer reads it, special or not, in two passes
 whatever the normalizer: first those whose `normalized` is false, the earliest occurrence first and the longest of those
 that begin at one byte, then those whose `normalized` is true, in the same way, out of each stretch the first pass
@@ -466,7 +495,8 @@ of its stretch, white space being Unicode's White_Space, which the regex crate's
 `Special_token::rstrip` carry the marks. Hugging Face's scan goes on after the match, and the `Cut_finder`'s after the
 white space taken, so that no two occurrences overlap; the two differ only where a token of the pass begins with white
 space beside one marked `rstrip`, which Hugging Face can find inside that white space and so cut it out twice, and the
-reader refuses such a pair, naming both. `Special_token::normalized` carries the mark, false when the file gives none,
+reader refuses such a pair, naming both. Under a normalizer the pairs of the second pass are decided on their spellings
+normalized, as Hugging Face matches them. `Special_token::normalized` carries the mark, false when the file gives none,
 and the `Encoder`, the stream and the Python package cut in the same two passes among the special tokens allowed and the
 added tokens, which every encoding cuts out whatever is allowed. A rank file's special tokens are all unmarked, so that
 their one pass is tiktoken's on the vendors' rank files, where no special token's spelling begins another's. A special
@@ -482,22 +512,22 @@ entry as an ordinary token, looks it up alike. An added token whose content is t
 
 The reader refuses, naming the member by its path from the root, such as `pre_tokenizer.pretokenizers[1].use_regex`,
 what it holds and what the reader takes there: a model other than BPE, dropout, a continuing-subword prefix, an
-end-of-word suffix or byte fallback; a normalizer, truncation or padding other than null; any other pre-tokenizer or
-pattern, the empty pattern among them, which splits a text into its characters, and any other post-processor; an added
-token that matches single words, whose `normalized`, `lstrip` or `rstrip` is no boolean, that is not special and
-overlaps a special token of its pass, or that is marked `rstrip` beside a token of its pass that begins with white
-space; an added token's entry that spells other bytes; ordinary ids that are not dense from zero but for holes, an empty
-token, two tokens with one spelling, a character the byte map does not carry at an id that is no added token's, a merge
-that is not two parts, and a pair listed twice. A byte the vocabulary does not hold is read as Hugging Face's BPE model
-reads it, which drops such a character from a piece when the model names no `unk_token`, after looking the whole piece
-up, so that the characters on either side of it can merge (models/bpe/model.rs, merge_word()): the `Merger` drops it
-alike. Where the model names an `unk_token` Hugging Face gives that token for it instead, so the reader refuses such a
-model when a byte that well-formed UTF-8 holds is no token, naming the byte, and reads it otherwise, since no text then
-holds an unknown character. GPT-NeoX's and OLMo's files on the Hugging Face Hub, among others, lack exactly C0, C1 and
-F5 to FF, which no well-formed UTF-8 holds, and Granite 3.3's lacks F1 as well, the lead byte of U+40000 to U+7FFFF.
-`decode(encode(text))` then lacks the bytes dropped. `tokenizer_json_spelling(path)` returns the spelling a file's
-pre-tokenizer runs, by the same recognition, for a caller that finds the tokenizer library by the file, as
-`matisse-validate` does through lookup.
+end-of-word suffix or byte fallback; a normalizer other than null, NFC or a Sequence of them; truncation or padding
+other than null; any other pre-tokenizer or pattern, the empty pattern among them, which splits a text into its
+characters, and any other post-processor; an added token that matches single words, whose `normalized`, `lstrip` or
+`rstrip` is no boolean, that is not special and overlaps a special token of its pass, or that is marked `rstrip` beside
+a token of its pass that begins with white space; an added token's entry that spells other bytes; ordinary ids that are
+not dense from zero but for holes, an empty token, two tokens with one spelling, a character the byte map does not carry
+at an id that is no added token's, a merge that is not two parts, and a pair listed twice. A byte the vocabulary does
+not hold is read as Hugging Face's BPE model reads it, which drops such a character from a piece when the model names no
+`unk_token`, after looking the whole piece up, so that the characters on either side of it can merge
+(models/bpe/model.rs, merge_word()): the `Merger` drops it alike. Where the model names an `unk_token` Hugging Face
+gives that token for it instead, so the reader refuses such a model when a byte that well-formed UTF-8 holds is no
+token, naming the byte, and reads it otherwise, since no text then holds an unknown character. GPT-NeoX's and OLMo's
+files on the Hugging Face Hub, among others, lack exactly C0, C1 and F5 to FF, which no well-formed UTF-8 holds, and
+Granite 3.3's lacks F1 as well, the lead byte of U+40000 to U+7FFFF. `decode(encode(text))` then lacks the bytes
+dropped. `tokenizer_json_spelling(path)` returns the spelling a file's pre-tokenizer runs, by the same recognition, for
+a caller that finds the tokenizer library by the file, as `matisse-validate` does through lookup.
 
 load's tests hold every recognition and refusal on small files the tests write. The tokenizer libraries' tests read the
 pinned tokenizer.json files: GPT-2's under `gpt2::spelling()` holds encoder.json's tokens, `<|endoftext|>` among them,
@@ -816,6 +846,15 @@ stands closer than that to the previous boundary even when its occurrence begins
 table's windows by their class strings and finds the least anchor of a stretch at or after a byte, classing the text in
 blocks of 256 bytes from there, so that a walk reads the text near its target and no more.
 
+Under a normalizer the encoder reads a text as Hugging Face does: the tokens without the mark are cut out of the text as
+it stands, each stretch they leave is normalized apart, so that nothing composes across a token, and the tokens with the
+mark are cut out of the normalized stretches by their spellings normalized. `normalized()` returns the text so read, the
+occurrences of the first pass as they stand, and the segmentation, the merge and the cuts then read it, so a window the
+table certifies is a cut of that text, as under the identity, where the text read is the text itself.
+`chunk_boundaries()` returns offsets of the text read, and `encode_parallel()` normalizes a text once, on the calling
+thread, before it cuts it, so the normalization is not divided among the workers. A cut of the text as given is not
+offered, since NFC moves offsets, and only an offset at a boundary of NFC has one in the text read.
+
 `encode_parallel()` finds the tokens cut out once and gives each chunk to a worker, one `std::jthread` per chunk beyond
 the last, which runs on the calling thread, as munch's `tokenize_all_parallel()` does. A worker segments its chunk's
 stretches as `encode()` does, the last one followed by `right_context` further code points of the real text, read as a
@@ -841,7 +880,7 @@ sequence that cannot be completed is refused as `classes_of()` refuses it.
 
 The stream claims one thing. After every push the ids it has returned are a prefix of `encode()` of the whole text,
 whatever the rest of the text turns out to be, and after `finish()` they are `encode()` of it. What a push returns is
-the longest such prefix, the greatest stable prefix of Dalirrooyfard and Ye's online tokenization, with four exceptions.
+the longest such prefix, the greatest stable prefix of Dalirrooyfard and Ye's online tokenization, with five exceptions.
 
 - While the bytes read end in a proper prefix of the spelling of a token cut out that begins after the tokens already
   cut out, those bytes are held and not classed, as their online special-token segmentation holds them, and so is an
@@ -856,6 +895,10 @@ the longest such prefix, the greatest stable prefix of Dalirrooyfard and Ye's on
 - Inside a piece an id is held against every byte continuation of the piece, where the pattern allows fewer.
 - A piece holding a byte that is no token, which the merge drops, returns its ids once every live run closes it, and
   none after it before then, since its ids spell fewer bytes than it holds.
+- Under a normalizer the code points from the last that begins a boundary of NFC on are held unnormalized, since a code
+  point that follows can compose with them or be ordered among them, and the layers below read only the normalized text
+  before them. A push then returns the longest prefix final for that text, even where every continuation keeps an id of
+  the code points held, as it keeps the id of `!` before a held `e` under GPT-2's pattern.
 
 One `Encoder` serves any number of streams on as many threads with no lock, since a stream keeps its runs, its held
 bytes and its piece cache to itself and reads the encoder through `const` accessors alone.
@@ -875,6 +918,11 @@ one word, which stalls every step.
 ### **The three layers**
 
 The stream has three layers, each exact at its level.
+
+Under a normalizer a front end comes first. It cuts the tokens without the mark out of the bytes as they arrive, held
+and committed as the first layer holds and commits them, normalizes each stretch they leave once it ends and, of the
+stretch still open, the code points before the last that begins a boundary of NFC, and passes the normalized text to the
+first layer, which then cuts the tokens with the mark alone.
 
 The first cuts the tokens cut out, the allowed special tokens and the added ones. An occurrence of one, the earliest and
 the longest at its byte as `encode()` finds it, is committed once no proper prefix of such a spelling begins at or
@@ -1221,7 +1269,7 @@ adjacency relation, which SentencePiece's own encoder supplies as a pair oracle,
 directly.
 
 **Further tokenizers.** After GPT-2, cl100k, o200k, Llama 3, Tekken and Qwen2, the recommendation is WordPiece through
-munch's `trie_chain()` with bert-vocab.txt, which brings BERT's normalizer and so the first normalizer.
+munch's `trie_chain()` with bert-vocab.txt, which brings BERT's normalizer, the first beside NFC.
 
 **Python bindings.** The PyPI name matisse is taken, and the package is matisse-tokenizer, imported as
 `matisse_tokenizer`, which [python.md](python.md) describes: tiktoken's interface over the encoder, built from the

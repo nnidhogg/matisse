@@ -25,16 +25,17 @@
  *        only where the inventory's window table certifies a cut.
  *
  * encode() splits the text at every allowed special token and every added token, which Cut_finder, in cut_finder.hpp,
- * finds in Hugging Face's two passes, segments each stretch between them as a complete input, and merges every piece
- * alone by the definition's merge rule, the pair rule or tiktoken's rank merge, a piece that is a token taking its id
- * whole where the definition's whole-piece lookup says so; Merger, in merger.hpp, holds the lookup and the merge, and a
- * Piece_cache, in piece_cache.hpp, keeps the merged pieces of one call or of one caller's calls. chunk_boundaries()
- * walks forward from each equal byte target to the first cut, an anchor of the window table, which Window_index, in
- * window_index.hpp, finds, or an edge of a token cut out, and encode_parallel() gives each chunk to a worker that
- * segments it with the table's right context and keeps the pieces ending at its cut. The encoder claims one thing: for
- * every text the definition accepts, encode_parallel() returns the ids encode() returns, at every chunk count. That is
- * the splice theorem of the report on pre-tokenizer certification with the proposition that a certified cut is a
- * pre-token boundary and the decided right context. The encoder also builds what the streaming encoder of
+ * finds in Hugging Face's two passes, under a definition's normalizer the second in the stretches the first leaves
+ * normalized, by normalize::nfc() for each NFC step, segments each stretch between them as a complete input, and merges
+ * every piece alone by the definition's merge rule, the pair rule or tiktoken's rank merge, a piece that is a token
+ * taking its id whole where the definition's whole-piece lookup says so; Merger, in merger.hpp, holds the lookup and
+ * the merge, and a Piece_cache, in piece_cache.hpp, keeps the merged pieces of one call or of one caller's calls.
+ * chunk_boundaries() walks forward from each equal byte target to the first cut, an anchor of the window table, which
+ * Window_index, in window_index.hpp, finds, or an edge of a token cut out, and encode_parallel() gives each chunk to a
+ * worker that segments it with the table's right context and keeps the pieces ending at its cut. The encoder claims one
+ * thing: for every text the definition accepts, encode_parallel() returns the ids encode() returns, at every chunk
+ * count. That is the splice theorem of the report on pre-tokenizer certification with the proposition that a certified
+ * cut is a pre-token boundary and the decided right context. The encoder also builds what the streaming encoder of
  * stream_encoder.hpp reads, once for every stream over it: the class table of the pattern's alphabet, the pattern's
  * split verifier as a Verifier_table, in verifier_table.hpp, the tokens cut out, the ordinary tokens in the order of
  * their spellings and the tokens the merge does not form, which its accessors give.
@@ -103,15 +104,19 @@ public:
      * longest among those that begin at one byte, each emitting its id, the tokens a definition marks `normalized` cut
      * out of the stretches the others leave, as Hugging Face cuts its added tokens, and one marked `lstrip` or `rstrip`
      * with the white space before or after it; each stretch between them is segmented by the pattern as a complete
-     * input. A piece that is a token is that one token where the definition's whole-piece lookup says so, and every
-     * other piece is merged alone by the definition's merge rule. On the vendors' rank files and GPT-2's encoder.json
-     * and vocab.bpe, whose special tokens are unmarked, that is tiktoken's encode() with these special tokens allowed
-     * and none disallowed, where no allowed spelling begins another, as on the pinned vendor definitions, and
-     * encoder.py's encode() when none is allowed.
+     * input. Under a normalizer each stretch the tokens without the mark leave is normalized first, apart, so that a
+     * token and a mark after it never compose, and the tokens with the mark are matched by their spellings normalized,
+     * as Hugging Face normalizes a token's content when it is added, so decode() of the ids is the text normalized but
+     * for such a token, which it spells as the definition gives it, as Hugging Face decodes it. A piece that is a token
+     * is that one token where the definition's whole-piece lookup says so, and every other piece is merged alone by the
+     * definition's merge rule. On the vendors' rank files and GPT-2's encoder.json and vocab.bpe, whose special tokens
+     * are unmarked, that is tiktoken's encode() with these special tokens allowed and none disallowed, where no allowed
+     * spelling begins another, as on the pinned vendor definitions, and encoder.py's encode() when none is allowed.
      * @param text The text, well-formed UTF-8.
      * @return The ids.
-     * @throws std::invalid_argument If the text is not well-formed UTF-8, as the Segmenter refuses it, the byte offset
-     *         counted from the start of the stretch that holds the ill-formed sequence.
+     * @throws std::invalid_argument If the text is not well-formed UTF-8, as the Segmenter refuses it, or under a
+     *         normalizer as normalize::nfc() refuses it, the byte offset counted from the start of the stretch that
+     *         holds the ill-formed sequence.
      * @throws std::length_error If a piece is 2^32 bytes or longer, as Merger::merged() refuses it.
      */
     [[nodiscard]] std::vector<load::Token_id_t> encode(std::string_view text) const;
@@ -133,6 +138,22 @@ public:
     [[nodiscard]] std::vector<load::Token_id_t> encode(std::string_view text, Piece_cache& cache) const;
 
     /**
+     * @brief Returns a text as the encoder reads it: under the definition's normalizer each stretch the tokens without
+     *        the mark `normalized` leave normalized, every occurrence of such a token as it stands, and under the
+     *        identity the text itself.
+     *
+     * Hugging Face normalizes each stretch its first pass of added tokens leaves, apart, and cuts the tokens marked
+     * `normalized` out of the normalized stretches (tokenizer/added_vocabulary.rs, extract_and_normalize()); the
+     * parallel encoding normalizes a text once, on the calling thread, and chunk_boundaries() counts its offsets in
+     * this text.
+     * @param text The text, well-formed UTF-8.
+     * @return The text as read.
+     * @throws std::invalid_argument If a stretch the normalizer reads is not well-formed UTF-8, as normalize::nfc()
+     *         refuses it.
+     */
+    [[nodiscard]] std::string normalized(std::string_view text) const;
+
+    /**
      * @brief Returns where encode_parallel() cuts a text into chunks: each interior boundary the first cut at or after
      *        the later of its equal-division target and one past the previous boundary.
      *
@@ -141,12 +162,15 @@ public:
      * occurrence begins in the chunk the cut ends, and as far after the stretch's start; or it is where a token cut out
      * begins or ends, a cut of its own. Every cut is a pre-token boundary of the text, at a code point and outside
      * every token cut out. The spacing leaves out an anchor that stands closer to the previous boundary, and a target
-     * with no cut after it ends the walk, the last chunk then running to the text's end.
+     * with no cut after it ends the walk, the last chunk then running to the text's end. Under a normalizer the text is
+     * read as normalized() gives it, and the offsets are offsets of that text, which the window table certifies cuts
+     * of, as it certifies cuts of a text under the identity.
      * @param text The text, well-formed UTF-8.
      * @param chunks The number of chunks aimed for; fewer result when cuts are scarce, and zero behaves as one, the
      *        whole text as a single chunk.
-     * @return Offsets from 0 to the text's size inclusive; adjacent pairs delimit the chunks.
-     * @throws std::invalid_argument If the text the walk classes is not well-formed UTF-8, as classes_of() refuses it.
+     * @return Offsets from 0 to the size of the text as read inclusive; adjacent pairs delimit the chunks.
+     * @throws std::invalid_argument If the text the walk classes is not well-formed UTF-8, as classes_of() refuses it,
+     *         or the normalizer refuses it.
      */
     [[nodiscard]] std::vector<std::size_t> chunk_boundaries(std::string_view text, std::size_t chunks) const;
 
@@ -158,8 +182,10 @@ public:
      * stretches are segmented as encode() segments them, but the last one with the right context of the inventory's
      * window table, that many further code points of the text, read as a complete input there unless a token cut out or
      * the text's end comes first, and only the pieces ending at or before the chunk's end are kept. The ids of the
-     * chunks, concatenated, are the result. An exception a worker throws is kept and rethrown on the calling thread
-     * once every worker has joined, the first one when several throw.
+     * chunks, concatenated, are the result. Under a normalizer the text is normalized once, on the calling thread,
+     * before the chunks are cut, so that the normalization's share of the time is not divided among them. An exception
+     * a worker throws is kept and rethrown on the calling thread once every worker has joined, the first one when
+     * several throw.
      * @param text The text, well-formed UTF-8.
      * @param chunks As for chunk_boundaries().
      * @return The ids.
@@ -252,6 +278,22 @@ public:
 
 private:
     /**
+     * @brief A text as a normalizing encoder reads it, with the occurrences of the tokens cut out of it.
+     */
+    struct Read_text
+    {
+        /**
+         * @brief The text: the stretches the first pass leaves normalized and its occurrences as they stand.
+         */
+        std::string text{};
+
+        /**
+         * @brief The occurrences of the tokens cut out, of both passes, as offsets of the text.
+         */
+        std::vector<Cut_finder::Occurrence> found{};
+    };
+
+    /**
      * @brief Returns the special tokens of a definition that are allowed, in the order the spellings are given.
      * @param definition The definition.
      * @param allowed The spellings allowed.
@@ -269,14 +311,16 @@ private:
             const load::Definition& definition, std::span<const std::string> allowed);
 
     /**
-     * @brief Returns the tokens cut out of a text: the allowed special tokens, then the definition's added tokens.
+     * @brief Returns the tokens cut out of a text: the allowed special tokens, then the definition's added tokens, each
+     *        marked `normalized` spelled as the normalizer normalizes it, as Hugging Face matches it.
      * @param definition The definition.
      * @param allowed The allowed special tokens.
      * @return The tokens.
      * @throws std::invalid_argument If an added token is empty, the message naming its id, is spelled by bytes that are
      *         not UTF-8, the message naming the spelling, shares its spelling with a special token or another added
      *         token, the message naming the spelling and both ids, or has the id of an ordinary token spelled
-     *         otherwise, which decode() would read as that token, the message naming the spelling and the id.
+     *         otherwise, which decode() would read as that token, the message naming the spelling and the id, or two
+     *         tokens marked `normalized` share a spelling once normalized, the message naming both.
      */
     [[nodiscard]] static std::vector<load::Special_token> cut_tokens_of(
             const load::Definition& definition, std::span<const load::Special_token> allowed);
@@ -298,6 +342,15 @@ private:
      */
     [[nodiscard]] static std::vector<load::Token_id_t> unformed_of(
             const load::Definition& definition, const Merger& merger, std::span<const load::Token_id_t> sorted);
+
+    /**
+     * @brief Returns a text as a normalizing encoder reads it: the first pass's occurrences in the text, each stretch
+     *        they leave normalized, and the second pass's occurrences in the normalized stretches.
+     * @param text The text.
+     * @return The text as read and the occurrences.
+     * @throws std::invalid_argument If a stretch is not well-formed UTF-8, as normalize::nfc() refuses it.
+     */
+    [[nodiscard]] Read_text read_normalized(std::string_view text) const;
 
     /**
      * @brief Returns the ids of a chunk of a text, its stretches segmented as complete inputs but the last one with the
@@ -324,6 +377,18 @@ private:
      * @throws std::invalid_argument If the text the walk classes is not well-formed UTF-8, as classes_of() refuses it.
      */
     [[nodiscard]] std::vector<std::size_t> boundaries_of(
+            std::string_view text, std::span<const Cut_finder::Occurrence> found, std::size_t chunks) const;
+
+    /**
+     * @brief Returns the ids encode_parallel() returns of a text read, the occurrences of the tokens cut out found.
+     * @param text The text as read.
+     * @param found The occurrences of the tokens cut out of it.
+     * @param chunks The number of chunks aimed for.
+     * @return The ids.
+     * @throws std::invalid_argument If what a worker classes is not well-formed UTF-8.
+     * @throws std::length_error If a piece is 2^32 bytes or longer, as Merger::merged() refuses it.
+     */
+    [[nodiscard]] std::vector<load::Token_id_t> encode_chunks(
             std::string_view text, std::span<const Cut_finder::Occurrence> found, std::size_t chunks) const;
 
     /**

@@ -16,7 +16,7 @@
 **cut with certainty**, and **encodes text in parallel** by cutting only there, with token ids byte-identical to the
 sequential encoding. It does this for **GPT-2**, **cl100k_base**, **o200k_base**, **Llama 3**, **Tekken** and **Qwen2**,
 whose deployed pre-tokenizer patterns have exact verifiers. It is not a general tokenizer library: it trains nothing,
-applies no normalizer but the identity, and does not try to match Hugging Face's feature surface. Its product is
+applies no normalizer but NFC and the identity, and does not try to match Hugging Face's feature surface. Its product is
 exactness against the reference tokenizer, shown on pinned vocabularies and corpora and on every code point under the
 Unicode 16.0.0 tables it pins, the version tiktoken's regex engine reads: a text holding a code point whose class
 differs between Unicode versions can be segmented differently by an engine with tables of another version, as
@@ -243,10 +243,12 @@ with its constructor, `symbols()` and `classes()`, `classes_of()`, `Segmenter` w
 its constructor, both `encode()`, `chunk_boundaries()`, `encode_parallel()`, `decode()`, `definition()` and `allowed()`,
 `Piece_cache` with its constructor, the bounds `piece_cache_capacity` and `longest_cached_piece`, and `Stream_encoder`
 with its constructor, `push()` and `finish()`; each tokenizer library's `pattern()`, `spelling()` and `specials()`;
-lookup's `Tokenizer`, `tokenizers()` and `tokenizer()`; and the `matisse-validate` command line with its JSON document,
-as munch puts `munch-audit` on its surface. The class tables are pinned to Unicode 16.0.0, as
-[docs/limits.md](docs/limits.md) describes, and moving the pin can change the ids of a text that holds a code point
-whose class differs between the two versions, so the pin moves only in a major release.
+lookup's `Tokenizer`, `tokenizers()` and `tokenizer()`; the `matisse-validate` command line with its JSON document, as
+munch puts `munch-audit` on its surface; and normalize's `nfc()` and `last_boundary()`, load's `Normalization` and
+`Definition::normalizer`, and encode's `Encoder::normalized()`. The class tables are pinned to Unicode 16.0.0 and the
+normalization tables to Unicode 9.0.0, as [docs/limits.md](docs/limits.md) describes, and moving a pin can change the
+ids of a text that holds a code point whose class or normalization differs between the two versions, so a pin moves only
+in a major release.
 
 The classes the encoders are built from, `Merger`, `Backtracker`, `Join_table`, `Spelling_table`, `Token_trie`,
 `Window_index`, `Verifier_table`, `Live_runs`, `Spelling_finder` and `Cut_finder`, and pretok's `automata` kit, which
@@ -260,13 +262,13 @@ compatibility promise, and performance numbers are measurements, not contracts.
 
 **Targets and headers.** The surface includes how a consumer reaches it: the CMake targets `matisse::load`,
 `matisse::pretok`, `matisse::validate`, `matisse::encode`, `matisse::gpt2`, `matisse::cl100k`, `matisse::o200k`,
-`matisse::llama3`, `matisse::lookup`, `matisse::tekken` and `matisse::qwen2`, with the umbrella `matisse::matisse` that
-links them all, the same names under `add_subdirectory` and in an installed package, and the include paths of the
-headers that declare the surface, `matisse/load/definition.hpp`, `matisse/pretok/pattern.hpp`, `classes.hpp`,
-`segmenter.hpp` and `verifier.hpp`, `matisse/validate/report.hpp`, `supply.hpp` and `merges.hpp`,
+`matisse::llama3`, `matisse::lookup`, `matisse::tekken`, `matisse::qwen2` and `matisse::normalize`, with the umbrella
+`matisse::matisse` that links them all, the same names under `add_subdirectory` and in an installed package, and the
+include paths of the headers that declare the surface, `matisse/load/definition.hpp`, `matisse/pretok/pattern.hpp`,
+`classes.hpp`, `segmenter.hpp` and `verifier.hpp`, `matisse/validate/report.hpp`, `supply.hpp` and `merges.hpp`,
 `matisse/encode/encoder.hpp`, `piece_cache.hpp` and `stream_encoder.hpp`, each tokenizer's
-`matisse/<name>/tokenizer.hpp` and `matisse/lookup/tokenizers.hpp`. A target is renamed or a header moved only in a
-major release, as munch's 3.0.0 moved its verifier to a library and an include path of its own.
+`matisse/<name>/tokenizer.hpp`, `matisse/lookup/tokenizers.hpp` and `matisse/normalize/nfc.hpp`. A target is renamed or
+a header moved only in a major release, as munch's 3.0.0 moved its verifier to a library and an include path of its own.
 
 **Copies and moves.** An `Encoder` is copied and moved and never assigned to, both assignments deleted, since nothing
 changes it after construction: a copy is an encoder of its own, which refuses a piece cache made for the original. A
@@ -297,10 +299,11 @@ surface, so matisse's promise holds with the munch release it names.
 
 ## **License**
 
-MIT, see [LICENSE](LICENSE). The generated Unicode class tables derive from the Unicode Character Database and are used
-under the Unicode License v3; the complete notice is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), installed
-alongside the package. The Python package's extension module links nanobind and the tsl::robin_map it carries
-statically, under the BSD 3-Clause and MIT licenses, whose notices are in the same file, which every wheel carries.
+MIT, see [LICENSE](LICENSE). The generated Unicode class and normalization tables and the database files normalize's
+tests read derive from the Unicode Character Database and are used under the Unicode License v3; the complete notice is
+in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), installed alongside the package. The Python package's extension
+module links nanobind and the tsl::robin_map it carries statically, under the BSD 3-Clause and MIT licenses, whose
+notices are in the same file, which every wheel carries.
 
 The vendors' vocabulary files are not part of matisse. GPT-2's encoder.json and vocab.bpe are OpenAI's under the
 modified MIT license of the gpt-2 repository, tiktoken's rank files are OpenAI's under the MIT license of the tiktoken

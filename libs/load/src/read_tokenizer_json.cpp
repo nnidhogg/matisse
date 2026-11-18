@@ -26,6 +26,7 @@
 #include <vector>
 
 #include "matisse/load/definition.hpp"
+#include "matisse/normalize/nfc.hpp"
 
 namespace matisse::load
 {
@@ -177,6 +178,25 @@ private:
     void require_published(const Recognized& recognized, std::string_view published) const;
 
     /**
+     * @brief Returns the normalizer's steps in order: none for a normalizer that is null or absent.
+     * @return The steps.
+     * @throws std::invalid_argument If the normalizer is not null, NFC or a Sequence of them; the message names the
+     *         member and what it holds.
+     */
+    [[nodiscard]] std::vector<Normalization> normalizer() const;
+
+    /**
+     * @brief Appends the steps of a normalizer to a list: Normalization::nfc for an NFC normalizer, and a Sequence's
+     *        steps in its order.
+     * @param normalizer The normalizer.
+     * @param member The normalizer's member, for the refusals.
+     * @param steps The steps, appended to.
+     * @throws std::invalid_argument If the normalizer is not NFC or a Sequence of them.
+     */
+    void append_steps(
+            const hopper::json::Value& normalizer, std::string_view member, std::vector<Normalization>& steps) const;
+
+    /**
      * @brief Requires a member of the root to be null or absent.
      * @param member The member's name.
      * @throws std::invalid_argument If it holds anything else.
@@ -231,13 +251,15 @@ private:
      * @brief Returns the `added_tokens`, those marked special and the others, each by id ascending with its
      *        `normalized`, `lstrip` and `rstrip`, each false when absent.
      * @param vocab The vocabulary's object.
+     * @param normalizer The normalizer's steps, which the spellings of the tokens marked `normalized` are matched by.
      * @return The added tokens.
      * @throws std::invalid_argument If an added token matches single words, is empty, is not an object of a content and
      *         an id, has a `normalized`, `lstrip` or `rstrip` that is no boolean or has another id than Hugging Face
      *         gives it, one that is not special overlaps a special token of its pass, or one marked `rstrip` stands in
      *         a pass with one that begins with white space.
      */
-    [[nodiscard]] Added_tokens added_tokens(const hopper::json::Object& vocab) const;
+    [[nodiscard]] Added_tokens added_tokens(
+            const hopper::json::Object& vocab, std::span<const Normalization> normalizer) const;
 
     /**
      * @brief Refuses the file at a member that is not an id.
@@ -264,11 +286,13 @@ private:
      * Hugging Face finds a special token it reads as text and skips it only once its scan has passed the occurrence, so
      * that an added token overlapping it is not found there, where matisse reads such a special token as text that the
      * search does not hold. The two agree when no occurrence of one can share a byte with an occurrence of the other,
-     * which is when no such pair overlaps.
+     * which is when no such pair overlaps. The tokens marked `normalized` are matched by their spellings normalized, so
+     * those spellings are compared.
      * @param tokens The added tokens.
+     * @param normalizer The normalizer's steps.
      * @throws std::invalid_argument If such a pair overlaps; the message names both.
      */
-    void require_apart(const Added_tokens& tokens) const;
+    void require_apart(const Added_tokens& tokens, std::span<const Normalization> normalizer) const;
 
     /**
      * @brief Requires no added token marked `rstrip` to stand in a pass with an added token, itself among them, whose
@@ -912,7 +936,7 @@ Definition Tokenizer_json::definition(const std::string_view published) const
 {
     require_published(recognized(), published);
 
-    require_null("normalizer");
+    auto steps{normalizer()};
 
     require_null("truncation");
 
@@ -926,7 +950,7 @@ Definition Tokenizer_json::definition(const std::string_view published) const
 
     const auto& vocab{vocabulary(bpe)};
 
-    auto tokens{added_tokens(vocab)};
+    auto tokens{added_tokens(vocab, steps)};
 
     auto spellings{ordinary(vocab, tokens)};
 
@@ -939,7 +963,8 @@ Definition Tokenizer_json::definition(const std::string_view published) const
             .spellings = std::move(spellings),
             .merges = std::move(table),
             .specials = std::move(tokens.specials),
-            .added = std::move(tokens.added)};
+            .added = std::move(tokens.added),
+            .normalizer = std::move(steps)};
 }
 
 const hopper::json::Object& Tokenizer_json::root() const noexcept
@@ -1100,6 +1125,56 @@ void Tokenizer_json::require_published(const Recognized& recognized, const std::
                                                split_on};
 
     refuse(recognized.member, recognized.found, taken);
+}
+
+std::vector<Normalization> Tokenizer_json::normalizer() const
+{
+    const auto found{member_of(root(), "normalizer")};
+
+    std::vector<Normalization> steps{};
+
+    if (!is_null(found))
+    {
+        append_steps(*found, "normalizer", steps);
+    }
+
+    return steps;
+}
+
+void Tokenizer_json::append_steps(
+        const hopper::json::Value& normalizer, const std::string_view member, std::vector<Normalization>& steps) const
+{
+    const auto type{type_of(normalizer)};
+
+    if (type == "NFC")
+    {
+        steps.push_back(Normalization::nfc);
+
+        return;
+    }
+
+    constexpr std::string_view taken{"null, an NFC normalizer or a Sequence of them"};
+
+    if (type != "Sequence")
+    {
+        const auto found{described(std::cref(normalizer))};
+
+        refuse(member, found, taken);
+    }
+
+    const auto normalizers{member_of(normalizer.as_object(), "normalizers")};
+
+    const auto normalizers_member{std::format("{}.normalizers", member)};
+
+    if (!normalizers || !is_array(*normalizers))
+    {
+        refuse(normalizers_member, described(normalizers), "an array of NFC normalizers or Sequences of them");
+    }
+
+    for (const auto& [index, step] : std::views::enumerate(normalizers->get().as_array().elements))
+    {
+        append_steps(step, std::format("{}[{}]", normalizers_member, index), steps);
+    }
 }
 
 void Tokenizer_json::require_null(const std::string_view member) const
@@ -1302,7 +1377,8 @@ const hopper::json::Object& Tokenizer_json::vocabulary(const hopper::json::Objec
     return vocab->get().as_object();
 }
 
-Added_tokens Tokenizer_json::added_tokens(const hopper::json::Object& vocab) const
+Added_tokens Tokenizer_json::added_tokens(
+        const hopper::json::Object& vocab, const std::span<const Normalization> normalizer) const
 {
     const auto listed_tokens{member_of(root(), "added_tokens")};
 
@@ -1404,7 +1480,7 @@ Added_tokens Tokenizer_json::added_tokens(const hopper::json::Object& vocab) con
 
     require_assigned_ids(listed, vocab);
 
-    require_apart(tokens);
+    require_apart(tokens, normalizer);
 
     require_strips_apart(tokens);
 
@@ -1480,14 +1556,39 @@ void Tokenizer_json::require_assigned_ids(
     }
 }
 
-void Tokenizer_json::require_apart(const Added_tokens& tokens) const
+void Tokenizer_json::require_apart(const Added_tokens& tokens, const std::span<const Normalization> normalizer) const
 {
     const auto& [specials, added]{tokens};
 
-    for (const auto& [spelling, id, normalized, lstrip, rstrip] : added)
+    // The spelling a pass matches: a token's own, or one marked normalized normalized by every step.
+    const auto matched{[normalizer](const Special_token& token) {
+        auto spelling{token.spelling};
+
+        if (!token.normalized)
+        {
+            return spelling;
+        }
+
+        for (const auto step : normalizer)
+        {
+            switch (step)
+            {
+            case Normalization::nfc:
+                spelling = normalize::nfc(spelling);
+
+                break;
+            }
+        }
+
+        return spelling;
+    }};
+
+    for (const auto& token : added)
     {
+        const auto& [spelling, id, normalized, lstrip, rstrip]{token};
+
         const auto overlapping{[&](const Special_token& special) {
-            return special.normalized == normalized && overlap(spelling, special.spelling);
+            return special.normalized == normalized && overlap(matched(token), matched(special));
         }};
 
         const auto found{std::ranges::find_if(specials, overlapping)};

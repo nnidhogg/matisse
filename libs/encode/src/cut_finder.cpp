@@ -175,13 +175,26 @@ Cut_finder::Pass Cut_finder::pass_of(const std::span<const load::Special_token> 
 
 std::vector<Cut_finder::Occurrence> Cut_finder::occurrences(const std::string_view text) const
 {
-    std::vector<Occurrence> first_pass{};
+    const auto first_pass{pass_occurrences(text, false)};
 
-    find(text, 0, text.size(), unmarked_, first_pass);
+    return with_second_pass(text, first_pass);
+}
 
+std::vector<Cut_finder::Occurrence> Cut_finder::pass_occurrences(const std::string_view text, const bool marked) const
+{
+    std::vector<Occurrence> found{};
+
+    find(text, 0, text.size(), marked ? marked_ : unmarked_, found);
+
+    return found;
+}
+
+std::vector<Cut_finder::Occurrence> Cut_finder::with_second_pass(
+        const std::string_view text, const std::span<const Occurrence> first_pass) const
+{
     if (marked_.tokens.empty())
     {
-        return first_pass;
+        return {first_pass.begin(), first_pass.end()};
     }
 
     std::vector<Occurrence> found{};
@@ -237,16 +250,11 @@ void Cut_finder::find(
 }
 
 std::optional<std::size_t> Cut_finder::held_from(
-        const std::string_view text, const std::size_t from, const bool unmarked_alone) const
+        const std::string_view text, const std::size_t from, const Passes passes) const
 {
-    const auto unmarked{open_from(text, from, unmarked_)};
+    const auto unmarked{passes == Passes::marked ? std::optional<std::size_t>{} : open_from(text, from, unmarked_)};
 
-    if (unmarked_alone)
-    {
-        return unmarked;
-    }
-
-    const auto marked{open_from(text, from, marked_)};
+    const auto marked{passes == Passes::unmarked ? std::optional<std::size_t>{} : open_from(text, from, marked_)};
 
     if (!unmarked || !marked)
     {
@@ -279,11 +287,15 @@ std::optional<std::size_t> Cut_finder::open_from(const std::string_view text, co
 }
 
 std::optional<std::size_t> Cut_finder::span_held_from(
-        const std::string_view text, const std::size_t from, const bool unmarked_alone) const
+        const std::string_view text, const std::size_t from, const Passes passes) const
 {
-    const auto held{held_from(text, from, unmarked_alone)};
+    const auto held{held_from(text, from, passes)};
 
-    const auto lstrip{unmarked_.lstrip || (!unmarked_alone && marked_.lstrip)};
+    const auto unmarked_lstrip{passes != Passes::marked && unmarked_.lstrip};
+
+    const auto marked_lstrip{passes != Passes::unmarked && marked_.lstrip};
+
+    const auto lstrip{unmarked_lstrip || marked_lstrip};
 
     if (!lstrip)
     {

@@ -38,18 +38,18 @@ The model excludes the following, some of it permanently and some only in this v
 - **Guessed cuts.** The parallel encoder cuts only where a window table certifies a cut, as the section on parallel
   encoding below describes, never at white space or at a fixed size with a repair afterwards. There is nothing to
   repair. This one is permanent too.
-- **Normalizers and post-processors.** matisse applies no normalizer but the identity, adds no token of its own around
-  the encoding, such as a beginning-of-sequence token, and has no byte fallback. A caller that needs a
-  beginning-of-sequence token adds its id itself. WordPiece, which would bring BERT's normalizer and so the first
-  normalizer, is the next tokenizer [design.md](design.md) recommends.
+- **Normalizers and post-processors.** matisse applies no normalizer but NFC, alone or in a Sequence, and the identity,
+  adds no token of its own around the encoding, such as a beginning-of-sequence token, and has no byte fallback. A
+  caller that needs a beginning-of-sequence token adds its id itself. WordPiece, which would bring BERT's normalizer,
+  the first beside NFC, is the next tokenizer [design.md](design.md) recommends.
 - **Training.** matisse reads the files a vendor published and trains nothing.
 - **tokenizer.json configurations.** `read_tokenizer_json()` reads a tokenizer.json with a BPE model and one of three
   pre-tokenizers, GPT-2's ByteLevel with its regex, a Split on a published pattern followed by a ByteLevel without its
-  regex, or a ByteLevel without its regex alone, and refuses every other model, normalizer, pre-tokenizer,
-  post-processor and added token, naming the member, as [design.md](design.md) lists them. No tokenizer.json is read
-  under cl100k's published pattern, since Oniguruma, Hugging Face's engine, reads its `\p{N}{1,3}+` as the interval
-  repeated, so that Hugging Face would segment it otherwise than tiktoken; the cl100k conversions on the Hugging Face
-  Hub carry Llama 3's pattern and are read under it.
+  regex, or a ByteLevel without its regex alone, under a normalizer that is null, NFC or a Sequence of them, and refuses
+  every other model, normalizer, pre-tokenizer, post-processor and added token, naming the member, as
+  [design.md](design.md) lists them. No tokenizer.json is read under cl100k's published pattern, since Oniguruma,
+  Hugging Face's engine, reads its `\p{N}{1,3}+` as the interval repeated, so that Hugging Face would segment it
+  otherwise than tiktoken; the cl100k conversions on the Hugging Face Hub carry Llama 3's pattern and are read under it.
 - **Tokenizers beyond GPT-2, cl100k_base, o200k_base, Llama 3, Tekken and Qwen2.** Those six have pattern descriptions,
   in the gpt2, cl100k, o200k, llama3, tekken and qwen2 libraries, which lookup finds by name. A further tokenizer comes
   as a library of its own under `libs/`, named in the lookup's list, with no change to the stage libraries, once its
@@ -83,7 +83,9 @@ unmarked, that is tiktoken's `encode()` with that `allowed_special` and an empty
 spelling begins another, as on the pinned vendor definitions, and encoder.py's behavior when none is allowed. The
 special tokens a tokenizer.json marks `normalized` are cut out of the stretches the others leave, as Hugging Face cuts
 its added tokens in two passes, so that an occurrence of an unmarked spelling that is cut out takes the bytes of a
-marked one it overlaps. There is no form that refuses a text for holding a special token.
+marked one it overlaps. Under a tokenizer.json's normalizer the marked tokens are cut out of the stretches the others
+leave normalized, by their spellings normalized, as the section on Unicode below describes. There is no form that
+refuses a text for holding a special token.
 
 A tokenizer.json's added tokens that are not special, `Definition::added`, are cut out of every text whatever the caller
 allows, as Hugging Face cuts every added token before its pre-tokenizer reads the text, and emit their ids. They are cut
@@ -205,8 +207,8 @@ any length, of lower case letters under o200k, is one piece.
 
 There are two inventories, and the encoder keeps the one it is built with. The factorization inventory's cut holds for
 every complete factorization into the gate-erased languages of the alternatives, whatever the engine does inside its
-matches, and it needs one code point of right context on all four patterns in scope. The policy inventory's cut holds
-for the pattern's own segmentation, decided on its verifier, which rests on the one-step relation the verifier is built
+matches, and it needs one code point of right context on all six patterns in scope. The policy inventory's cut holds for
+the pattern's own segmentation, decided on its verifier, which rests on the one-step relation the verifier is built
 from, validated against the reference and not machine-checked. It needs two code points and lands on more boundaries. At
 the default width of five, on the three corpora of the test strategy under GPT-2 and cl100k, the factorization
 inventory's anchors reach 57.30 to 92.88 percent of the pre-token boundaries and the policy inventory's 96.09 to 100.00.
@@ -270,7 +272,7 @@ or 4 KiB lags 1.01 to 6.71 bytes on average after a push and at most 132. That i
 memory the stream keeps, which a paragraph below gives. A stream that has refused a text is not pushed to or finished
 again, and a new `Stream_encoder` over the same encoder reads the next text.
 
-What a push returns is the longest prefix that is final, but for four exceptions:
+What a push returns is the longest prefix that is final, but for five exceptions:
 
 - While the bytes read end in a proper prefix of the spelling of a token cut out, an allowed special token or an added
   token, that begins after the tokens already cut out, or, while a token cut out is marked `lstrip`, in a run of white
@@ -283,8 +285,10 @@ What a push returns is the longest prefix that is final, but for four exceptions
 - Inside a piece an id is held against every byte continuation, where the pattern allows fewer.
 - A piece holding a byte that is no token, which the merge drops, returns its ids once it closes, and no piece after it
   returns any before then.
+- Under a normalizer the code points from the last that begins a boundary of NFC on are held unnormalized, since what
+  follows can compose with them, and a push returns the longest prefix final for the normalized text before them.
 
-The tests hold the claim on seeded texts pushed in random parts, a byte at a time and whole, under all four tokenizers
+The tests hold the claim on seeded texts pushed in random parts, a byte at a time and whole, under all six tokenizers
 and the tests' own pattern, and against brute force over the continuations on the tests' pattern, as
 [design.md](design.md) describes.
 
@@ -304,7 +308,9 @@ the cost of each push grow without bound for as long as the white space lasts. c
 vocabulary, and under them a newline followed by tabs or by spaces streams in time linear in its length. The fourth is
 what the merge cannot yet decide inside each run's open piece, at most the right span radius of the dictionary by the
 report *The Left Ripple of Byte-Pair Encoding*, finite for every dictionary and 129 bytes for GPT-2's table, not
-computed for the others, and the whole of an open piece that holds a byte the merge drops.
+computed for the others, and the whole of an open piece that holds a byte the merge drops. Under a normalizer the code
+points from the last that begins a boundary of NFC come before all four, held unnormalized; a run of combining marks
+holds them all, since another mark can still be ordered among them.
 
 A stream keeps the stretch's bytes that the ids it has returned do not yet spell, and before them fewer bytes than the
 larger of their number and 64, since it erases those in bulk once they are as many as the rest and at least 64. Beside
@@ -313,8 +319,10 @@ closed piece, which the ids returned do not move. Each layer takes 40 bytes and 
 the verifier, and the layers and nodes dropped from the front are kept, as the bytes are, until they are as many as the
 rest and at least 64. The tree is the larger part when the runs stay apart: on a newline followed by tabs under cl100k's
 pattern and ranks the ids lag a few bytes while the tree keeps a layer for every tab since the newline, about 250 bytes
-per code point as measured on that case. None of these containers gives its capacity back, so a stream holds the most it
-has needed for any stretch until it is destroyed.
+per code point as measured on that case. Under a normalizer it also keeps the bytes it has read and not yet normalized,
+from the last code point that begins a boundary of NFC on, with a held spelling and white space a token can take. None
+of these containers gives its capacity back, so a stream holds the most it has needed for any stretch until it is
+destroyed.
 
 Each code point costs a class lookup and at most two steps of the verifier's table per live run, at most one run per
 state of the verifier. Each piece closed costs at most its merge, as `encode()` merges it, with a piece cache of its
@@ -324,7 +332,7 @@ its open piece has left after the ids returned, and the tests of its boundaries 
 bytes not yet returned and not with how long the runs have been apart. Ill-formed UTF-8 is refused with
 `std::invalid_argument` by the push that classes it, and a text that ends inside a sequence by `finish()`.
 
-## **Unicode: Tables Pinned to 16.0.0**
+## **Unicode: Classes at 16.0.0, NFC at 9.0.0**
 
 Text is UTF-8, and every cut an `Encoder` makes falls at a code point, though a window `validate_merges()` certifies can
 cut inside one. Every entry point that reads a text decodes it as UTF-8 and refuses an ill-formed sequence it reads with
@@ -344,7 +352,20 @@ holds it, the sets GPT-2's, cl100k's, Llama 3's and Qwen2's patterns name being 
 and o200k's and Tekken's Lu, Ll, Lt, Lm, Lo, M, N, White_Space and their literals', and everything else is of one other
 class. A literal matched caselessly holds its case partners, as cl100k's caseless `s` holds `S`, `s` and U+017F. Where
 the pattern reads upper and lower case apart, as o200k's does, the partners are split by case, `S` in a class of its own
-and U+017F with `s`. Beyond that there is no case folding and no normalization.
+and U+017F with `s`. Beyond that there is no case folding, and no normalization but a tokenizer.json's NFC.
+
+A tokenizer.json whose normalizer is NFC, or a Sequence of NFC normalizers, is read as Hugging Face tokenizers 0.23.3
+reads it, whose NFC is unicode-normalization-alignments 0.1.12's, with tables of Unicode 9.0.0. matisse's NFC is pinned
+to the same tables, generated by tools/unicode/generate_normalization.py from 9.0.0's UnicodeData.txt and
+CompositionExclusions.txt, so a code point given a canonical decomposition after 9.0.0 is left as it is, as Hugging Face
+leaves it, and the class tables of 16.0.0 then read the normalized text. Each stretch the added tokens without the mark
+`normalized` leave is normalized apart, on the thread that calls, also for `encode_parallel()`, which normalizes the
+text once before it cuts it; a window certifies a cut of the normalized text, and `chunk_boundaries()` returns offsets
+of the text `normalized()` returns, not of the text as given. The tokens marked `normalized` are matched by their
+spellings normalized, and the ids decode to the normalized text, such a token to its content as the file gives it, as
+Hugging Face decodes it. The tests hold the NFC to an NFC of their own written from the same database, on every scalar
+value, on 200,000 seeded sequences and on 9.0.0's NormalizationTest.txt. Moving the pin is a major release, as moving
+the class tables' is.
 
 The tables are generated by tools/unicode/generate_classes.py into each tokenizer library's src/class_ranges.inc,
 checked in so the build never touches the network, and pinned to the version of tiktoken's engine, which the reference
@@ -475,7 +496,7 @@ instead of weakening them:
   without its regex and reports which windows of its merge table drawn from TEXT certify a cut, and `validate_merges()`
   decides the windows a caller names.
 
-If a tokenizer needs a normalizer, a post-processor, a pattern matisse has no description of, a character-level merge
-table or a reader matisse does not have yet, that is the signal matisse is the wrong tool for it today, and the honest
-answer is the vendor's own library, which defines the ids matisse would be held to anyway. If it needs approximate
-counts or training, matisse is the wrong tool for good.
+If a tokenizer needs a normalizer other than NFC, a post-processor, a pattern matisse has no description of, a
+character-level merge table or a reader matisse does not have yet, that is the signal matisse is the wrong tool for it
+today, and the honest answer is the vendor's own library, which defines the ids matisse would be held to anyway. If it
+needs approximate counts or training, matisse is the wrong tool for good.

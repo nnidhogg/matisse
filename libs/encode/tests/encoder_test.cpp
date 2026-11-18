@@ -27,6 +27,7 @@
 #include "matisse/encode/merger.hpp"
 #include "matisse/encode/piece_cache.hpp"
 #include "matisse/encode/stream_encoder.hpp"
+#include "matisse/normalize/nfc.hpp"
 #include "matisse/pretok/classes.hpp"
 #include "matisse/pretok/segmenter.hpp"
 #include "matisse/validate/report.hpp"
@@ -1705,6 +1706,154 @@ TEST(Encoder_test, A_byte_that_is_no_token_is_dropped_from_its_piece_alike_seria
         }
 
         expect_streamed(encoder, text, ids);
+    }
+}
+
+TEST(Encoder_test, Under_nfc_each_stretch_the_unmarked_tokens_leave_is_normalized_apart_alike_however_encoded)
+{
+    // The added token ae, unmarked, is cut out of the raw text, so that a combining acute after it composes with
+    // nothing; the added token "e\u0301z", marked, is matched by its spelling normalized, "\u00E9z", in the normalized
+    // stretches; and everything else is normalized and encoded as the definition with no normalizer encodes its NFC.
+    auto definition{test_definition()};
+
+    const auto first_added{static_cast<Token_id_t>(definition.spellings.size() + definition.specials.size())};
+
+    definition.added = {
+            {.spelling = "ae", .id = first_added, .normalized = false},
+            {.spelling = "e\u0301z", .id = first_added + 1, .normalized = true}};
+
+    auto identity{definition};
+
+    identity.added = {{.spelling = "\u00E9z", .id = first_added + 1, .normalized = false}};
+
+    definition.normalizer = {matisse::load::Normalization::nfc};
+
+    const auto encoder{encoder_of(definition)};
+
+    const auto plain{encoder_of(identity)};
+
+    const auto ae{first_added};
+
+    const auto acute_ids{plain.encode("\u0301")};
+
+    std::vector<Token_id_t> expected_ae{ae};
+
+    expected_ae.insert(expected_ae.end(), acute_ids.begin(), acute_ids.end());
+
+    EXPECT_EQ(encoder.encode("ae\u0301"), expected_ae);
+    EXPECT_EQ(encoder.encode("e\u0301"), plain.encode("\u00E9"));
+    EXPECT_EQ(encoder.encode("e\u0301z"), std::vector{first_added + 1});
+    EXPECT_EQ(encoder.encode("\u1100\u1161\u11A8"), plain.encode("\uAC01"));
+    EXPECT_EQ(encoder.normalized("ae\u0301 e\u0301"), "ae\u0301 \u00E9");
+    EXPECT_EQ(encoder.decode(encoder.encode("e\u0301")), "\u00E9");
+
+    constexpr std::array<std::string_view, 15> shapes{"e",      "\u0301", "\u0323", "ae",      "e\u0301z",
+                                                      "z",      " ",      "  ",     "\u1100",  "\u1161",
+                                                      "\u11A8", "\u212B", "abc",    "a\u0308", "!"};
+
+    // Each strip of the unmarked token as well, which the stream holds the white space of in the raw bytes.
+    for (const auto& [lstrip, rstrip] : {std::pair{false, false}, std::pair{true, false}, std::pair{false, true}})
+    {
+        auto stripping{definition};
+
+        stripping.added[0].lstrip = lstrip;
+
+        stripping.added[0].rstrip = rstrip;
+
+        const auto stripped{encoder_of(stripping)};
+
+        std::mt19937 random{31};
+
+        std::uniform_int_distribution<std::size_t> shape{0, shapes.size() - 1};
+
+        for (std::size_t count{0}; count < 300; ++count)
+        {
+            std::string text{};
+
+            for (std::size_t fragment{0}; fragment < 10; ++fragment)
+            {
+                text += shapes[shape(random)];
+            }
+
+            // The reference: the unmarked token cut out of the raw text with the white space it takes, each stretch
+            // normalized alone and encoded by the definition with no normalizer, whose added token is the marked one's
+            // spelling normalized.
+            std::vector<Token_id_t> expected{};
+
+            std::size_t from{0};
+
+            for (auto at{text.find("ae")}; at != std::string::npos; at = text.find("ae", from))
+            {
+                auto before{text.substr(from, at - from)};
+
+                if (lstrip)
+                {
+                    before.erase(before.find_last_not_of(' ') + 1);
+                }
+
+                const auto stretch{plain.encode(matisse::normalize::nfc(before))};
+
+                expected.insert(expected.end(), stretch.begin(), stretch.end());
+
+                expected.push_back(ae);
+
+                from = at + 2;
+
+                while (rstrip && from < text.size() && text[from] == ' ')
+                {
+                    ++from;
+                }
+            }
+
+            const auto last{plain.encode(matisse::normalize::nfc(text.substr(from)))};
+
+            expected.insert(expected.end(), last.begin(), last.end());
+
+            const auto ids{stripped.encode(text)};
+
+            ASSERT_EQ(ids, expected) << text << " lstrip " << lstrip << " rstrip " << rstrip;
+
+            const auto read_size{stripped.normalized(text).size()};
+
+            for (const auto chunks : chunk_counts(text))
+            {
+                EXPECT_EQ(stripped.encode_parallel(text, chunks), ids) << text << " in " << chunks;
+                EXPECT_EQ(stripped.chunk_boundaries(text, chunks).back(), read_size) << text << " in " << chunks;
+            }
+
+            expect_streamed(stripped, text, ids);
+        }
+    }
+}
+
+TEST(Encoder_test, Refuses_two_marked_tokens_spelled_alike_once_normalized_and_takes_them_under_the_identity)
+{
+    auto definition{test_definition()};
+
+    const auto first_added{static_cast<Token_id_t>(definition.spellings.size() + definition.specials.size())};
+
+    definition.added = {
+            {.spelling = "é", .id = first_added, .normalized = true},
+            {.spelling = "é", .id = first_added + 1, .normalized = true}};
+
+    EXPECT_NO_THROW(std::ignore = encoder_of(definition));
+
+    definition.normalizer = {matisse::load::Normalization::nfc};
+
+    try
+    {
+        std::ignore = encoder_of(definition);
+
+        ADD_FAILURE() << "Encoder took two marked tokens spelled alike once normalized";
+    }
+    catch (const std::invalid_argument& refusal)
+    {
+        const std::string_view message{refusal.what()};
+
+        EXPECT_TRUE(message.contains(std::format(
+                R"(the tokens with the ids {} and {} are both spelled "\xC3\xA9" once normalized)", first_added,
+                first_added + 1)))
+                << message;
     }
 }
 

@@ -14,8 +14,8 @@
  * @file
  * @brief The loaders, read_gpt2(), read_tiktoken() and read_tokenizer_json(), each reading a real tokenizer's files
  *        into one Definition: its merge rule and whether it looks a whole piece up, the bytes of every ordinary token
- *        by id, the merge table in rank order, the special tokens and the added tokens; and tokenizer_json_spelling(),
- *        which names the pattern a tokenizer.json is read under.
+ *        by id, the merge table in rank order, the special tokens, the added tokens and the normalizer; and
+ *        tokenizer_json_spelling(), which names the pattern a tokenizer.json is read under.
  *
  * A definition is held in raw bytes throughout, with GPT-2's byte-to-character map undone by the loader. Content a
  * loader cannot take exactly is refused with std::invalid_argument naming the item and where it is, ids that are not
@@ -54,6 +54,19 @@ enum class Merge_rule : std::uint8_t
      *        needs the ranks only.
      */
     ranks
+};
+
+/**
+ * @brief A step of a tokenizer.json's normalizer, which an encoding applies to each stretch the tokens without the mark
+ *        `normalized` leave, before the tokens with it are cut out.
+ */
+enum class Normalization : std::uint8_t
+{
+    /**
+     * @brief Unicode's canonical composition at Unicode 9.0.0, as Hugging Face's NFC normalizer composes a text,
+     *        normalize::nfc().
+     */
+    nfc
 };
 
 /**
@@ -134,6 +147,13 @@ struct Definition
      *        GPT-2's files.
      */
     std::vector<Special_token> added{};
+
+    /**
+     * @brief The normalizer's steps in order, each applied to each stretch the tokens without the mark `normalized`
+     *        leave, as Hugging Face's normalizer runs on each stretch its first pass of added tokens leaves; none for
+     * the identity, a rank file's and GPT-2's files.
+     */
+    std::vector<Normalization> normalizer{};
 };
 
 /**
@@ -199,7 +219,8 @@ struct Definition
  * pre-tokenizer maps the bytes. The `added_tokens` marked special are the special tokens and the others the added
  * tokens, each by id ascending with its `normalized`, `lstrip` and `rstrip`, each false when absent: Hugging Face cuts
  * every added token, special or not, out of a text before its pre-tokenizer reads it, those without the mark first and
- * those with it out of the stretches left, whatever the normalizer, so the mark decides which of two overlapping
+ * those with it out of the stretches left once the normalizer has normalized each, so the mark decides which of two
+ * overlapping
  * spellings is cut, and a token marked `lstrip` or `rstrip` takes the white space before or after it with it
  * (tokenizer/added_vocabulary.rs, find_matches()). Hugging Face's scan goes on after a match and not after the white
  * space an `rstrip` takes, so that a token of the pass that begins with white space can be found inside it and the
@@ -222,7 +243,12 @@ struct Definition
  * ids are those Hugging Face's encode() gives with `add_special_tokens` false: the tokens a post-processor adds under
  * `add_special_tokens` are the caller's to add, a RobertaProcessing, which then leaves the ids as they are, is taken as
  * a ByteLevel is, and a TemplateProcessing is taken only when its template of a single text holds the text once, since
- * Hugging Face writes a text's ids once for every sequence of the template. A byte that is no token is dropped from a
+ * Hugging Face writes a text's ids once for every sequence of the template. The normalizer is read as its steps in
+ * order: null and a Sequence of none are the identity, an NFC normalizer is Normalization::nfc, which Hugging Face's
+ * runs at Unicode 9.0.0, and a Sequence's steps are read in its order, a Sequence among them read as its own steps; a
+ * token marked `normalized` is matched in the normalized stretches by its spelling normalized, as Hugging Face
+ * normalizes its content when the token is added, and the overlap refused above is of those spellings. A byte that is
+ * no token is dropped from a
  * piece by the merge, as Hugging Face's model drops a character its vocabulary does not hold when the model names no
  * `unk_token`; where it names one Hugging Face gives that token instead, so such a model is refused when a byte that
  * well-formed UTF-8 holds is no token, and is read otherwise, since no text then holds an unknown character.
@@ -232,7 +258,8 @@ struct Definition
  * @return The definition.
  * @throws std::runtime_error If the file cannot be read.
  * @throws std::invalid_argument If the file is not JSON, its model is not BPE or has dropout, a continuing-subword
- *         prefix, an end-of-word suffix or byte fallback, its normalizer, truncation or padding is not null, its
+ *         prefix, an end-of-word suffix or byte fallback, its normalizer is not null, NFC or a Sequence of them, its
+ *         truncation or padding is not null, its
  *         pre-tokenizer is not one of the three under the published spelling or its pattern holds an interval followed
  *         by a plus or is empty, its post-processor is not null, ByteLevel, RobertaProcessing, TemplateProcessing or a
  *         Sequence of them, or a TemplateProcessing's template of a single text does not hold the text once, an added

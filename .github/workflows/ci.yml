@@ -407,12 +407,29 @@ jobs:
                   other_letter_ranges=Lo mark_ranges=M number_ranges=N white_space_ranges=White_Space
           done
 
-      # The checked-in tables must be exactly what the pinned database generates.
+      # The version of unicode-normalization-alignments 0.1.12's tables, which Hugging Face tokenizers' NFC reads and
+      # normalize's tables are pinned to.
+      - name: Fetch the pinned normalization database
+        run: |
+          mkdir -p ucd9
+          curl -sSf -o ucd9/UnicodeData.txt https://www.unicode.org/Public/9.0.0/ucd/UnicodeData.txt
+          curl -sSf -o ucd9/CompositionExclusions.txt https://www.unicode.org/Public/9.0.0/ucd/CompositionExclusions.txt
+          cd ucd9
+          echo "68dfc414d28257b9b5d6ddbb8b466c768c00ebdf6cbf7784364a9b6cad55ee8f  UnicodeData.txt" | sha256sum -c -
+          echo "5623df16856ad4007c60bdfff6f054e087521becd24cb4006be69c3a1d851aee  CompositionExclusions.txt" \
+                | sha256sum -c -
+
+      - name: Regenerate the normalization tables
+        run: |
+          python3 tools/unicode/generate_normalization.py --version 9.0.0 ucd9/UnicodeData.txt \
+                ucd9/CompositionExclusions.txt libs/normalize/src/normalization_tables.inc
+
+      # The checked-in tables must be exactly what the pinned databases generate.
       - name: Verify the checked-in tables match
         run: |
           git diff --exit-code libs/gpt2/src/class_ranges.inc libs/cl100k/src/class_ranges.inc \
                 libs/llama3/src/class_ranges.inc libs/o200k/src/class_ranges.inc libs/tekken/src/class_ranges.inc \
-                libs/qwen2/src/class_ranges.inc
+                libs/qwen2/src/class_ranges.inc libs/normalize/src/normalization_tables.inc
 
       - name: Restore the pinned vocabulary files
         id: vocab
@@ -498,6 +515,7 @@ jobs:
           #include <matisse/llama3/tokenizer.hpp>
           #include <matisse/load/definition.hpp>
           #include <matisse/lookup/tokenizers.hpp>
+          #include <matisse/normalize/nfc.hpp>
           #include <matisse/o200k/tokenizer.hpp>
           #include <matisse/pretok/segmenter.hpp>
           #include <matisse/qwen2/tokenizer.hpp>

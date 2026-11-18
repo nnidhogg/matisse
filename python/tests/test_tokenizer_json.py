@@ -288,8 +288,11 @@ def test_the_refusals_are_matisse_s_loader_s(tmp_path):
         ' "invert": false}}, {{"type": "ByteLevel", "add_prefix_space": false, "use_regex": false}}]}}'
     )
 
-    normalized = written(tmp_path, byte_level, normalizer='{"type": "NFC"}')
-    expected = f'read_tokenizer_json: normalizer of {normalized} is a "NFC" object, where the reader takes null'
+    normalized = written(tmp_path, byte_level, normalizer='{"type": "NFKC"}')
+    expected = (
+        f'read_tokenizer_json: normalizer of {normalized} is a "NFKC" object, where the reader takes null, an NFC '
+        f"normalizer or a Sequence of them"
+    )
     with pytest.raises(ValueError) as refusal:
         matisse_tokenizer.load_tokenizer_json(normalized)
     assert str(refusal.value) == expected

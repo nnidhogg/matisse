@@ -20,12 +20,14 @@ target_include_directories(${PROJECT_NAME}
 )
 
 # munch is header-visible: a definition holds its merge table as munch::verifier::Merge, so consumers link it too.
-# hopper's JSON parser reads tokenizer.json and appears in no header.
+# hopper's JSON parser reads tokenizer.json and appears in no header, and normalize gives the spellings a normalizer's
+# second pass matches.
 target_link_libraries(${PROJECT_NAME}
         PUBLIC
         munch::munch_verifier
         PRIVATE
         hopper_json
+        matisse_normalize
 )
 
 if (MATISSE_BUILD_TESTS)

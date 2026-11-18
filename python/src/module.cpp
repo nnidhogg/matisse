@@ -768,6 +768,10 @@ NB_MODULE(_core, module)
                         return marked_of(definition, &matisse::load::Special_token::rstrip);
                     },
                     "The spellings of the special and added tokens that take the white space after them.")
+            .def_prop_ro(
+                    "normalizes",
+                    [](const matisse::load::Definition& definition) { return !definition.normalizer.empty(); },
+                    "Whether the definition has a normalizer, which the encoder applies to the stretches it reads.")
             .def("spellings", &spellings_of, "The bytes of every ordinary token, by id, a hole empty.");
 
     nb::class_<matisse::validate::Report>(module, "Report", "The windows of a pattern that certify a cut.")

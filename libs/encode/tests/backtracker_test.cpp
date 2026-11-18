@@ -136,7 +136,7 @@ struct Vocabulary_check
  */
 Tables tables_of(const Definition& definition)
 {
-    const auto& [merge_rule, whole_piece_lookup, spellings, merges, specials, added]{definition};
+    const auto& [merge_rule, whole_piece_lookup, spellings, merges, specials, added, normalizer]{definition};
 
     const Spelling_table ids{spellings};
 

@@ -340,7 +340,7 @@ TEST(Definition_test, The_pinned_gpt2_tokenizer_json_reads_as_gpt2_s_files_with_
     EXPECT_EQ(matisse::common::sha256(contents(*path)), gpt2_tokenizer_json_digest);
     EXPECT_EQ(tokenizer_json_spelling(*path), matisse::gpt2::spelling());
 
-    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added]{
+    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added, normalizer]{
             read_tokenizer_json(*path, matisse::gpt2::spelling())};
 
     // The vocabulary is read whole, so <|endoftext|> is the ordinary token at 50256, as encoder.json lists it, and the

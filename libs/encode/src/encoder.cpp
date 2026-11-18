@@ -17,12 +17,39 @@
 #include <utility>
 #include <vector>
 
+#include "matisse/normalize/nfc.hpp"
 #include "matisse/pretok/verifier.hpp"
 
 namespace matisse::encode
 {
 namespace
 {
+/**
+ * @brief Returns a text normalized by a normalizer's steps in order, normalize::nfc() for each NFC step.
+ * @param normalizer The steps.
+ * @param text The text.
+ * @return The text normalized, the text itself for no step.
+ * @throws std::invalid_argument If a step refuses the text, as normalize::nfc() refuses one that is not UTF-8.
+ */
+[[nodiscard]] std::string normalized_by(
+        const std::span<const load::Normalization> normalizer, const std::string_view text)
+{
+    std::string normalized{text};
+
+    for (const auto step : normalizer)
+    {
+        switch (step)
+        {
+        case load::Normalization::nfc:
+            normalized = normalize::nfc(normalized);
+
+            break;
+        }
+    }
+
+    return normalized;
+}
+
 /**
  * @brief The equal-division targets of a text, the offsets size * index / parts for index 1, 2 and so on, in turn.
  *
@@ -359,7 +386,7 @@ std::vector<load::Special_token> Encoder::allowed_of(
 std::vector<load::Special_token> Encoder::cut_tokens_of(
         const load::Definition& definition, const std::span<const load::Special_token> allowed)
 {
-    const auto& [merge_rule, whole_piece_lookup, spellings, merges, specials, added]{definition};
+    const auto& [merge_rule, whole_piece_lookup, spellings, merges, specials, added, normalizer]{definition};
 
     std::vector tokens(allowed.begin(), allowed.end());
 
@@ -401,6 +428,33 @@ std::vector<load::Special_token> Encoder::cut_tokens_of(
         }
 
         tokens.push_back(token);
+    }
+
+    // A token marked normalized is matched by its spelling normalized, as Hugging Face normalizes its content.
+    for (auto& token : tokens)
+    {
+        if (token.normalized)
+        {
+            token.spelling = normalized_by(normalizer, token.spelling);
+        }
+    }
+
+    for (const auto [index, token] : std::views::enumerate(tokens))
+    {
+        const auto same{[&token](const load::Special_token& other) {
+            return other.normalized == token.normalized && other.spelling == token.spelling;
+        }};
+
+        const auto earlier{tokens | std::views::take(index)};
+
+        const auto repeated{std::ranges::find_if(earlier, same)};
+
+        if (repeated != earlier.end())
+        {
+            throw std::invalid_argument{std::format(
+                    "Encoder: the tokens with the ids {} and {} are both spelled {} once normalized", repeated->id,
+                    token.id, quoted_spelling(token.spelling))};
+        }
     }
 
     return tokens;
@@ -471,9 +525,57 @@ std::vector<load::Token_id_t> Encoder::encode(const std::string_view text, Piece
         throw std::invalid_argument{"Encoder::encode: the piece cache was made for another encoder"};
     }
 
-    const auto found{cuts_.occurrences(text)};
+    if (definition_.normalizer.empty())
+    {
+        const auto found{cuts_.occurrences(text)};
 
-    return encode_chunk(text, found, 0, text.size(), cache);
+        return encode_chunk(text, found, 0, text.size(), cache);
+    }
+
+    const auto [read, found]{read_normalized(text)};
+
+    return encode_chunk(read, found, 0, read.size(), cache);
+}
+
+std::string Encoder::normalized(const std::string_view text) const
+{
+    if (definition_.normalizer.empty())
+    {
+        return std::string{text};
+    }
+
+    return read_normalized(text).text;
+}
+
+Encoder::Read_text Encoder::read_normalized(const std::string_view text) const
+{
+    const auto first_pass{cuts_.pass_occurrences(text, false)};
+
+    std::string read{};
+
+    std::vector<Cut_finder::Occurrence> moved{};
+
+    std::size_t from{0};
+
+    // Each stretch is normalized apart and each occurrence copied as it stands, its offsets moved to the text read.
+    for (const auto& [begin, end, token, at] : first_pass)
+    {
+        read += normalized_by(definition_.normalizer, text.substr(from, begin - from));
+
+        const auto read_begin{read.size()};
+
+        read += text.substr(begin, end - begin);
+
+        moved.push_back({.begin = read_begin, .end = read.size(), .token = token, .at = read_begin + (at - begin)});
+
+        from = end;
+    }
+
+    read += normalized_by(definition_.normalizer, text.substr(from));
+
+    auto found{cuts_.with_second_pass(read, moved)};
+
+    return {.text = std::move(read), .found = std::move(found)};
 }
 
 std::vector<load::Token_id_t> Encoder::encode_chunk(
@@ -556,9 +658,16 @@ std::vector<load::Token_id_t> Encoder::encode_chunk(
 
 std::vector<std::size_t> Encoder::chunk_boundaries(const std::string_view text, const std::size_t chunks) const
 {
-    const auto found{cuts_.occurrences(text)};
+    if (definition_.normalizer.empty())
+    {
+        const auto found{cuts_.occurrences(text)};
 
-    return boundaries_of(text, found, chunks);
+        return boundaries_of(text, found, chunks);
+    }
+
+    const auto [read, found]{read_normalized(text)};
+
+    return boundaries_of(read, found, chunks);
 }
 
 std::vector<std::size_t> Encoder::boundaries_of(
@@ -655,8 +764,22 @@ std::optional<std::size_t> Encoder::next_cut(
 
 std::vector<load::Token_id_t> Encoder::encode_parallel(const std::string_view text, const std::size_t chunks) const
 {
-    const auto found{cuts_.occurrences(text)};
+    if (definition_.normalizer.empty())
+    {
+        const auto found{cuts_.occurrences(text)};
 
+        return encode_chunks(text, found, chunks);
+    }
+
+    const auto [read, found]{read_normalized(text)};
+
+    return encode_chunks(read, found, chunks);
+}
+
+std::vector<load::Token_id_t> Encoder::encode_chunks(
+        const std::string_view text, const std::span<const Cut_finder::Occurrence> found,
+        const std::size_t chunks) const
+{
     const auto boundaries{boundaries_of(text, found, chunks)};
 
     const auto count{boundaries.size() - 1};
@@ -722,7 +845,7 @@ std::vector<load::Token_id_t> Encoder::encode_parallel(const std::string_view te
 
 std::string Encoder::decode(const std::span<const load::Token_id_t> ids) const
 {
-    const auto& [merge_rule, whole_piece_lookup, spellings, merges, specials, added]{definition_};
+    const auto& [merge_rule, whole_piece_lookup, spellings, merges, specials, added, normalizer]{definition_};
 
     std::string text{};
 

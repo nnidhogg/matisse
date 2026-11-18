@@ -35,6 +35,8 @@ target_link_libraries(${PROJECT_NAME}
         # Build-interface only: the join table hashes with Boost's header-only container_hash, which munch fetches, and
         # a consumer of the installed package never needs it.
         $<BUILD_INTERFACE:munch_boost>
+        # The normalizer of a definition that has one, which no header of encode names.
+        matisse_normalize
         PUBLIC
         matisse_load
         matisse_pretok
@@ -62,6 +64,7 @@ if (MATISSE_BUILD_TESTS)
             PRIVATE
             ${PROJECT_NAME}
             matisse_common
+            matisse_normalize
             GTest::gtest_main
     )
 

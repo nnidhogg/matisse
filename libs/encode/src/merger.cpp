@@ -623,7 +623,7 @@ std::string Merger::dropped_of(const Byte_ids_t& byte_ids)
 
 Join_table::Joins_t Merger::joins_of(const load::Definition& definition, const Spelling_table& ids)
 {
-    const auto& [merge_rule, whole_piece_lookup, spellings, merges, specials, added]{definition};
+    const auto& [merge_rule, whole_piece_lookup, spellings, merges, specials, added, normalizer]{definition};
 
     Join_table::Joins_t joins{};
 

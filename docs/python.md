@@ -201,13 +201,16 @@ are the places where matisse-tokenizer does something else:
   o200k_harmony's has been checked against it.
 - **tokenizer.json.** `load_tokenizer_json()` refuses with `ValueError`, with matisse's loader's message, which names
   the member of the file by its path from the root and what it holds, whatever the loader refuses: a model other than
-  BPE, a normalizer, truncation or padding, a pre-tokenizer whose pattern is none of the four, a post-processor that
-  adds tokens otherwise than under `add_special_tokens` or whose template does not hold a single text once, an added
-  token that stands at another id than the one Hugging Face gives it or that is not special and overlaps a special token
-  of its pass, a vocabulary entry at an added token's id that spells other bytes, and ordinary ids that are not dense
-  from zero but for holes, among the others [design.md](https://github.com/nnidhogg/matisse/blob/master/docs/design.md)
-  lists. A file it cannot read is refused with `RuntimeError`. Its special tokens are refused as the constructor's are,
-  an empty one, one at the id of an ordinary token spelled otherwise and one whose spelling begins another's among them.
+  BPE, a normalizer other than NFC alone or in a Sequence, truncation or padding, a pre-tokenizer whose pattern is none
+  of the six, a post-processor that adds tokens otherwise than under `add_special_tokens` or whose template does not
+  hold a single text once, an added token that stands at another id than the one Hugging Face gives it or that is not
+  special and overlaps a special token of its pass, a vocabulary entry at an added token's id that spells other bytes,
+  and ordinary ids that are not dense from zero but for holes, among the others
+  [design.md](https://github.com/nnidhogg/matisse/blob/master/docs/design.md) lists. Under a normalizer it also refuses
+  a special token marked `normalized`, since a call cuts the special tokens it allows out of the text before the text is
+  normalized, where Hugging Face cuts that one out of the normalized stretches. A file it cannot read is refused with
+  `RuntimeError`. Its special tokens are refused as the constructor's are, an empty one, one at the id of an ordinary
+  token spelled otherwise and one whose spelling begins another's among them.
 - **Merge tables.** `validate_merges()` refuses with `ValueError`, with matisse's message, a file matisse's loader
   refuses under the empty spelling, a pre-tokenizer that splits a text among them, a model whose `ignore_merges` is
   true, which would look a whole text up, a vocabulary that does not hold every byte, naming the first it lacks, a table
@@ -287,8 +290,11 @@ The encoder is built with the factorization inventory, the one
 allowed. A call that allows special tokens cuts the text at their spellings in Python, as matisse's encoder cuts at
 those it is built with, the earliest first and the longest among those that begin at one place, the special tokens a
 tokenizer.json marks `normalized` out of the stretches the others leave, and encodes each stretch between them as a
-complete input, which is the encoding matisse's encoder gives with those tokens allowed. One encoder therefore serves
-every set of allowed special tokens, Llama 3's 256 among them.
+complete input, which is the encoding matisse's encoder gives with those tokens allowed. Where no allowed token is
+marked, only the tokens without the mark are cut in Python, and the encoder cuts the added tokens with it out of each
+stretch, under a file's NFC normalizer out of the stretch normalized, so a call normalizes each stretch the tokens
+without the mark leave apart, as Hugging Face does. One encoder therefore serves every set of allowed special tokens,
+Llama 3's 256 among them.
 
 ## **Threads and the interpreter lock**
 
@@ -656,8 +662,10 @@ without them.
   token's id decoded and read as no special token; a special token's own entry read as the ordinary token at its id and
   an entry outside the byte map as a hole; tokens marked lstrip and rstrip under a RobertaProcessing, streamed in two
   parts at every place; the refusal of an added token that overlaps a special token of its pass; and a file under
-  Tekken's and one under Qwen2's pattern, read as tekken and qwen2, which `get_encoding()` does not know; and a byte the
-  vocabulary lacks, dropped from its piece by every call and a stream pushed in two parts at every place.
+  Tekken's and one under Qwen2's pattern, read as tekken and qwen2, which `get_encoding()` does not know; a byte the
+  vocabulary lacks, dropped from its piece by every call and a stream pushed in two parts at every place; and a file
+  under an NFC normalizer, each stretch the tokens without the mark leave normalized apart by every call and a stream
+  pushed in two parts at every place, and the refusal of a special token marked normalized under it.
 - **test_merges.py** holds `validate_merges()` to Hugging Face tokenizers: on six written tables over three letters at
   every window of up to three bytes, each verdict to the covering tokens Hugging Face gives every string up to the
   length past which no refutation is needed and each refutation to Hugging Face's tokens of it, and on GPT-2's pinned

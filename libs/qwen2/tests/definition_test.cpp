@@ -100,7 +100,7 @@ TEST(Definition_test, A_tokenizer_json_written_as_qwen2_s_reads_under_its_spelli
 
     EXPECT_EQ(tokenizer_json_spelling(path), matisse::qwen2::spelling());
 
-    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added]{
+    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added, normalizer]{
             read_tokenizer_json(path, matisse::qwen2::spelling())};
 
     EXPECT_EQ(merge_rule, Merge_rule::pairs);

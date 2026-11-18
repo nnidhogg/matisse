@@ -58,7 +58,9 @@ A `load::Definition` holds a tokenizer in raw bytes, and its ids are `load::Toke
 - `specials`, each a `Special_token` of a spelling, an id, and the `normalized`, `lstrip` and `rstrip` a tokenizer.json
   gives it, false for the others;
 - `added`, a tokenizer.json's added tokens that are not special, each a `Special_token` too, which every encoding cuts
-  out of a text whatever special tokens it allows, as Hugging Face cuts every added token, and none for the others.
+  out of a text whatever special tokens it allows, as Hugging Face cuts every added token, and none for the others;
+- `normalizer`, a tokenizer.json's normalizer as its steps in order, each a `Normalization`, `Normalization::nfc` for an
+  NFC normalizer, and no step for the identity, which the others have.
 
 `read_tiktoken(path, specials)` reads a tiktoken rank file, one base64 token and its rank per line, with the special
 tokens the caller gives, by id ascending. Its definition has the rank rule and the whole-piece lookup, as tiktoken has.
@@ -84,9 +86,10 @@ offset, the token, the merge or the member, and a file they cannot read with `st
 refuses a line that is not a base64 token and a decimal rank, ranks that are not dense from zero, and two tokens with
 one spelling. `read_gpt2()` refuses, among others, ids that are not dense from zero, an empty token, two tokens with one
 spelling, a pair listed twice, and a table on which encoder.py's pass and one join at a time could differ, as
-[limits.md](limits.md) describes. `read_tokenizer_json()` refuses every model, normalizer, pre-tokenizer, post-processor
-and added token it does not take, as [design.md](design.md) lists them, naming the member by its path from the root,
-such as `pre_tokenizer.pretokenizers[0].pattern.Regex`, what it holds and what the reader takes there.
+[limits.md](limits.md) describes. `read_tokenizer_json()` reads a normalizer that is null, NFC or a Sequence of them,
+and refuses every model, other normalizer, pre-tokenizer, post-processor and added token it does not take, as
+[design.md](design.md) lists them, naming the member by its path from the root, such as
+`pre_tokenizer.pretokenizers[0].pattern.Regex`, what it holds and what the reader takes there.
 
 ## **Choosing a tokenizer**
 
@@ -216,11 +219,15 @@ copied and moved and never assigned to.
   number of pieces it holds before it stops filling, where `piece_cache_capacity` is the bound the encoder's own caches
   use. A cache has no lock, so keep one per thread. It pays on short texts, as [limits.md](limits.md) measures.
 - `chunk_boundaries(text, chunks)` returns where `encode_parallel()` cuts a text, offsets from zero to the text's size,
-  aiming for `chunks` chunks of equal bytes; fewer result when certified cuts are scarce, and zero behaves as one.
+  aiming for `chunks` chunks of equal bytes; fewer result when certified cuts are scarce, and zero behaves as one. Under
+  a normalizer the offsets are of the text `normalized()` returns.
+- `normalized(text)` returns the text as the encoder reads it: under a definition's normalizer each stretch the tokens
+  without the mark `normalized` leave normalized apart, those tokens as they stand, and otherwise the text itself.
 - `encode_parallel(text, chunks)` encodes the chunks of `chunk_boundaries()` on as many threads, the last on the calling
   thread, and returns the ids `encode()` returns.
-- `decode(ids)` returns the bytes a run of ids spells, raw and not checked to be UTF-8, and refuses an id that is
-  neither an ordinary nor a special token with `std::out_of_range`.
+- `decode(ids)` returns the bytes a run of ids spells, raw and not checked to be UTF-8, under a normalizer those of the
+  text normalized, a token marked `normalized` spelled as the file gives it, and refuses an id that is neither an
+  ordinary nor a special token with `std::out_of_range`.
 - `definition()` and `allowed()` return the definition and the special tokens allowed.
 
 A text must be well-formed UTF-8, and an ill-formed sequence is refused with `std::invalid_argument` naming its byte

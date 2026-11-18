@@ -324,7 +324,8 @@ TEST(Definition_test, Read_gpt2_undoes_the_byte_map_in_the_spellings_and_the_mer
     const auto encoder{written("encoder.json", "{" + members + "}")};
     const auto vocab{written("vocab.bpe", "#version: 0.2\nĠ a\nÃ ©\n")};
 
-    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added]{read_gpt2(encoder, vocab)};
+    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added, normalizer]{
+            read_gpt2(encoder, vocab)};
 
     EXPECT_EQ(merge_rule, Merge_rule::pairs);
     EXPECT_FALSE(whole_piece_lookup);
@@ -643,7 +644,8 @@ TEST(Definition_test, Read_tiktoken_reads_the_ranks_as_ids_and_attaches_the_spec
 
     const std::vector<Special_token> given{{.spelling = "<|endoftext|>", .id = 3}, {.spelling = "<|end|>", .id = 4}};
 
-    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added]{read_tiktoken(path, given)};
+    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added, normalizer]{
+            read_tiktoken(path, given)};
 
     EXPECT_EQ(merge_rule, Merge_rule::ranks);
     EXPECT_TRUE(whole_piece_lookup);
@@ -711,7 +713,7 @@ TEST(Definition_test, Read_tokenizer_json_reads_gpt2_s_byte_level_pre_tokenizer_
 {
     const auto path{written("tokenizer.json", text_of({}))};
 
-    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added]{
+    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added, normalizer]{
             read_tokenizer_json(path, gpt2_spelling)};
 
     EXPECT_EQ(merge_rule, Merge_rule::pairs);
@@ -757,7 +759,8 @@ TEST(Definition_test, Read_tokenizer_json_reads_a_byte_level_without_its_regex_a
 
     const auto path{written("tokenizer.json", text_of(parts))};
 
-    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added]{read_tokenizer_json(path, "")};
+    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added, normalizer]{
+            read_tokenizer_json(path, "")};
 
     EXPECT_EQ(spellings.size(), 7U);
     EXPECT_EQ(tokenizer_json_spelling(path), "");
@@ -777,7 +780,7 @@ TEST(Definition_test, Read_tokenizer_json_orders_the_special_tokens_by_id_and_re
 
     const auto path{written("tokenizer.json", text_of(parts))};
 
-    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added]{
+    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added, normalizer]{
             read_tokenizer_json(path, gpt2_spelling)};
 
     EXPECT_EQ(spellings, (std::vector<std::string>{"a", "b", "ab", "<|e|>", "<|end|>"}));
@@ -800,7 +803,7 @@ TEST(Definition_test, Read_tokenizer_json_reads_each_special_token_s_normalized_
 
     const auto path{written("tokenizer.json", text_of(parts))};
 
-    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added]{
+    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added, normalizer]{
             read_tokenizer_json(path, gpt2_spelling)};
 
     ASSERT_EQ(specials.size(), 3U);
@@ -829,7 +832,7 @@ TEST(Definition_test, Read_tokenizer_json_gives_a_token_outside_the_vocabulary_t
 
     const auto path{written("tokenizer.json", text_of(parts))};
 
-    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added]{
+    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added, normalizer]{
             read_tokenizer_json(path, gpt2_spelling)};
 
     ASSERT_EQ(specials.size(), 3U);
@@ -885,7 +888,7 @@ TEST(Definition_test, Read_tokenizer_json_holds_a_hole_where_no_piece_spells_an_
 
     const auto path{written("tokenizer.json", text_of(parts))};
 
-    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added]{
+    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added, normalizer]{
             read_tokenizer_json(path, gpt2_spelling)};
 
     EXPECT_EQ(spellings, (std::vector<std::string>{"<s>", "a", "b", " ", "ab", "", "", "", "", "<|end|>"}));
@@ -921,7 +924,7 @@ TEST(Definition_test, Read_tokenizer_json_reads_the_added_tokens_that_are_not_sp
 
     const auto path{written("tokenizer.json", text_of(parts))};
 
-    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added]{
+    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added, normalizer]{
             read_tokenizer_json(path, gpt2_spelling)};
 
     EXPECT_EQ(spellings.size(), 7U);
@@ -1126,7 +1129,7 @@ TEST(Definition_test, Read_tokenizer_json_refuses_an_interval_followed_by_a_plus
 TEST(Definition_test, Read_tokenizer_json_refuses_a_normalizer_truncation_or_post_processor_it_does_not_take)
 {
     Tokenizer_json_parts normalized{};
-    normalized.normalizer = R"({"type": "NFC"})";
+    normalized.normalizer = R"({"type": "NFKC"})";
 
     Tokenizer_json_parts truncated{};
     truncated.truncation = R"({"max_length": 512})";
@@ -1140,7 +1143,8 @@ TEST(Definition_test, Read_tokenizer_json_refuses_a_normalizer_truncation_or_pos
 
     EXPECT_TRUE(tokenizer_json_refusal(text_of(normalized)).contains(R"(normalizer of)")) << text_of(normalized);
     EXPECT_TRUE(
-            tokenizer_json_refusal(text_of(normalized)).contains(R"(is a "NFC" object, where the reader takes null)"));
+            tokenizer_json_refusal(text_of(normalized))
+                    .contains(R"(is a "NFKC" object, where the reader takes null, an NFC normalizer or a Sequence)"));
     EXPECT_TRUE(tokenizer_json_refusal(text_of(truncated)).contains("truncation of"));
     EXPECT_TRUE(tokenizer_json_refusal(text_of(bert)).contains(R"(post_processor of)"));
     EXPECT_TRUE(tokenizer_json_refusal(text_of(sequence)).contains(R"(post_processor.processors[1] of)"));
@@ -1153,6 +1157,56 @@ TEST(Definition_test, Read_tokenizer_json_refuses_a_normalizer_truncation_or_pos
                                                   {"Sequence": {"id": "A", "type_id": 0}}]}]})";
 
     EXPECT_TRUE(tokenizer_json_refusal(text_of(template_processing)).empty());
+}
+
+TEST(Definition_test, Read_tokenizer_json_reads_an_nfc_normalizer_and_a_sequence_of_them_as_its_steps)
+{
+    const auto steps_of{[](const std::string_view normalizer) {
+        Tokenizer_json_parts parts{};
+
+        parts.normalizer = normalizer;
+
+        return read_tokenizer_json(written("tokenizer.json", text_of(parts)), gpt2_spelling).normalizer;
+    }};
+
+    using matisse::load::Normalization;
+
+    EXPECT_TRUE(steps_of("null").empty());
+    EXPECT_TRUE(steps_of(R"({"type": "Sequence", "normalizers": []})").empty());
+    EXPECT_EQ(steps_of(R"({"type": "NFC"})"), std::vector{Normalization::nfc});
+    EXPECT_EQ(
+            steps_of(R"({"type": "Sequence", "normalizers": [{"type": "NFC"}, {"type": "Sequence",
+                                                                "normalizers": [{"type": "NFC"}]}]})"),
+            (std::vector{Normalization::nfc, Normalization::nfc}));
+
+    Tokenizer_json_parts prepended{};
+
+    prepended.normalizer = R"({"type": "Sequence", "normalizers": [{"type": "NFC"}, {"type": "Prepend"}]})";
+
+    const auto refusal{tokenizer_json_refusal(text_of(prepended))};
+
+    EXPECT_TRUE(refusal.contains(R"(normalizer.normalizers[1] of)")) << refusal;
+    EXPECT_TRUE(refusal.contains(R"(is a "Prepend" object, where the reader takes null, an NFC normalizer)"))
+            << refusal;
+}
+
+TEST(Definition_test, Read_tokenizer_json_refuses_an_overlap_of_a_marked_pair_once_its_spellings_are_normalized)
+{
+    // Under NFC the marked added token "e\u0301" is matched as "\u00E9", which the marked special token "\u00E9x"
+    // holds.
+    Tokenizer_json_parts parts{};
+
+    parts.added_tokens = R"([{"id": 7, "content": "\u00E9x", "special": true, "normalized": true},
+                             {"id": 8, "content": "e\u0301", "special": false, "normalized": true}])";
+
+    const auto identity{tokenizer_json_refusal(text_of(parts))};
+
+    parts.normalizer = R"({"type": "NFC"})";
+
+    const auto normalized{tokenizer_json_refusal(text_of(parts))};
+
+    EXPECT_TRUE(identity.empty()) << identity;
+    EXPECT_TRUE(normalized.contains("both with the mark normalized, which overlap")) << normalized;
 }
 
 TEST(Definition_test, Read_tokenizer_json_refuses_a_template_that_does_not_hold_a_single_text_once)
@@ -1267,7 +1321,7 @@ TEST(Definition_test, Read_tokenizer_json_reads_lstrip_and_rstrip_and_takes_a_ro
 
     const auto path{written("tokenizer.json", text_of(parts))};
 
-    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added]{
+    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added, normalizer]{
             read_tokenizer_json(path, gpt2_spelling)};
 
     ASSERT_EQ(specials.size(), 2U);
@@ -1406,7 +1460,7 @@ TEST(Definition_test, Read_tokenizer_json_reads_a_merge_whose_part_a_later_merge
 
     const auto path{written("tokenizer.json", text_of(parts))};
 
-    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added]{
+    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added, normalizer]{
             read_tokenizer_json(path, gpt2_spelling)};
 
     EXPECT_EQ(merges.size(), 2U);

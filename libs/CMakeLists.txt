@@ -1,4 +1,5 @@
 add_subdirectory(common)
+add_subdirectory(normalize)
 add_subdirectory(load)
 add_subdirectory(pretok)
 add_subdirectory(validate)

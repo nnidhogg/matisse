@@ -6,8 +6,8 @@ special ones where it allows them; and the vocabulary read whole, an added token
 and one outside the byte map a hole. Seeded small models are written as tokenizer.json files by the tests and read
 through every call that encodes, a stream pushed in two parts at every place among them; the stretches between the
 tokens are held to the encoding of the same file without its added tokens. A file under Tekken's pattern, which no rank
-file is published under, reads as tekken, one under Qwen2's as qwen2, and a byte a vocabulary lacks is dropped from its piece by every call, as
-Hugging Face's model drops it."""
+file is published under, reads as tekken, one under Qwen2's as qwen2, a byte a vocabulary lacks is dropped from its piece by every call, as
+Hugging Face's model drops it, and under an NFC normalizer each stretch the unmarked tokens leave is normalized alone."""
 
 from __future__ import annotations
 
@@ -477,3 +477,31 @@ def test_a_byte_the_vocabulary_lacks_is_dropped_from_its_piece_by_every_call_as_
         assert ours.encode_parallel(text, chunks) == expected
     for split in range(len(text) + 1):
         assert streamed(ours, [text[:split], text[split:]]) == expected
+
+
+def test_under_an_nfc_normalizer_each_stretch_the_unmarked_tokens_leave_is_normalized_alone_by_every_call(tmp_path):
+    vocab = model_vocabulary([])
+    added = [Added("ae", len(vocab), False, False), Added("<x>", len(vocab) + 1, True, False)]
+    path = written(tmp_path, Model([], added, False, []))
+    document = json.loads(path.read_text(encoding="utf-8"))
+    document["normalizer"] = {"type": "NFC"}
+    path.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+    ours = matisse_tokenizer.load_tokenizer_json(path)
+    ae, x = len(vocab), len(vocab) + 1
+    # e and the combining acute compose to \u00e9, two bytes; after the added token ae the acute composes with nothing.
+    text = "<x>e\u0301 ae\u0301"
+    expected = [x, 0xC3, 0xA9, ord(" "), ae, 0xCC, 0x81]
+
+    assert ours.encode(text, allowed_special="all") == expected
+    assert ours.encode_ordinary("e\u0301 ae\u0301") == expected[1:]
+    assert ours.decode_bytes(ours.encode_ordinary("e\u0301")) == "\u00e9".encode("utf-8")
+    for chunks in (1, 2, 5):
+        assert ours.encode_parallel(text, chunks, allowed_special="all") == expected
+    plain = "e\u0301 ae\u0301"
+    for split in range(len(plain) + 1):
+        assert streamed(ours, [plain[:split], plain[split:]]) == expected[1:]
+
+    document["added_tokens"][1]["normalized"] = True
+    path.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+    with pytest.raises(ValueError, match="is marked normalized under the file's normalizer"):
+        matisse_tokenizer.load_tokenizer_json(path)

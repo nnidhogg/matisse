@@ -161,19 +161,20 @@ std::vector<Cut_finder::Occurrence> brute_occurrences(
  * @param tokens The tokens.
  * @param text The text.
  * @param from The byte the search begins at.
- * @param unmarked_alone Whether only the tokens without the mark are counted.
+ * @param passes The passes whose tokens are counted.
  * @return The byte, std::nullopt when none.
  */
 std::optional<std::size_t> brute_held_from(
         const std::vector<Special_token>& tokens, const std::string_view text, const std::size_t from,
-        const bool unmarked_alone)
+        const Cut_finder::Passes passes)
 {
     for (auto at{from}; at < text.size(); ++at)
     {
         const auto rest{text.substr(at)};
 
         const auto begins{[&](const Special_token& token) {
-            const auto counted{!unmarked_alone || !token.normalized};
+            const auto counted{
+                    passes == Cut_finder::Passes::both || (passes == Cut_finder::Passes::marked) == token.normalized};
 
             return counted && rest.size() < token.spelling.size() && token.spelling.starts_with(rest);
         }};
@@ -381,11 +382,12 @@ TEST(Cut_finder_test, The_occurrences_and_held_bytes_are_brute_force_s_on_seeded
 
             for (std::size_t from{0}; from <= text.size(); ++from)
             {
-                for (const auto unmarked_alone : {false, true})
+                for (const auto passes :
+                     {Cut_finder::Passes::both, Cut_finder::Passes::unmarked, Cut_finder::Passes::marked})
                 {
-                    const auto held{finder.held_from(text, from, unmarked_alone)};
+                    const auto held{finder.held_from(text, from, passes)};
 
-                    ASSERT_EQ(held, brute_held_from(tokens, text, from, unmarked_alone)) << text << " from " << from;
+                    ASSERT_EQ(held, brute_held_from(tokens, text, from, passes)) << text << " from " << from;
                 }
             }
         }

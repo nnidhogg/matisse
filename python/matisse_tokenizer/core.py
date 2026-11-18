@@ -289,6 +289,14 @@ class Encoding:
                     f"the special token {shorter!r} begins the special token {longer!r}: tiktoken chooses between two "
                     f"such spellings at one place in the order of its table, which matisse does not follow"
                 )
+        # The calls cut the special tokens they allow out of the raw text, and one marked normalized under a normalizer
+        # is cut out of the normalized stretches, which the encoder reads.
+        marked_specials = sorted(self._normalized & set(self._special_tokens))
+        if self._definition.normalizes and marked_specials:
+            raise ValueError(
+                f"the special token {marked_specials[0]!r} is marked normalized under the file's normalizer: "
+                f"matisse_tokenizer cuts the special tokens a call allows out of the text before it is normalized"
+            )
         self.max_token_value = max(
             ordinary - 1, max(self._special_tokens.values(), default=0), max(self._added.values(), default=0)
         )
@@ -988,7 +996,9 @@ class Encoding:
         """Cuts a text at the spellings of the allowed special tokens and of the added tokens, as matisse's encoder
         cuts at those it allows and its added tokens: from the end of each, the earliest next one, the longest among
         those that begin at one byte, the tokens a tokenizer.json marks normalized cut out of the stretches the others
-        leave. With none allowed the text is left whole, and the encoder cuts the added tokens out of it.
+        leave. With none allowed the text is left whole, and the encoder cuts the added tokens out of it; with no
+        allowed token marked normalized only the first pass is cut here, and the encoder cuts the added tokens marked
+        normalized out of each stretch it leaves, under the file's normalizer as it normalizes them.
 
         Args:
             text: The text.
@@ -1001,8 +1011,8 @@ class Encoding:
             return [text], []
         tokens = allowed.union(self._added)
         marked = tokens & self._normalized
-        if not marked:
-            return self._cut(text, tokens)
+        if not allowed & marked:
+            return self._cut(text, tokens - marked)
         outer, unmarked = self._cut(text, tokens - marked)
         stretches = []
         specials = []

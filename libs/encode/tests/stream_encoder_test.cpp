@@ -620,6 +620,85 @@ TEST(Stream_encoder_test, A_piece_holding_a_byte_that_is_no_token_returns_a_pref
     }
 }
 
+TEST(Stream_encoder_test, Under_nfc_every_push_returns_a_prefix_of_every_continuation_s_encoding_of_the_text_read)
+{
+    // A combining acute can compose with the e before it and a Hangul vowel with the consonant, so the code points
+    // after the last that begins a boundary of NFC are held; the added token ae is cut out of the raw text first.
+    auto definition{test_definition()};
+
+    const auto first_added{static_cast<Token_id_t>(definition.spellings.size() + definition.specials.size())};
+
+    definition.added = {{.spelling = "ae", .id = first_added, .normalized = false}};
+
+    definition.normalizer = {matisse::load::Normalization::nfc};
+
+    const auto report{matisse::validate::validate(pattern)};
+
+    const Encoder encoder{definition, report, matisse::validate::Inventory::factorization, {}};
+
+    constexpr std::array<std::string_view, 6> fragments{"e", "\u0301", "a", " ", "\u1100", "\u1161"};
+
+    const auto texts{strings_up_to(fragments, 3)};
+
+    const auto continuations{strings_up_to(fragments, 2)};
+
+    for (const auto& text : texts)
+    {
+        for (std::size_t split{0}; split <= text.size(); ++split)
+        {
+            Stream_encoder stream{encoder};
+
+            auto returned{stream.push(std::string_view{text}.substr(0, split))};
+
+            // A push ending inside a code point is continued by the rest of it first.
+            auto completed{split};
+
+            while (completed < text.size() && (static_cast<unsigned char>(text[completed]) & 0xC0U) == 0x80U)
+            {
+                ++completed;
+            }
+
+            const auto read_whole{text.substr(0, completed)};
+
+            for (const auto& continuation : continuations)
+            {
+                const auto whole{encoder.encode(read_whole + continuation)};
+
+                const auto prefix{std::ranges::mismatch(returned, whole).in1 == returned.end()};
+
+                ASSERT_TRUE(prefix) << text << " after " << split << " then " << continuation;
+            }
+
+            const auto rest{stream.push(std::string_view{text}.substr(split))};
+
+            returned.insert(returned.end(), rest.begin(), rest.end());
+
+            const auto finished{stream.finish()};
+
+            returned.insert(returned.end(), finished.begin(), finished.end());
+
+            ASSERT_EQ(returned, encoder.encode(text)) << text << " split at " << split;
+        }
+    }
+
+    // Before the held prefix a of ae the space begins a boundary, so on a text already normalized the stream returns
+    // what it returns under the identity, the letter run b closed by the space.
+    auto identity{definition};
+
+    identity.normalizer = {};
+
+    const Encoder plain{identity, report, matisse::validate::Inventory::factorization, {}};
+
+    Stream_encoder normalizing{encoder};
+
+    Stream_encoder plain_stream{plain};
+
+    const auto expected{plain_stream.push("b a")};
+
+    EXPECT_FALSE(expected.empty());
+    EXPECT_EQ(normalizing.push("b a"), expected);
+}
+
 TEST(Stream_encoder_test, Inside_a_letter_run_the_ids_returned_are_those_every_continuation_of_the_run_keeps)
 {
     const auto encoder{encoder_of({})};
