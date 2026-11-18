@@ -58,7 +58,7 @@ using Id_array_t = nb::ndarray<nb::numpy, const matisse::load::Token_id_t, nb::n
 {
     std::vector<std::pair<std::string, matisse::load::Token_id_t>> specials{};
 
-    for (const auto& [spelling, id, normalized] : definition.specials)
+    for (const auto& [spelling, id, normalized, lstrip, rstrip] : definition.specials)
     {
         specials.emplace_back(spelling, id);
     }
@@ -76,7 +76,7 @@ using Id_array_t = nb::ndarray<nb::numpy, const matisse::load::Token_id_t, nb::n
 {
     std::vector<std::pair<std::string, matisse::load::Token_id_t>> added{};
 
-    for (const auto& [spelling, id, normalized] : definition.added)
+    for (const auto& [spelling, id, normalized, lstrip, rstrip] : definition.added)
     {
         added.emplace_back(spelling, id);
     }
@@ -85,21 +85,23 @@ using Id_array_t = nb::ndarray<nb::numpy, const matisse::load::Token_id_t, nb::n
 }
 
 /**
- * @brief Returns the spellings of a definition's special and added tokens that are cut out of a text after the others,
- *        as Hugging Face cuts an added token marked `normalized`.
+ * @brief Returns the spellings of a definition's special and added tokens that carry a mark: `normalized`, cut out of a
+ *        text after the others, `lstrip` or `rstrip`, taking the white space before or after an occurrence.
  * @param definition The definition.
+ * @param mark The mark.
  * @return The spellings, the special tokens' first, each in the definition's order.
  */
-[[nodiscard]] std::vector<std::string> normalized_of(const matisse::load::Definition& definition)
+[[nodiscard]] std::vector<std::string> marked_of(
+        const matisse::load::Definition& definition, bool matisse::load::Special_token::* const mark)
 {
     std::vector<std::string> spellings{};
 
-    const auto append_marked{[&spellings](const std::vector<matisse::load::Special_token>& tokens) {
-        for (const auto& [spelling, id, normalized] : tokens)
+    const auto append_marked{[&spellings, mark](const std::vector<matisse::load::Special_token>& tokens) {
+        for (const auto& token : tokens)
         {
-            if (normalized)
+            if (token.*mark)
             {
-                spellings.push_back(spelling);
+                spellings.push_back(token.spelling);
             }
         }
     }};
@@ -565,7 +567,7 @@ void check_text(const nb::handle text)
 
     std::vector<std::pair<std::string, matisse::load::Token_id_t>> specials{};
 
-    for (const auto& [spelling, id, normalized] : described.specials)
+    for (const auto& [spelling, id, normalized, lstrip, rstrip] : described.specials)
     {
         specials.emplace_back(spelling, id);
     }
@@ -749,8 +751,23 @@ NB_MODULE(_core, module)
             .def_prop_ro("specials", &specials_of, "The special tokens, each a spelling and an id.")
             .def_prop_ro("added", &added_of, "The added tokens that are not special, each a spelling and an id.")
             .def_prop_ro(
-                    "normalized", &normalized_of,
+                    "normalized",
+                    [](const matisse::load::Definition& definition) {
+                        return marked_of(definition, &matisse::load::Special_token::normalized);
+                    },
                     "The spellings of the special and added tokens cut out of a text after the others.")
+            .def_prop_ro(
+                    "lstrip",
+                    [](const matisse::load::Definition& definition) {
+                        return marked_of(definition, &matisse::load::Special_token::lstrip);
+                    },
+                    "The spellings of the special and added tokens that take the white space before them.")
+            .def_prop_ro(
+                    "rstrip",
+                    [](const matisse::load::Definition& definition) {
+                        return marked_of(definition, &matisse::load::Special_token::rstrip);
+                    },
+                    "The spellings of the special and added tokens that take the white space after them.")
             .def("spellings", &spellings_of, "The bytes of every ordinary token, by id, a hole empty.");
 
     nb::class_<matisse::validate::Report>(module, "Report", "The windows of a pattern that certify a cut.")

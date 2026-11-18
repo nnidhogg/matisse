@@ -443,41 +443,49 @@ reader refuses an added token whose id is another, naming the id Hugging Face gi
 at Hugging Face's id. The ids are those Hugging Face's `encode()` gives with `add_special_tokens` false. A
 post-processor is taken when it adds tokens only under `add_special_tokens`: ByteLevel, which moves offsets alone, a
 TemplateProcessing whose template of a single text holds the text once, as Llama 3's file adds its `<|begin_of_text|>`
-with one, or a Sequence of the two, and a caller that wants such a token adds its id, as [limits.md](limits.md) says of
-every beginning-of-sequence token. Hugging Face writes a text's ids once for every sequence of the template, special
-tokens added or not, so that a template `$A $A` writes them twice, and the reader refuses a template that holds the
-sequence A more than once or not at all.
+with one, a RobertaProcessing, which adds RoBERTa's `<s>` and `</s>` only under `add_special_tokens` and otherwise trims
+offsets and zeroes type ids, or a Sequence of them, and a caller that wants such a token adds its id, as
+[limits.md](limits.md) says of every beginning-of-sequence token. Hugging Face writes a text's ids once for every
+sequence of the template, special tokens added or not, so that a template `$A $A` writes them twice, and the reader
+refuses a template that holds the sequence A more than once or not at all.
 
 Hugging Face cuts its added tokens out of a text before the pre-tokenizer reads it, special or not, in two passes
 whatever the normalizer: first those whose `normalized` is false, the earliest occurrence first and the longest of those
 that begin at one byte, then those whose `normalized` is true, in the same way, out of each stretch the first pass
 leaves. The mark therefore decides between two spellings that overlap: with ab marked and bc not, abc is a and the token
-bc, where one pass would cut ab and leave c. `Special_token::normalized` carries the mark, false when the file gives
-none, and the `Encoder`, the stream and the Python package cut in the same two passes among the special tokens allowed
-and the added tokens, which every encoding cuts out whatever is allowed. A rank file's special tokens are all unmarked,
-so that their one pass is tiktoken's on the vendors' rank files, where no special token's spelling begins another's. A
-special token that is not allowed is text, absent from the search, where Hugging Face with `encode_special_tokens` set
-finds it and skips it once its scan has passed the occurrence, so that an added token overlapping it is not found there.
-The two agree when no added token's spelling overlaps a special token's of the same pass, one holding the other or a
-proper suffix of one being a proper prefix of the other, since an occurrence of one then never shares a byte with an
-occurrence of the other, and the reader refuses a file in which a pair overlaps, naming both. With `ignore_merges` true
-Hugging Face looks a piece up in the whole vocabulary, an added token's entry among them, so that the piece `PAD` is the
-added token's id even as ordinary text under an entry `PAD` that is also an added token, and the definition, which holds
-that entry as an ordinary token, looks it up alike. An added token whose content is the key `ĠPAD`, the entry of the
-bytes ` PAD`, is refused, since its id would decode as the entry's bytes and not as its content.
+bc, where one pass would cut ab and leave c. A token marked `lstrip` takes the white space before its occurrence with
+it, back to the end of the previous occurrence of its pass, and one marked `rstrip` the white space after it, to the end
+of its stretch, white space being Unicode's White_Space, which the regex crate's `\s` reads; `Special_token::lstrip` and
+`Special_token::rstrip` carry the marks. Hugging Face's scan goes on after the match, and the `Cut_finder`'s after the
+white space taken, so that no two occurrences overlap; the two differ only where a token of the pass begins with white
+space beside one marked `rstrip`, which Hugging Face can find inside that white space and so cut it out twice, and the
+reader refuses such a pair, naming both. `Special_token::normalized` carries the mark, false when the file gives none,
+and the `Encoder`, the stream and the Python package cut in the same two passes among the special tokens allowed and the
+added tokens, which every encoding cuts out whatever is allowed. A rank file's special tokens are all unmarked, so that
+their one pass is tiktoken's on the vendors' rank files, where no special token's spelling begins another's. A special
+token that is not allowed is text, absent from the search, where Hugging Face with `encode_special_tokens` set finds it
+and skips it once its scan has passed the occurrence, so that an added token overlapping it is not found there. The two
+agree when no added token's spelling overlaps a special token's of the same pass, one holding the other or a proper
+suffix of one being a proper prefix of the other, since an occurrence of one then never shares a byte with an occurrence
+of the other, and the reader refuses a file in which a pair overlaps, naming both. With `ignore_merges` true Hugging
+Face looks a piece up in the whole vocabulary, an added token's entry among them, so that the piece `PAD` is the added
+token's id even as ordinary text under an entry `PAD` that is also an added token, and the definition, which holds that
+entry as an ordinary token, looks it up alike. An added token whose content is the key `ĠPAD`, the entry of the bytes
+` PAD`, is refused, since its id would decode as the entry's bytes and not as its content.
 
 The reader refuses, naming the member by its path from the root, such as `pre_tokenizer.pretokenizers[1].use_regex`,
 what it holds and what the reader takes there: a model other than BPE, dropout, a continuing-subword prefix, an
 end-of-word suffix or byte fallback; a normalizer, truncation or padding other than null; any other pre-tokenizer or
 pattern, the empty pattern among them, which splits a text into its characters, and any other post-processor; an added
-token that strips white space or matches single words, whose `normalized` is no boolean, or that is not special and
-overlaps a special token of its pass; an added token's entry that spells other bytes; ordinary ids that are not dense
-from zero but for holes, an empty token, two tokens with one spelling, a character the byte map does not carry at an id
-that is no added token's, a merge that is not two parts, and a pair listed twice. The model's `unk_token` is not read:
-Hugging Face reads it only for a character its vocabulary does not hold, which it drops when the model names none, and
-the encoder and `validate_merges()` refuse a definition in which a byte is no token. `tokenizer_json_spelling(path)`
-returns the spelling a file's pre-tokenizer runs, by the same recognition, for a caller that finds the tokenizer library
-by the file, as `matisse-validate` does through lookup.
+token that matches single words, whose `normalized`, `lstrip` or `rstrip` is no boolean, that is not special and
+overlaps a special token of its pass, or that is marked `rstrip` beside a token of its pass that begins with white
+space; an added token's entry that spells other bytes; ordinary ids that are not dense from zero but for holes, an empty
+token, two tokens with one spelling, a character the byte map does not carry at an id that is no added token's, a merge
+that is not two parts, and a pair listed twice. The model's `unk_token` is not read: Hugging Face reads it only for a
+character its vocabulary does not hold, which it drops when the model names none, and the encoder and
+`validate_merges()` refuse a definition in which a byte is no token. `tokenizer_json_spelling(path)` returns the
+spelling a file's pre-tokenizer runs, by the same recognition, for a caller that finds the tokenizer library by the
+file, as `matisse-validate` does through lookup.
 
 load's tests hold every recognition and refusal on small files the tests write. The tokenizer libraries' tests read the
 pinned tokenizer.json files: GPT-2's under `gpt2::spelling()` holds encoder.json's tokens, `<|endoftext|>` among them,
@@ -816,8 +824,10 @@ exceptions.
 - While the bytes read end in a proper prefix of the spelling of a token cut out that begins after the tokens already
   cut out, those bytes are held and not classed, as their online special-token segmentation holds them, and so is an
   occurrence of a token marked `normalized` inside which such a prefix of an unmarked spelling begins, since that
-  spelling, completed, is cut out first. A push then returns the longest prefix final for the bytes before them, and the
-  ids can lag by more than the held bytes: a word before a held `<` stays an open piece when `<|endoftext|>` is allowed.
+  spelling, completed, is cut out first. While a token cut out is marked `lstrip`, a run of white space the bytes read
+  end in is held as well, since the token can follow and take it. A push then returns the longest prefix final for the
+  bytes before them, and the ids can lag by more than the held bytes: a word before a held `<` stays an open piece when
+  `<|endoftext|>` is allowed.
 - While the bytes read end inside a UTF-8 sequence, its bytes are held and not classed until the sequence completes. A
   push then returns the longest prefix final for the code points before it, even where an id of those bytes is final
   under every completion, as GPT-2's byte token for `\xF4` is, since no token of two or more bytes begins with it.
@@ -845,9 +855,13 @@ The stream has three layers, each exact at its level.
 The first cuts the tokens cut out, the allowed special tokens and the added ones. An occurrence of one, the earliest and
 the longest at its byte as `encode()` finds it, is committed once no proper prefix of such a spelling begins at or
 before it in the bytes read after the tokens already cut out, and that of a token marked `normalized` once no such
-prefix of an unmarked spelling begins inside it either, since an unmarked token is cut out first. The stretches between
-those tokens are then `encode()`'s on every completion of the text, and only the whole code points before the earliest
-such prefix reach the second layer.
+prefix of an unmarked spelling begins inside it either, since an unmarked token is cut out first. Where a token is
+marked `lstrip`, the white space before such a prefix, or at the end of the bytes read, counts with it, since the token
+takes it. The id of a token marked `rstrip` is returned once its occurrence is committed, and while the white space
+after it runs to the end of the bytes read, or a later occurrence could begin inside it, the token is held with that
+white space and found again with the bytes that follow, its id not returned twice. The stretches between those tokens
+are then `encode()`'s on every completion of the text, and only the whole code points before the earliest such prefix
+reach the second layer.
 
 The second keeps the live runs of M over the stretch, a `Live_runs`. A run is a path of M over a marking of the code
 points read, and since every state of M is reachable and reaches acceptance, the runs are exactly the restrictions of

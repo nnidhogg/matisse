@@ -365,7 +365,7 @@ std::vector<load::Special_token> Encoder::cut_tokens_of(
 
     for (const auto [index, token] : std::views::enumerate(added))
     {
-        const auto& [spelling, id, normalized]{token};
+        const auto& [spelling, id, normalized, lstrip, rstrip]{token};
 
         if (spelling.empty())
         {
@@ -532,9 +532,9 @@ std::vector<load::Token_id_t> Encoder::encode_chunk(
 
     for (; next != found.end() && next->begin < end; ++next)
     {
-        const auto [token_begin, token_end, token]{*next};
+        const auto [token_begin, token_end, token, at]{*next};
 
-        const auto& [spelling, id, normalized]{cuts_.tokens()[token]};
+        const auto& [spelling, id, normalized, lstrip, rstrip]{cuts_.tokens()[token]};
 
         encode_stretch(text.substr(start, token_begin - start), token_begin - start);
 

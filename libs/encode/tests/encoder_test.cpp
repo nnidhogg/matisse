@@ -357,10 +357,43 @@ std::vector<Span> special_spans(const std::string_view text, const std::vector<s
 }
 
 /**
+ * @brief Returns the length of the white space code point that begins at a byte of a text, of Unicode's White_Space as
+ *        the regex crate's `\s` reads it, decoding the text there.
+ * @param text The text, UTF-8.
+ * @param at The byte, where a code point begins.
+ * @return The code point's length, zero when it is no white space or the text ends there.
+ */
+std::size_t white_space_at(const std::string_view text, const std::size_t at)
+{
+    const std::set<char32_t> white_space{0x09,   0x0A,   0x0B,   0x0C,   0x0D,   0x20,   0x85,   0xA0,   0x1680,
+                                         0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007, 0x2008,
+                                         0x2009, 0x200A, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000};
+
+    if (at >= text.size())
+    {
+        return 0;
+    }
+
+    const auto lead{static_cast<unsigned char>(text[at])};
+
+    const auto length{lead < 0x80U ? 1UZ : lead < 0xE0U ? 2UZ : lead < 0xF0U ? 3UZ : 4UZ};
+
+    char32_t point{length == 1 ? lead : static_cast<char32_t>(lead & (0xFFU >> (length + 1)))};
+
+    for (std::size_t index{1}; index < length; ++index)
+    {
+        point = (point << 6U) | static_cast<char32_t>(static_cast<unsigned char>(text[at + index]) & 0x3FU);
+    }
+
+    return white_space.contains(point) ? length : 0;
+}
+
+/**
  * @brief Returns the occurrences of the tokens cut out of a text by brute force, in Hugging Face's two passes, as the
  *        design states them: those without the mark `normalized` cut out of the whole text, at every byte from the
- *        front the longest that begins there, the search going on after it, then those with the mark out of each
- *        stretch the first pass leaves, in the same way.
+ *        front the longest that begins there, a token marked lstrip taking the white space before it back to the end
+ *        of the previous occurrence and one marked rstrip the white space after it, the search going on after the
+ *        match, then those with the mark out of each stretch the first pass leaves, in the same way.
  * @param text The text.
  * @param tokens The tokens cut out.
  * @return Each occurrence with the index of its token, ascending.
@@ -373,6 +406,11 @@ std::vector<std::pair<Span, std::size_t>> cut_spans(
         std::vector<std::pair<Span, std::size_t>> found{};
 
         const auto stretch{text.substr(0, end)};
+
+        // The starts of the code points the search has passed since the previous occurrence's match.
+        std::vector<std::size_t> starts{};
+
+        auto previous_end{begin};
 
         for (auto at{begin}; at < end;)
         {
@@ -392,16 +430,46 @@ std::vector<std::pair<Span, std::size_t>> cut_spans(
 
             if (!longest)
             {
+                if (!is_continuation(stretch[at]))
+                {
+                    starts.push_back(at);
+                }
+
                 ++at;
 
                 continue;
             }
 
-            const auto length{tokens[*longest].spelling.size()};
+            const auto& [spelling, id, marked, lstrip, rstrip]{tokens[*longest]};
 
-            found.push_back({{.begin = at, .end = at + length}, *longest});
+            auto span_begin{at};
 
-            at += length;
+            for (std::size_t back{0}; back < starts.size(); ++back)
+            {
+                const auto start{starts[starts.size() - 1 - back]};
+
+                if (!lstrip || start < previous_end || white_space_at(stretch, start) == 0)
+                {
+                    break;
+                }
+
+                span_begin = start;
+            }
+
+            auto span_end{at + spelling.size()};
+
+            while (rstrip && white_space_at(stretch, span_end) > 0)
+            {
+                span_end += white_space_at(stretch, span_end);
+            }
+
+            found.push_back({{.begin = span_begin, .end = span_end}, *longest});
+
+            previous_end = span_end;
+
+            starts.clear();
+
+            at += spelling.size();
         }
 
         return found;
@@ -1268,6 +1336,133 @@ TEST(Encoder_test, Added_tokens_are_cut_out_whatever_is_allowed_as_two_passes_by
     }
 
     EXPECT_GE(compared, 3000U);
+}
+
+TEST(Encoder_test, Tokens_that_strip_white_space_are_cut_out_with_it_as_two_passes_by_brute_force_cut_them)
+{
+    // White space of one, two and three bytes beside the letters and marks, so that runs of it stand on both sides of
+    // the spellings, between two of them and inside them.
+    constexpr std::array<std::string_view, 8> pieces{"a", "b", "<", ">", " ", "\t", "\xE3\x80\x80", "é"};
+
+    std::mt19937 random{59};
+
+    std::uniform_int_distribution<std::size_t> piece{0, pieces.size() - 1};
+
+    std::uniform_int_distribution<std::size_t> length{1, 3};
+
+    std::bernoulli_distribution flag{0.5};
+
+    std::size_t compared{0};
+
+    for (std::size_t model{0}; model < 120; ++model)
+    {
+        auto definition{test_definition()};
+
+        definition.specials.clear();
+
+        auto next{static_cast<Token_id_t>(definition.spellings.size())};
+
+        std::set<std::string> spelled{};
+
+        for (std::size_t drawn{0}; drawn < 2 + model % 4; ++drawn)
+        {
+            std::string spelling{};
+
+            for (auto left{length(random)}; left > 0; --left)
+            {
+                spelling += pieces[piece(random)];
+            }
+
+            if (!spelled.insert(spelling).second)
+            {
+                continue;
+            }
+
+            const Special_token token{
+                    .spelling = spelling,
+                    .id = next++,
+                    .normalized = flag(random),
+                    .lstrip = flag(random),
+                    .rstrip = flag(random)};
+
+            auto& kind{drawn % 2 == 0 ? definition.added : definition.specials};
+
+            kind.push_back(token);
+        }
+
+        // A token marked rstrip beside one of its pass that begins with white space, which the reader refuses.
+        std::vector<Special_token> every{definition.specials};
+
+        every.insert(every.end(), definition.added.begin(), definition.added.end());
+
+        const auto refused{std::ranges::any_of(every, [&](const Special_token& stripping) {
+            return stripping.rstrip && std::ranges::any_of(every, [&](const Special_token& token) {
+                       return token.normalized == stripping.normalized && white_space_at(token.spelling, 0) > 0;
+                   });
+        })};
+
+        if (refused)
+        {
+            continue;
+        }
+
+        std::vector<std::string> texts{};
+
+        for (std::size_t count{0}; count < 24; ++count)
+        {
+            std::string text{};
+
+            for (auto left{length(random) + length(random)}; left > 0; --left)
+            {
+                const auto fragment{piece(random)};
+
+                const auto spelled_token{fragment < 3};
+
+                text += spelled_token ? every[fragment % every.size()].spelling : std::string{pieces[fragment]};
+            }
+
+            texts.push_back(std::move(text));
+        }
+
+        for (std::size_t subset{0}; subset < (1UZ << definition.specials.size()); ++subset)
+        {
+            std::vector<std::string> allowed{};
+
+            std::vector<Special_token> cut{};
+
+            for (const auto [index, special] : std::views::enumerate(definition.specials))
+            {
+                if ((subset >> index & 1U) != 0)
+                {
+                    allowed.push_back(special.spelling);
+
+                    cut.push_back(special);
+                }
+            }
+
+            cut.insert(cut.end(), definition.added.begin(), definition.added.end());
+
+            const auto encoder{encoder_of(definition, allowed)};
+
+            for (const auto& text : texts)
+            {
+                const auto expected{reference_ids(definition, cut, text)};
+
+                ASSERT_EQ(encoder.encode(text), expected) << text;
+
+                for (const std::size_t chunks : {2UZ, 3UZ, text.size() + 1})
+                {
+                    ASSERT_EQ(encoder.encode_parallel(text, chunks), expected) << text << " in " << chunks;
+                }
+
+                expect_streamed(encoder, text, expected);
+
+                ++compared;
+            }
+        }
+    }
+
+    EXPECT_GE(compared, 1500U);
 }
 
 TEST(Encoder_test, An_added_token_is_refused_when_empty_not_utf_8_listed_twice_or_at_an_ordinary_token_s_id)

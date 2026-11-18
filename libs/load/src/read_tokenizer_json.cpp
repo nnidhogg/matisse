@@ -185,14 +185,17 @@ private:
 
     /**
      * @brief Requires the post-processor to add tokens only under `add_special_tokens`: null, ByteLevel, a
-     *        TemplateProcessing whose template of a single text holds the text once, or a Sequence of the two.
+     *        RobertaProcessing, a TemplateProcessing whose template of a single text holds the text once, or a Sequence
+     *        of them.
      * @throws std::invalid_argument If it is another.
      */
     void require_post_processor() const;
 
     /**
      * @brief Requires a processor to add tokens only under `add_special_tokens`: a ByteLevel, which moves offsets
-     *        alone, or a TemplateProcessing whose template of a single text holds the text once.
+     *        alone, a RobertaProcessing, which without them trims offsets and zeroes type ids and leaves the ids, as
+     *        Hugging Face's processors/roberta.rs returns them, or a TemplateProcessing whose template of a single text
+     *        holds the text once.
      * @param processor The processor.
      * @param member The processor's member, for the refusals.
      * @throws std::invalid_argument If it is another, or a TemplateProcessing whose `single` is not an array of pieces,
@@ -226,12 +229,13 @@ private:
 
     /**
      * @brief Returns the `added_tokens`, those marked special and the others, each by id ascending with its
-     *        `normalized`, false when absent.
+     *        `normalized`, `lstrip` and `rstrip`, each false when absent.
      * @param vocab The vocabulary's object.
      * @return The added tokens.
-     * @throws std::invalid_argument If an added token strips white space, matches single words, is empty, is not an
-     *         object of a content and an id, has a `normalized` that is no boolean or has another id than Hugging Face
-     *         gives it, or one that is not special overlaps a special token of its pass.
+     * @throws std::invalid_argument If an added token matches single words, is empty, is not an object of a content and
+     *         an id, has a `normalized`, `lstrip` or `rstrip` that is no boolean or has another id than Hugging Face
+     *         gives it, one that is not special overlaps a special token of its pass, or one marked `rstrip` stands in
+     *         a pass with one that begins with white space.
      */
     [[nodiscard]] Added_tokens added_tokens(const hopper::json::Object& vocab) const;
 
@@ -265,6 +269,19 @@ private:
      * @throws std::invalid_argument If such a pair overlaps; the message names both.
      */
     void require_apart(const Added_tokens& tokens) const;
+
+    /**
+     * @brief Requires no added token marked `rstrip` to stand in a pass with an added token, itself among them, whose
+     *        spelling begins with white space.
+     *
+     * Hugging Face's scan goes on after a match and not after the white space the match takes on its right, so that
+     * such a token can be found inside that white space and the white space cut out twice, which the encoder, whose
+     * search goes on after the white space, does not do. With no such pair a match never begins inside it, and the two
+     * find the same occurrences.
+     * @param tokens The added tokens.
+     * @throws std::invalid_argument If such a pair stands in a pass; the message names both.
+     */
+    void require_strips_apart(const Added_tokens& tokens) const;
 
     /**
      * @brief Returns the ordinary tokens, the vocabulary read whole as Hugging Face's BPE model reads it, each entry
@@ -789,6 +806,29 @@ constexpr Byte_map_t byte_map{byte_map_of()};
 }
 
 /**
+ * @brief Returns whether a text begins with a code point of Unicode's White_Space, which the regex crate's `\s` reads:
+ *        the tab to the carriage return, the space, U+0085, U+00A0, U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F,
+ *        U+205F and U+3000.
+ * @param text The text.
+ * @return True when it does.
+ */
+[[nodiscard]] bool begins_with_white_space(const std::string_view text) noexcept
+{
+    constexpr std::array<char32_t, 25> white_space{
+            0x09,   0x0A,   0x0B,   0x0C,   0x0D,   0x20,   0x85,   0xA0,   0x1680, 0x2000, 0x2001, 0x2002, 0x2003,
+            0x2004, 0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200A, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000};
+
+    if (text.empty())
+    {
+        return false;
+    }
+
+    const auto first{character_at(text, 0)};
+
+    return first && std::ranges::contains(white_space, first->first);
+}
+
+/**
  * @brief Returns whether two spellings overlap: one holds the other, or a nonempty proper suffix of one is a prefix of
  *        the other, so that an occurrence of each can share a byte.
  * @param first The one spelling.
@@ -1079,7 +1119,8 @@ void Tokenizer_json::require_post_processor() const
 
     if (!processors || !is_array(*processors))
     {
-        refuse("post_processor.processors", described(processors), "an array of a ByteLevel and a TemplateProcessing");
+        refuse("post_processor.processors", described(processors),
+               "an array of a ByteLevel, a RobertaProcessing and a TemplateProcessing");
     }
 
     for (const auto& [index, processor] : std::views::enumerate(processors->get().as_array().elements))
@@ -1093,7 +1134,7 @@ void Tokenizer_json::require_adds_only_special(
 {
     const auto type{type_of(processor)};
 
-    if (type == "ByteLevel")
+    if (type == "ByteLevel" || type == "RobertaProcessing")
     {
         return;
     }
@@ -1103,8 +1144,8 @@ void Tokenizer_json::require_adds_only_special(
         const auto found{described(std::cref(processor))};
 
         refuse(member, found,
-               "null, a ByteLevel, a TemplateProcessing or a Sequence of them, which add tokens only under "
-               "add_special_tokens");
+               "null, a ByteLevel, a RobertaProcessing, a TemplateProcessing or a Sequence of them, which add tokens "
+               "only under add_special_tokens");
     }
 
     const auto single{member_of(processor.as_object(), "single")};
@@ -1262,8 +1303,6 @@ Added_tokens Tokenizer_json::added_tokens(const hopper::json::Object& vocab) con
         refuse("added_tokens", described(listed_tokens), "an array of added tokens");
     }
 
-    constexpr std::array<std::string_view, 3> flags{"lstrip", "rstrip", "single_word"};
-
     std::vector<Special_token> listed{};
 
     Added_tokens tokens{};
@@ -1297,24 +1336,30 @@ Added_tokens Tokenizer_json::added_tokens(const hopper::json::Object& vocab) con
 
         const auto special{member_of(fields, "special")};
 
-        for (const auto flag : flags)
-        {
-            const auto set{member_of(fields, flag)};
+        const auto single_word{member_of(fields, "single_word")};
 
-            if (!is_unset(set))
+        if (!is_unset(single_word))
+        {
+            refuse(std::format("{}.single_word", member), described(single_word), "false");
+        }
+
+        // A flag of the token, false when absent.
+        const auto flag_of{[&](const std::string_view name) {
+            const auto flag{member_of(fields, name)};
+
+            if (flag && !is_bool(*flag))
             {
-                refuse(std::format("{}.{}", member, flag), described(set), "false");
+                refuse(std::format("{}.{}", member, name), described(flag), "true or false");
             }
-        }
 
-        const auto normalized{member_of(fields, "normalized")};
+            return flag && flag->get().as_bool();
+        }};
 
-        if (normalized && !is_bool(*normalized))
-        {
-            refuse(std::format("{}.normalized", member), described(normalized), "true or false");
-        }
+        const auto marked{flag_of("normalized")};
 
-        const auto marked{normalized && normalized->get().as_bool()};
+        const auto lstrip{flag_of("lstrip")};
+
+        const auto rstrip{flag_of("rstrip")};
 
         const auto id{member_of(fields, "id")};
 
@@ -1330,7 +1375,12 @@ Added_tokens Tokenizer_json::added_tokens(const hopper::json::Object& vocab) con
             refuse_id(std::format("{}.id", member), id);
         }
 
-        const Special_token read{.spelling = spelling, .id = *token_id, .normalized = marked};
+        const Special_token read{
+                .spelling = spelling,
+                .id = *token_id,
+                .normalized = marked,
+                .lstrip = lstrip,
+                .rstrip = rstrip};
 
         listed.push_back(read);
 
@@ -1342,6 +1392,8 @@ Added_tokens Tokenizer_json::added_tokens(const hopper::json::Object& vocab) con
     require_assigned_ids(listed, vocab);
 
     require_apart(tokens);
+
+    require_strips_apart(tokens);
 
     std::ranges::stable_sort(tokens.specials, {}, &Special_token::id);
 
@@ -1363,7 +1415,7 @@ void Tokenizer_json::require_assigned_ids(
     // The id the vocabulary gives each special token's spelling, the last of its members as Hugging Face's map keeps.
     std::map<std::string_view, std::optional<Token_id_t>> in_vocabulary{};
 
-    for (const auto& [spelling, id, normalized] : listed)
+    for (const auto& [spelling, id, normalized, lstrip, rstrip] : listed)
     {
         in_vocabulary.try_emplace(spelling);
     }
@@ -1396,7 +1448,7 @@ void Tokenizer_json::require_assigned_ids(
 
     for (const auto& [index, token] : std::views::enumerate(listed))
     {
-        const auto& [spelling, id, normalized]{token};
+        const auto& [spelling, id, normalized, lstrip, rstrip]{token};
 
         const auto vocabulary_id{in_vocabulary.at(spelling)};
 
@@ -1419,7 +1471,7 @@ void Tokenizer_json::require_apart(const Added_tokens& tokens) const
 {
     const auto& [specials, added]{tokens};
 
-    for (const auto& [spelling, id, normalized] : added)
+    for (const auto& [spelling, id, normalized, lstrip, rstrip] : added)
     {
         const auto overlapping{[&](const Special_token& special) {
             return special.normalized == normalized && overlap(spelling, special.spelling);
@@ -1442,6 +1494,40 @@ void Tokenizer_json::require_apart(const Added_tokens& tokens) const
         refuse("added_tokens", found_pair,
                "no such pair, since Hugging Face skips a special token it reads as text only once its scan has passed "
                "the occurrence");
+    }
+}
+
+void Tokenizer_json::require_strips_apart(const Added_tokens& tokens) const
+{
+    const auto& [specials, added]{tokens};
+
+    std::vector<Special_token> every{specials};
+
+    every.insert(every.end(), added.begin(), added.end());
+
+    for (const auto& stripping : every)
+    {
+        const auto beginning_white{[&](const Special_token& token) {
+            return token.normalized == stripping.normalized && begins_with_white_space(token.spelling);
+        }};
+
+        const auto found{std::ranges::find_if(every, beginning_white)};
+
+        if (!stripping.rstrip || found == every.end())
+        {
+            continue;
+        }
+
+        const auto pass{stripping.normalized ? "with" : "without"};
+
+        const auto found_pair{std::format(
+                "the token {}, marked rstrip, and the token {}, which begins with white space, both {} the mark "
+                "normalized",
+                quoted_text(stripping.spelling), quoted_text(found->spelling), pass)};
+
+        refuse("added_tokens", found_pair,
+               "no such pair, since Hugging Face's scan goes on after a match and not after the white space its rstrip "
+               "takes, so that it cuts that white space out twice");
     }
 }
 

@@ -78,7 +78,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* const data, const std:
         const auto require_at_own_id{[&definition](const std::vector<Special_token>& added) {
             require(std::ranges::is_sorted(added, {}, &Special_token::id));
 
-            for (const auto& [text, id, normalized] : added)
+            for (const auto& [text, id, normalized, lstrip, rstrip] : added)
             {
                 require(!text.empty());
 

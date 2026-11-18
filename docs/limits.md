@@ -93,6 +93,16 @@ once its scan has passed the occurrence, so that an added token overlapping it i
 added token's spelling overlaps a special token's spelling of the same pass, and `read_tokenizer_json()` refuses a file
 in which one does, naming both.
 
+A token marked `lstrip` takes the white space before an occurrence with it, back to the end of the previous occurrence
+of its pass or the start of its stretch, and one marked `rstrip` the white space after it, to the end of its stretch, as
+Hugging Face extends the match of an added token so marked; white space is Unicode's White_Space, which the regex
+crate's `\s` reads, a property no Unicode version has changed since 6.3, and the white space taken is cut out with the
+token, so `decode()` of the ids lacks it. A special token that is not allowed is text and takes nothing. Hugging Face's
+scan goes on after the match and not after the white space taken, so that a token of the pass that begins with white
+space can be found inside it and the white space cut out twice; matisse's search goes on after the white space, the two
+find the same occurrences when no such token stands beside one marked `rstrip`, and `read_tokenizer_json()` refuses a
+file in which one does, naming both. Phi-4 marks every special token both ways, and RoBERTa's mask strips on its left.
+
 The encoder's constructor refuses an allowed spelling that is not one of the definition's special tokens, one that is
 empty, since an empty spelling would occur at every byte, and one whose id is that of an ordinary token spelled
 otherwise, which `decode()` would read as that token; a token's own entry, as GPT-2's tokenizer.json holds
@@ -257,9 +267,10 @@ again, and a new `Stream_encoder` over the same encoder reads the next text.
 What a push returns is the longest prefix that is final, but for three exceptions:
 
 - While the bytes read end in a proper prefix of the spelling of a token cut out, an allowed special token or an added
-  token, that begins after the tokens already cut out, those bytes are held, and so is an occurrence of a token marked
-  `normalized` inside which such a prefix of an unmarked spelling begins, since that spelling, completed, is cut out
-  first, and a push returns the longest prefix final for the bytes before them.
+  token, that begins after the tokens already cut out, or, while a token cut out is marked `lstrip`, in a run of white
+  space it could take if it followed, those bytes are held, and so is an occurrence of a token marked `normalized`
+  inside which such a prefix of an unmarked spelling begins, since that spelling, completed, is cut out first, and a
+  push returns the longest prefix final for the bytes before them.
 - While they end inside a UTF-8 sequence, its bytes are held until the sequence completes, and a push returns the
   longest prefix final for the code points before it, even where an id of those bytes is final under every completion,
   as GPT-2's byte token for `\xF4` is, since no token of two or more bytes begins with it.
@@ -272,18 +283,20 @@ and the tests' own pattern, and against brute force over the continuations on th
 How far a stream's ids lag after a push, the bytes it has read and not yet spelled by the ids it has returned, its
 delay, comes from four things. The first is a UTF-8 sequence the push ended inside, at most three bytes. The second is a
 proper prefix of a spelling cut out, with an occurrence of a token marked `normalized` inside which such a prefix of an
-unmarked spelling begins. The third is the code points after the last one every live run of the pattern's verifier
-agrees on. On GPT-2's pattern the runs agree on every pre-token boundary but the last two code points', by the bounded
-backoff of the report on pre-tokenizer certification. On cl100k's no bound exists, since a newline followed by tabs is
-one piece when the text ends there and a newline and pieces of tabs when a letter follows, so the boundary after the
-newline stays open until something other than white space or the end arrives. Where the two segmentations' ids part, no
-streamer can return them earlier, as Dalirrooyfard and Ye show for o200k's pattern as well. On cl100k's pattern a
-vocabulary whose merge joins the newline to the first white-space byte parts the two runs' ids at a fixed id, `\n\t`
-against `\n`, after which the bytes not yet returned and the cost of each push grow without bound for as long as the
-white space lasts. cl100k's own ranks are not such a vocabulary, and under them a newline followed by tabs or by spaces
-streams in time linear in its length. The fourth is what the merge cannot yet decide inside each run's open piece, at
-most the right span radius of the dictionary by the report *The Left Ripple of Byte-Pair Encoding*, finite for every
-dictionary and 129 bytes for GPT-2's table, not computed for the others.
+unmarked spelling begins, and white space at the end of the bytes read that a token marked `lstrip` can take, or that
+follows a token marked `rstrip`, whose id is returned with the white space still held. The third is the code points
+after the last one every live run of the pattern's verifier agrees on. On GPT-2's pattern the runs agree on every
+pre-token boundary but the last two code points', by the bounded backoff of the report on pre-tokenizer certification.
+On cl100k's no bound exists, since a newline followed by tabs is one piece when the text ends there and a newline and
+pieces of tabs when a letter follows, so the boundary after the newline stays open until something other than white
+space or the end arrives. Where the two segmentations' ids part, no streamer can return them earlier, as Dalirrooyfard
+and Ye show for o200k's pattern as well. On cl100k's pattern a vocabulary whose merge joins the newline to the first
+white-space byte parts the two runs' ids at a fixed id, `\n\t` against `\n`, after which the bytes not yet returned and
+the cost of each push grow without bound for as long as the white space lasts. cl100k's own ranks are not such a
+vocabulary, and under them a newline followed by tabs or by spaces streams in time linear in its length. The fourth is
+what the merge cannot yet decide inside each run's open piece, at most the right span radius of the dictionary by the
+report *The Left Ripple of Byte-Pair Encoding*, finite for every dictionary and 129 bytes for GPT-2's table, not
+computed for the others.
 
 A stream keeps the stretch's bytes that the ids it has returned do not yet spell, and before them fewer bytes than the
 larger of their number and 64, since it erases those in bulk once they are as many as the rest and at least 64. Beside

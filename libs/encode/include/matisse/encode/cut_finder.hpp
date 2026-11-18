@@ -18,11 +18,16 @@
  * The first pass cuts the tokens without the mark `normalized` out of the whole text, and the second those with it out
  * of each stretch the first leaves, as Hugging Face's added vocabulary extracts its tokens before the pre-tokenizer
  * reads the text, its tokens without the mark from the raw text and those with it from each piece left; in each pass
- * the occurrence that begins earliest after the last one cut, the longest of those that begin there, is cut next. The
- * encoder cuts by it and so does a stream, which also asks where the bytes it has read end in a proper prefix of a
- * token's spelling. Cut_finder is the encoder's own and is not part of matisse's stable surface. The header is
- * installed only because every header of the library lives under include, as munch keeps none under src, and it may
- * change in minor releases.
+ * the occurrence that begins earliest after the last one cut, the longest of those that begin there, is cut next. An
+ * occurrence of a token marked `lstrip` takes the white space before it, back to the end of the previous one of its
+ * pass or the start of its stretch, and one of a token marked `rstrip` the white space after it, to the end of its
+ * stretch, white space being Unicode's White_Space, which the regex crate's `\s` reads. Hugging Face's scan goes on
+ * after the match and this one after the white space it takes; the two find the same occurrences unless a token of the
+ * pass begins with white space beside one marked `rstrip`, which read_tokenizer_json() refuses. The encoder cuts by it
+ * and so does a stream, which also asks where the bytes it has read end in a proper prefix of a token's spelling or in
+ * white space a token marked `lstrip` can take. Cut_finder is the encoder's own and is not part of matisse's stable
+ * surface. The header is installed only because every header of the library lives under include, as munch keeps none
+ * under src, and it may change in minor releases.
  */
 namespace matisse::encode
 {
@@ -33,17 +38,18 @@ class Cut_finder
 {
 public:
     /**
-     * @brief An occurrence of a token cut out of a text: the bytes it takes and which token it is.
+     * @brief An occurrence of a token cut out of a text: the bytes it takes, which token it is and where its spelling
+     *        begins.
      */
     struct Occurrence
     {
         /**
-         * @brief The byte at which the occurrence begins.
+         * @brief The byte at which the occurrence begins, the white space it takes on its left first.
          */
         std::size_t begin{};
 
         /**
-         * @brief The byte after the occurrence.
+         * @brief The byte after the occurrence, the white space it takes on its right last.
          */
         std::size_t end{};
 
@@ -51,6 +57,11 @@ public:
          * @brief The token's index among the tokens cut out.
          */
         std::size_t token{};
+
+        /**
+         * @brief The byte at which the token's spelling begins.
+         */
+        std::size_t at{};
     };
 
     /**
@@ -79,6 +90,19 @@ public:
             std::string_view text, std::size_t from, bool unmarked_alone) const;
 
     /**
+     * @brief Returns the earliest byte at or after another at which a later occurrence can begin in a text that goes
+     *        on: where held_from() places a proper prefix, or, where a counted token is marked `lstrip`, the start of
+     *        the white space before it, or before the text's end when no prefix ends the text, a UTF-8 sequence the
+     *        text ends inside counted with it.
+     * @param text The text.
+     * @param from The byte the search begins at, at most the text's size.
+     * @param unmarked_alone Whether only the tokens without the mark are counted.
+     * @return The byte, std::nullopt when no later occurrence can begin in the text.
+     */
+    [[nodiscard]] std::optional<std::size_t> span_held_from(
+            std::string_view text, std::size_t from, bool unmarked_alone) const;
+
+    /**
      * @brief Returns the tokens cut out, in the order they were given.
      * @return The tokens.
      */
@@ -86,8 +110,8 @@ public:
 
 private:
     /**
-     * @brief One pass: the automaton of its tokens' spellings, each token's index among the tokens cut out, and the
-     *        length of its longest spelling.
+     * @brief One pass: the automaton of its tokens' spellings, each token's index among the tokens cut out, the length
+     *        of its longest spelling and whether one of its tokens is marked `lstrip`.
      */
     struct Pass
     {
@@ -105,6 +129,11 @@ private:
          * @brief The length of the pass's longest spelling, zero when it has none.
          */
         std::size_t longest{};
+
+        /**
+         * @brief Whether one of the pass's tokens takes the white space before it.
+         */
+        bool lstrip{};
     };
 
     /**
@@ -117,7 +146,8 @@ private:
 
     /**
      * @brief Appends a pass's occurrences in a stretch of a text: from the stretch's start, the earliest next one, the
-     *        longest among those that begin at one byte, the search going on after it.
+     *        longest among those that begin at one byte, with the white space it takes on either side, the search
+     *        going on after it.
      * @param text The text.
      * @param begin The stretch's first byte.
      * @param end The byte after the stretch.

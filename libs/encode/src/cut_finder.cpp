@@ -1,6 +1,7 @@
 #include "matisse/encode/cut_finder.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <optional>
 #include <ranges>
@@ -12,6 +13,133 @@
 
 namespace matisse::encode
 {
+namespace
+{
+/**
+ * @brief The UTF-8 of every code point of Unicode's White_Space, which the regex crate's `\s` matches: the ASCII tab to
+ *        carriage return and the space, U+0085, U+00A0, U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F and
+ *        U+3000, a property no Unicode version has changed since 6.3.
+ */
+constexpr std::array<std::string_view, 25> white_space{
+        "\t",           "\n",           "\v",           "\f",           "\r",           " ",
+        "\xC2\x85",     "\xC2\xA0",     "\xE1\x9A\x80", "\xE2\x80\x80", "\xE2\x80\x81", "\xE2\x80\x82",
+        "\xE2\x80\x83", "\xE2\x80\x84", "\xE2\x80\x85", "\xE2\x80\x86", "\xE2\x80\x87", "\xE2\x80\x88",
+        "\xE2\x80\x89", "\xE2\x80\x8A", "\xE2\x80\xA8", "\xE2\x80\xA9", "\xE2\x80\xAF", "\xE2\x81\x9F",
+        "\xE3\x80\x80"};
+
+/**
+ * @brief Returns the start of the run of white space code points that ends at a byte of a text, from a floor on.
+ * @param text The text, UTF-8 before the byte.
+ * @param end The byte the run ends at.
+ * @param floor The byte the run does not reach back past.
+ * @return The run's first byte, the end itself when no white space ends there.
+ */
+[[nodiscard]] std::size_t white_space_start(const std::string_view text, const std::size_t end, const std::size_t floor)
+{
+    auto start{end};
+
+    while (true)
+    {
+        const auto before{text.substr(floor, start - floor)};
+
+        const auto ends{std::ranges::find_if(
+                white_space, [before](const std::string_view point) { return before.ends_with(point); })};
+
+        if (ends == white_space.end())
+        {
+            return start;
+        }
+
+        start -= ends->size();
+    }
+}
+
+/**
+ * @brief Returns the end of the run of white space code points that begins at a byte of a text.
+ * @param text The text.
+ * @param begin The byte the run begins at.
+ * @return The byte after the run, the beginning itself when no white space begins there.
+ */
+[[nodiscard]] std::size_t white_space_end(const std::string_view text, const std::size_t begin)
+{
+    auto end{begin};
+
+    while (true)
+    {
+        const auto after{text.substr(end)};
+
+        const auto begins{std::ranges::find_if(
+                white_space, [after](const std::string_view point) { return after.starts_with(point); })};
+
+        if (begins == white_space.end())
+        {
+            return end;
+        }
+
+        end += begins->size();
+    }
+}
+
+/**
+ * @brief Returns the length of the UTF-8 sequence a lead byte begins, read from its high bits alone.
+ * @param lead The lead byte of a well-formed sequence.
+ * @return One to four.
+ */
+[[nodiscard]] constexpr std::size_t sequence_length(const unsigned char lead) noexcept
+{
+    if (lead < 0x80U)
+    {
+        return 1;
+    }
+
+    if (lead < 0xE0U)
+    {
+        return 2;
+    }
+
+    if (lead < 0xF0U)
+    {
+        return 3;
+    }
+
+    return 4;
+}
+
+/**
+ * @brief Returns the bytes of a text before a UTF-8 sequence its last bytes begin and do not complete, a lead byte of a
+ *        well-formed sequence followed by fewer continuation bytes than it calls for.
+ * @param bytes The text.
+ * @return The length of the text less that sequence, the whole text when it ends at a code point.
+ */
+[[nodiscard]] std::size_t complete_length(const std::string_view bytes) noexcept
+{
+    const auto from{bytes.size() < 4 ? 0UZ : bytes.size() - 3};
+
+    for (auto at{bytes.size()}; at > from; --at)
+    {
+        const auto byte{static_cast<unsigned char>(bytes[at - 1])};
+
+        const auto continues{(byte & 0xC0U) == 0x80U};
+
+        if (continues)
+        {
+            continue;
+        }
+
+        const auto lead_at{at - 1};
+
+        const auto leads{byte >= 0xC2U && byte <= 0xF4U};
+
+        const auto incomplete{leads && lead_at + sequence_length(byte) > bytes.size()};
+
+        return incomplete ? lead_at : bytes.size();
+    }
+
+    return bytes.size();
+}
+
+} // namespace
+
 Cut_finder::Cut_finder(std::vector<load::Special_token> tokens)
     : tokens_{std::move(tokens)}, unmarked_{pass_of(tokens_, false)}, marked_{pass_of(tokens_, true)}
 {}
@@ -23,6 +151,8 @@ Cut_finder::Pass Cut_finder::pass_of(const std::span<const load::Special_token> 
     std::vector<std::size_t> indices{};
 
     std::size_t longest{0};
+
+    auto lstrip{false};
 
     for (const auto& [index, token] : std::views::enumerate(tokens))
     {
@@ -36,9 +166,11 @@ Cut_finder::Pass Cut_finder::pass_of(const std::span<const load::Special_token> 
         indices.push_back(static_cast<std::size_t>(index));
 
         longest = std::max(longest, token.spelling.size());
+
+        lstrip = lstrip || token.lstrip;
     }
 
-    return {.finder = Spelling_finder{spellings}, .tokens = std::move(indices), .longest = longest};
+    return {.finder = Spelling_finder{spellings}, .tokens = std::move(indices), .longest = longest, .lstrip = lstrip};
 }
 
 std::vector<Cut_finder::Occurrence> Cut_finder::occurrences(const std::string_view text) const
@@ -89,11 +221,18 @@ void Cut_finder::find(
 
         const auto token{pass.tokens[spelling]};
 
-        const auto match_end{at + tokens_[token].spelling.size()};
+        const auto& [token_spelling, id, normalized, lstrip, rstrip]{tokens_[token]};
 
-        found.push_back({.begin = begin + at, .end = begin + match_end, .token = token});
+        const auto match_end{at + token_spelling.size()};
 
-        from = match_end;
+        // The white space on the left is taken back to the end of the previous occurrence, where the search went on.
+        const auto span_begin{lstrip ? white_space_start(stretch, at, from) : at};
+
+        const auto span_end{rstrip ? white_space_end(stretch, match_end) : match_end};
+
+        found.push_back({.begin = begin + span_begin, .end = begin + span_end, .token = token, .at = begin + at});
+
+        from = span_end;
     }
 }
 
@@ -137,6 +276,31 @@ std::optional<std::size_t> Cut_finder::open_from(const std::string_view text, co
     }
 
     return text.size() - length;
+}
+
+std::optional<std::size_t> Cut_finder::span_held_from(
+        const std::string_view text, const std::size_t from, const bool unmarked_alone) const
+{
+    const auto held{held_from(text, from, unmarked_alone)};
+
+    const auto lstrip{unmarked_.lstrip || (!unmarked_alone && marked_.lstrip)};
+
+    if (!lstrip)
+    {
+        return held;
+    }
+
+    // A token marked lstrip can begin at the prefix or after the text, a sequence the text ends inside among it.
+    const auto anchor{held ? *held : complete_length(text)};
+
+    const auto start{white_space_start(text, anchor, from)};
+
+    if (start == text.size())
+    {
+        return std::nullopt;
+    }
+
+    return start;
 }
 
 std::span<const load::Special_token> Cut_finder::tokens() const noexcept

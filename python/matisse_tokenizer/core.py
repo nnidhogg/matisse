@@ -35,6 +35,13 @@ if TYPE_CHECKING:
 
     from matisse_tokenizer.registry import Source
 
+WHITE_SPACE = frozenset(
+    "\t\n\v\f\r \x85\xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
+    "\u2028\u2029\u202f\u205f\u3000"
+)
+"""The code points of Unicode's White_Space, which a token a tokenizer.json marks lstrip or rstrip takes, as Hugging
+Face's added vocabulary takes the regex crate's \\s; Python's str.isspace() also holds U+001C to U+001F."""
+
 
 class Stream:
     """matisse's streaming encoder over an encoding, which returns each id of a text read in parts once no continuation
@@ -261,6 +268,8 @@ class Encoding:
         self._added = dict(definition.added)
         self._normalized = frozenset(definition.normalized)
         self._cut_tokens = self._added | self._special_tokens
+        self._lstrip = frozenset(definition.lstrip)
+        self._rstrip = frozenset(definition.rstrip)
         by_id = sorted(self._special_tokens.items(), key=lambda item: item[1])
 
         ordinary = self._definition.ordinary_count
@@ -563,7 +572,8 @@ class Encoding:
         )
 
     def encode_single_token(self, text_or_bytes: str | bytes) -> int:
-        """Returns the id of the one token a text or its bytes spell, ordinary, special or added.
+        """Returns the id of the one token a text or its bytes spell: the ordinary token, as tiktoken looks the ranks up
+        first, and otherwise the special or added token.
 
         Args:
             text_or_bytes: The text or its bytes.
@@ -1005,7 +1015,9 @@ class Encoding:
 
     def _cut(self, text: str, tokens: frozenset[str]) -> tuple[list[str], list[int]]:
         """Cuts a text at the spellings of special or added tokens in one pass: from the end of each, the earliest next
-        one, the longest among those that begin at one byte.
+        one, the longest among those that begin at one byte, a token a tokenizer.json marks lstrip taking the white
+        space before it back to the end of the one before and one it marks rstrip the white space after it, as
+        matisse's encoder cuts them.
 
         Args:
             text: The text.
@@ -1019,10 +1031,18 @@ class Encoding:
         stretches = []
         specials = []
         start = 0
-        for match in _allowed_regex(tokens).finditer(text):
-            stretches.append(text[start : match.start()])
+        pattern = _allowed_regex(tokens)
+        while match := pattern.search(text, start):
+            begin, end = match.span()
+            if match.group() in self._lstrip:
+                while begin > start and text[begin - 1] in WHITE_SPACE:
+                    begin -= 1
+            if match.group() in self._rstrip:
+                while end < len(text) and text[end] in WHITE_SPACE:
+                    end += 1
+            stretches.append(text[start:begin])
             specials.append(self._cut_tokens[match.group()])
-            start = match.end()
+            start = end
         stretches.append(text[start:])
         return stretches, specials
 

@@ -55,8 +55,8 @@ A `load::Definition` holds a tokenizer in raw bytes, and its ids are `load::Toke
 - `spellings`, the bytes of the ordinary tokens by id, dense from zero but for a tokenizer.json's holes, empty strings
   at the ids no ordinary token holds;
 - `merges`, the merge table in rank order under the pair rule, empty under the rank rule;
-- `specials`, each a `Special_token` of a spelling, an id and the `normalized` a tokenizer.json gives it, false for the
-  others;
+- `specials`, each a `Special_token` of a spelling, an id, and the `normalized`, `lstrip` and `rstrip` a tokenizer.json
+  gives it, false for the others;
 - `added`, a tokenizer.json's added tokens that are not special, each a `Special_token` too, which every encoding cuts
   out of a text whatever special tokens it allows, as Hugging Face cuts every added token, and none for the others.
 

@@ -351,10 +351,8 @@ def test_an_added_token_under_every_flag_is_cut_out_as_hugging_face_cuts_it_or_r
     )
     path = saved(tokenizer, tmp_path)
     theirs = tokenizers.Tokenizer.from_file(str(path))
-    refused = [flag for flag in ("lstrip", "rstrip", "single_word") if given[flag]]
-
-    if refused:
-        expected = rf"added_tokens\[0\]\.{refused[0]} of .* is true, where the reader takes false"
+    if given["single_word"]:
+        expected = r"added_tokens\[0\]\.single_word of .* is true, where the reader takes false"
         with pytest.raises(ValueError, match=expected):
             matisse_tokenizer.load_tokenizer_json(path)
         return

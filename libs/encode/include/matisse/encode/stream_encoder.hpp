@@ -21,15 +21,16 @@
  * are encode() of the bytes pushed between them. What a push returns is the longest such prefix, the greatest stable
  * prefix of Dalirrooyfard and Ye's online tokenization, with three exceptions: while the bytes read end in a proper
  * prefix of the spelling of a token cut out, an allowed special token or an added one, that begins after the tokens
- * already cut out, those bytes are held and not classed, and so is an occurrence of a token marked `normalized` inside
- * which such a prefix of an unmarked spelling begins, since that spelling, completed, is cut out first, and a push then
- * returns the longest prefix final for the bytes before them, and the ids can lag by more than the held bytes: with
- * `<|endoftext|>` allowed, a word followed by `<` stays an open piece whose ids are held until the bytes after it show
- * whether the `<` begins the special token; while they end inside a UTF-8 sequence, its bytes are held and not classed
- * until a later push completes it (finish() refuses a sequence still incomplete), so that a push returns the longest
- * prefix final for the code points before it, even where an id of those bytes is final under every completion, as a
- * byte's own id is when no token of two or more bytes begins with it; and inside a piece the continuations a stable id
- * is held against are all byte strings, where the pattern allows fewer.
+ * already cut out, or, while a token cut out is marked `lstrip`, in a run of white space it can take, those bytes are
+ * held and not classed, and so is an occurrence of a token marked `normalized` inside which such a prefix of an
+ * unmarked spelling begins, since that spelling, completed, is cut out first, and a push then returns the longest
+ * prefix final for the bytes before them, and the ids can lag by more than the held bytes: with `<|endoftext|>`
+ * allowed, a word followed by `<` stays an open piece whose ids are held until the bytes after it show whether the `<`
+ * begins the special token; while they end inside a UTF-8 sequence, its bytes are held and not classed until a later
+ * push completes it (finish() refuses a sequence still incomplete), so that a push returns the longest prefix final for
+ * the code points before it, even where an id of those bytes is final under every completion, as a byte's own id is
+ * when no token of two or more bytes begins with it; and inside a piece the continuations a stable id is held against
+ * are all byte strings, where the pattern allows fewer.
  *
  * The encoding has three layers, each exact at its level. The occurrence of a token cut out is committed once no proper
  * prefix of such a token's spelling begins at or before it in the bytes read after the tokens already cut out, and that
@@ -74,12 +75,12 @@ public:
      * @brief Reads the next bytes of the text and returns the ids that have become final: every id returned since the
      *        last finish() is a prefix of encode() of the whole text, whatever the rest of it, and what is returned is
      *        the longest such prefix but for three exceptions: while the bytes read end in a proper prefix of the
-     *        spelling of a token cut out that begins after the tokens already cut out, it is the longest prefix final
-     *        for the bytes before that prefix, or before an occurrence of a token marked `normalized` inside which that
-     *        prefix begins, when it is an unmarked spelling's; while they end inside a UTF-8 sequence, it is the
-     *        longest prefix final for the code points before the sequence, though an id of its bytes may be final under
-     *        every completion; and inside a piece an id is held against every byte continuation of the piece, where the
-     *        pattern allows fewer.
+     *        spelling of a token cut out that begins after the tokens already cut out, or in white space a token marked
+     *        `lstrip` can take, it is the longest prefix final for the bytes before them, or before an occurrence of a
+     *        token marked `normalized` inside which that prefix begins, when it is an unmarked spelling's; while they
+     *        end inside a UTF-8 sequence, it is the longest prefix final for the code points before the sequence,
+     *        though an id of its bytes may be final under every completion; and inside a piece an id is held against
+     *        every byte continuation of the piece, where the pattern allows fewer.
      *
      * A push may end inside a UTF-8 sequence or inside the spelling of a token cut out that begins after the tokens
      * already cut out; those bytes are held until a later push completes or breaks them, or finish() ends the text.
@@ -204,8 +205,9 @@ private:
 
     /**
      * @brief The bytes read and not yet classed: a proper prefix of the spelling of a token cut out, with an occurrence
-     *        of a token marked `normalized` inside which that prefix begins when it is an unmarked spelling's, or a
-     *        UTF-8 sequence not yet complete.
+     *        of a token marked `normalized` inside which that prefix begins when it is an unmarked spelling's, white
+     *        space a token marked `lstrip` can take, a token marked `rstrip` with the white space after it, or a UTF-8
+     *        sequence not yet complete.
      */
     std::string held_;
 
@@ -237,6 +239,12 @@ private:
      * before it, and a piece it stands inside, closed or open, is merged only from it.
      */
     std::size_t covered_;
+
+    /**
+     * @brief Whether the held bytes begin with the spelling of a token cut out whose id is returned and which takes the
+     *        white space after it, held with it, which the bytes still to come can go on with or cut short.
+     */
+    bool stripping_;
 };
 
 } // namespace matisse::encode

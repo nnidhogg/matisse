@@ -23,11 +23,16 @@ import matisse_tokenizer
 LETTERS = "ab"
 """The letters the models merge."""
 
-PIECES = ["a", "b", "<", ">", " ", "é", "!"]
-"""The characters added tokens are spelled with and texts drawn from: letters, marks, the space and a code point of two
-bytes, so that the spellings overlap, begin one another and end inside one another."""
+PIECES = ["a", "b", "<", ">", " ", "é", "!", "\t", "\u3000"]
+"""The characters added tokens are spelled with and texts drawn from: letters, marks, a code point of two bytes and
+white space of one and three bytes, so that the spellings overlap, begin one another and end inside one another, and
+runs of white space stand beside them."""
 
-MODELS = 48
+WHITE_SPACE = frozenset(chr(point) for point in [*range(0x09, 0x0E), 0x20, 0x85, 0xA0, 0x1680, *range(0x2000, 0x200B)])
+WHITE_SPACE |= frozenset(chr(point) for point in [0x2028, 0x2029, 0x202F, 0x205F, 0x3000])
+"""Unicode's White_Space, which the regex crate's \\s reads and Hugging Face's lstrip and rstrip take."""
+
+MODELS = 96
 """The seeded models written."""
 
 TEXTS = 40
@@ -49,6 +54,12 @@ class Added:
 
     normalized: bool
     """Whether it is cut out of the stretches the others leave."""
+
+    lstrip: bool = False
+    """Whether it takes the white space before it."""
+
+    rstrip: bool = False
+    """Whether it takes the white space after it."""
 
 
 @dataclasses.dataclass(frozen=True)
@@ -133,8 +144,8 @@ def written(directory: pathlib.Path, model: Model, with_added: bool = True) -> p
                 "id": token.id,
                 "content": token.content,
                 "single_word": False,
-                "lstrip": False,
-                "rstrip": False,
+                "lstrip": token.lstrip,
+                "rstrip": token.rstrip,
                 "normalized": token.normalized,
                 "special": token.special,
             }
@@ -198,7 +209,8 @@ def generated_model(seed: int) -> Model:
         if given is None:
             given = after
             after += 1
-        added.append(Added(content, given, seeded.random() < 0.5, seeded.random() < 0.5))
+        flags = [seeded.random() < 0.5 for _ in range(2)] + [seeded.random() < 0.25 for _ in range(2)]
+        added.append(Added(content, given, *flags))
     return Model(merges, added, seeded.random() < 0.5, raw)
 
 
@@ -220,7 +232,9 @@ def generated_texts(seed: int, added: list[Added]) -> list[str]:
 def hugging_face_cut(text: str, tokens: list[Added]) -> list[tuple[int, int, Added]]:
     """Returns where Hugging Face's added vocabulary cuts tokens out of a text, by explicit passes: those without
     normalized out of the whole text, then those with it out of each stretch the first pass leaves, each pass taking at
-    every place from the front the longest token that begins there and going on after it.
+    every place from the front the longest token that begins there, with the white space before it back to the end of
+    the one before where it is marked lstrip and the white space after it to the stretch's end where it is marked
+    rstrip, and going on after the token's spelling, as tokenizer/added_vocabulary.rs's find_matches() does.
 
     Args:
         text: The text.
@@ -233,6 +247,7 @@ def hugging_face_cut(text: str, tokens: list[Added]) -> list[tuple[int, int, Add
     def one_pass(begin: int, end: int, normalized: bool) -> list[tuple[int, int, Added]]:
         found = []
         at = begin
+        previous_end = begin
         while at < end:
             here = [token for token in tokens if token.normalized == normalized and text.startswith(token.content, at)]
             here = [token for token in here if at + len(token.content) <= end]
@@ -240,7 +255,13 @@ def hugging_face_cut(text: str, tokens: list[Added]) -> list[tuple[int, int, Add
                 at += 1
                 continue
             longest = max(here, key=lambda token: len(token.content))
-            found.append((at, at + len(longest.content), longest))
+            start, stop = at, at + len(longest.content)
+            while longest.lstrip and start > previous_end and text[start - 1] in WHITE_SPACE:
+                start -= 1
+            while longest.rstrip and stop < end and text[stop] in WHITE_SPACE:
+                stop += 1
+            found.append((start, stop, longest))
+            previous_end = stop
             at += len(longest.content)
         return found
 
@@ -293,7 +314,7 @@ def streamed(encoding: matisse_tokenizer.Encoding, parts: list[str]) -> list[int
 
 
 def test_added_tokens_are_cut_out_as_hugging_face_s_passes_cut_them_by_every_call_and_every_two_part_stream(tmp_path):
-    accepted = not_special = shared = holes = 0
+    accepted = not_special = shared = holes = stripping = 0
 
     for seed in range(MODELS):
         model = generated_model(seed)
@@ -301,13 +322,14 @@ def test_added_tokens_are_cut_out_as_hugging_face_s_passes_cut_them_by_every_cal
         try:
             ours = matisse_tokenizer.load_tokenizer_json(written(tmp_path, model))
         except ValueError:
-            # Two special tokens one of which begins the other, or a token that is not special overlapping a special
-            # one of its pass, both refused.
+            # Two special tokens one of which begins the other, a token that is not special overlapping a special one
+            # of its pass, or a token marked rstrip beside one of its pass that begins with white space, all refused.
             continue
         plain = matisse_tokenizer.load_tokenizer_json(written(tmp_path, model, with_added=False))
         accepted += 1
         shared += any(token.id < plain.n_vocab for token in added)
         holes += bool(model.raw)
+        stripping += any(token.lstrip or token.rstrip for token in added)
         specials = [token for token in added if token.special]
         others = [token for token in added if not token.special]
         not_special += bool(others)
@@ -328,7 +350,8 @@ def test_added_tokens_are_cut_out_as_hugging_face_s_passes_cut_them_by_every_cal
                 assert ours.encode(text, allowed_special=allowed, disallowed_special=()) == expected, case
                 assert ours.encode_to_numpy(text, allowed_special=allowed, disallowed_special=()).tolist() == expected
                 assert ours.encode_parallel(text, 3, allowed_special=allowed, disallowed_special=()) == expected, case
-                assert ours.decode(expected) == text, case
+                if not any(token.lstrip or token.rstrip for token in cut):
+                    assert ours.decode(expected) == text, case
             batch = ours.encode_batch(texts, allowed_special=allowed, disallowed_special=())
             assert batch == [reference_ids(plain, text, cut) for text in texts]
 
@@ -338,10 +361,11 @@ def test_added_tokens_are_cut_out_as_hugging_face_s_passes_cut_them_by_every_cal
             for split in range(len(text) + 1):
                 assert streamed(ours, [text[:split], text[split:]]) == expected, (seed, text, split)
 
-    assert accepted >= MODELS // 3
-    assert not_special >= MODELS // 4
+    assert accepted >= MODELS // 6
+    assert not_special >= MODELS // 8
     assert shared >= 4
     assert holes >= 4
+    assert stripping >= 4
 
 
 def test_an_added_token_that_is_not_special_decodes_to_its_content_and_is_no_special_token(tmp_path):
@@ -385,3 +409,24 @@ def test_a_special_token_s_own_entry_is_an_ordinary_token_and_an_entry_outside_t
     assert ours.decode_single_token_bytes(hole) == b"a b"
     assert ours.encode_single_token("ab") == ab
     assert ours.n_vocab == hole + 1
+
+
+def test_tokens_marked_lstrip_and_rstrip_take_white_space_under_a_roberta_processing(tmp_path):
+    vocab = model_vocabulary([])
+    added = [
+        Added("<mask>", len(vocab), True, False, lstrip=True),
+        Added("<|r|>", len(vocab) + 1, False, False, rstrip=True),
+    ]
+    path = written(tmp_path, Model([], added, False, []))
+    document = json.loads(path.read_text(encoding="utf-8"))
+    document["post_processor"] = {"type": "RobertaProcessing", "sep": ["</s>", 2], "cls": ["<s>", 0]}
+    path.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+    ours = matisse_tokenizer.load_tokenizer_json(path)
+    mask, stripping = len(vocab), len(vocab) + 1
+
+    assert ours.encode("a 　\t<mask>b", allowed_special="all") == [ord("a"), mask, ord("b")]
+    assert ours.encode_ordinary("a <mask>b") == list(b"a <mask>b")
+    assert ours.encode_ordinary("<|r|> \n　x ") == [stripping, ord("x"), ord(" ")]
+    assert ours.encode_ordinary("x<|r|>  ") == [ord("x"), stripping]
+    for split in range(len("<|r|>  y")):
+        assert streamed(ours, ["<|r|>  y"[:split], "<|r|>  y"[split:]]) == [stripping, ord("y")]

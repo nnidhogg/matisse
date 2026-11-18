@@ -1078,8 +1078,8 @@ TEST(Definition_test, Read_tokenizer_json_refuses_a_normalizer_truncation_or_pos
     Tokenizer_json_parts truncated{};
     truncated.truncation = R"({"max_length": 512})";
 
-    Tokenizer_json_parts roberta{};
-    roberta.post_processor = R"({"type": "RobertaProcessing"})";
+    Tokenizer_json_parts bert{};
+    bert.post_processor = R"({"type": "BertProcessing"})";
 
     Tokenizer_json_parts sequence{};
     sequence.post_processor =
@@ -1089,7 +1089,7 @@ TEST(Definition_test, Read_tokenizer_json_refuses_a_normalizer_truncation_or_pos
     EXPECT_TRUE(
             tokenizer_json_refusal(text_of(normalized)).contains(R"(is a "NFC" object, where the reader takes null)"));
     EXPECT_TRUE(tokenizer_json_refusal(text_of(truncated)).contains("truncation of"));
-    EXPECT_TRUE(tokenizer_json_refusal(text_of(roberta)).contains(R"(post_processor of)"));
+    EXPECT_TRUE(tokenizer_json_refusal(text_of(bert)).contains(R"(post_processor of)"));
     EXPECT_TRUE(tokenizer_json_refusal(text_of(sequence)).contains(R"(post_processor.processors[1] of)"));
     EXPECT_TRUE(tokenizer_json_refusal(text_of(sequence)).contains("which add tokens only under add_special_tokens"));
 
@@ -1177,11 +1177,11 @@ TEST(Definition_test, Read_tokenizer_json_refuses_a_model_that_is_not_bpe_as_the
             tokenizer_json_refusal(text_of(word_piece)).contains(R"(is "WordPiece", where the reader takes "BPE")"));
 }
 
-TEST(Definition_test, Read_tokenizer_json_refuses_an_added_token_that_strips_or_matches_words)
+TEST(Definition_test, Read_tokenizer_json_refuses_an_added_token_that_matches_words_or_whose_flags_are_no_booleans)
 {
     const std::vector<std::pair<std::string_view, std::string_view>> refusals{
-            {R"([{"id": 5, "content": "<|end|>", "special": true, "lstrip": true}])", "added_tokens[0].lstrip of"},
-            {R"([{"id": 5, "content": "<|end|>", "special": true, "rstrip": true}])", "added_tokens[0].rstrip of"},
+            {R"([{"id": 5, "content": "<|end|>", "special": true, "lstrip": 1}])", "added_tokens[0].lstrip of"},
+            {R"([{"id": 5, "content": "<|end|>", "special": true, "rstrip": "yes"}])", "added_tokens[0].rstrip of"},
             {R"([{"id": 5, "content": "<|end|>", "special": true, "single_word": true}])",
              "added_tokens[0].single_word of"},
             {R"([{"id": 5, "content": "", "special": true}])", "added_tokens[0].content of"},
@@ -1200,6 +1200,68 @@ TEST(Definition_test, Read_tokenizer_json_refuses_an_added_token_that_strips_or_
 
         EXPECT_TRUE(refusal.contains(expected)) << added_tokens << ": " << refusal;
     }
+}
+
+TEST(Definition_test, Read_tokenizer_json_reads_lstrip_and_rstrip_and_takes_a_roberta_processing)
+{
+    Tokenizer_json_parts parts{};
+
+    // RoBERTa's mask strips on its left and its post-processor adds <s> and </s> only under add_special_tokens.
+    parts.added_tokens = R"([{"id": 6, "content": "<|end|>", "special": true, "lstrip": true},
+                            {"id": 7, "content": "<mask>", "special": true, "rstrip": true, "lstrip": false}])";
+    parts.post_processor = R"({"type": "RobertaProcessing", "sep": ["</s>", 2], "cls": ["<s>", 0],
+                               "trim_offsets": true, "add_prefix_space": false})";
+
+    const auto path{written("tokenizer.json", text_of(parts))};
+
+    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added]{
+            read_tokenizer_json(path, gpt2_spelling)};
+
+    ASSERT_EQ(specials.size(), 2U);
+    EXPECT_TRUE(specials[0].lstrip);
+    EXPECT_FALSE(specials[0].rstrip);
+    EXPECT_FALSE(specials[1].lstrip);
+    EXPECT_TRUE(specials[1].rstrip);
+}
+
+TEST(Definition_test, Read_tokenizer_json_refuses_a_token_marked_rstrip_beside_one_of_its_pass_that_begins_with_white)
+{
+    const auto added_of{[](const std::string_view other, const bool other_marked) {
+        return std::format(
+                R"([{{"id": 6, "content": "<|end|>", "special": true, "rstrip": true}},
+                    {{"id": 7, "content": "{}", "special": false, "normalized": {}}}])",
+                other, other_marked);
+    }};
+
+    // A space, a tab and U+3000 begin the other token, which Hugging Face's scan can find inside the white space.
+    for (const auto other : {" x", "\\tx", "\u3000x"})
+    {
+        Tokenizer_json_parts parts{};
+
+        parts.added_tokens = added_of(other, false);
+
+        const auto refusal{tokenizer_json_refusal(text_of(parts))};
+
+        EXPECT_TRUE(refusal.contains(R"(the token "<|end|>", marked rstrip, and the token)")) << refusal;
+        EXPECT_TRUE(refusal.contains("which begins with white space, both without the mark normalized")) << refusal;
+
+        parts.added_tokens = added_of(other, true);
+
+        EXPECT_TRUE(tokenizer_json_refusal(text_of(parts)).empty()) << other;
+    }
+
+    Tokenizer_json_parts itself{};
+
+    itself.added_tokens = R"([{"id": 7, "content": " x", "special": false, "rstrip": true}])";
+
+    EXPECT_TRUE(
+            tokenizer_json_refusal(text_of(itself)).contains(R"(the token " x", marked rstrip, and the token " x")"));
+
+    Tokenizer_json_parts apart{};
+
+    apart.added_tokens = added_of("x ", false);
+
+    EXPECT_TRUE(tokenizer_json_refusal(text_of(apart)).empty());
 }
 
 TEST(Definition_test, Read_tokenizer_json_refuses_a_vocabulary_or_merges_it_cannot_read_exactly)

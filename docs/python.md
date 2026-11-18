@@ -130,8 +130,12 @@ others leave, and read as text where it is not, as Hugging Face's `encode_specia
 is not special, such as the `<think>` of SmolLM3's and GLM-4.5's files, is cut out by every call, `encode_ordinary()`
 and a stream among them, as Hugging Face cuts it whatever `encode_special_tokens` says, in the same two passes. It is no
 special token: `special_tokens_set` and `allowed_special` and `disallowed_special` name special tokens alone, and
-`decode_single_token_bytes()` and `encode_single_token()` read an added token's id as its spelling and back. A file in
-which an added token that is not special overlaps a special token of its pass is refused, as
+`decode_single_token_bytes()` reads an added token's id as its spelling, and `encode_single_token()` reads the spelling
+as the id of the ordinary token that spells it, as tiktoken looks the ranks up first, and as the added token's id where
+none does, where Hugging Face's `token_to_id()` gives the added token's id either way. A token the file marks `lstrip`
+or `rstrip` takes the white space before or after it with it, Unicode's White_Space and not `str.isspace()`, which also
+holds U+001C to U+001F, and a RobertaProcessing post-processor is taken, its `<s>` and `</s>` the caller's to add. A
+file in which an added token that is not special overlaps a special token of its pass is refused, as
 [design.md](https://github.com/nnidhogg/matisse/blob/master/docs/design.md) says. The tokens a post-processor adds under
 `add_special_tokens`, such as Llama 3's `<|begin_of_text|>`, are the caller's to add. A file whose SHA-256 is one of the
 four pinned tokenizer.json files' takes its pattern's shipped report, and any other file has the report decided when it
@@ -638,14 +642,15 @@ without them.
   message, a template that repeats a text and an added token's entry spelled otherwise among them.
 - **test_added_tokens.py** holds `load_tokenizer_json()` on added tokens, which needs no Hugging Face package, to a
   reference that cuts them by explicit passes over the text as Hugging Face's added vocabulary does, the stretches
-  between them held to the encoding of the same file without its added tokens: on the models among 48 seeded small ones
-  the tests write that the reader takes, at least a third, with two to six added tokens over letters, marks, the space
-  and a code point of two bytes, each special or not and normalized or not, on 40 seeded texts each, through every
-  encoding call with every subset of the special tokens allowed, `encode_ordinary()` and a stream pushed in two parts at
-  every place, the whole-piece lookup on or off and each content that is a vocabulary entry at the entry's id or given
-  an entry outside the byte map, a hole; an added token's id decoded and read as no special token; a special token's own
-  entry read as the ordinary token at its id and an entry outside the byte map as a hole; and the refusal of an added
-  token that overlaps a special token of its pass.
+  between them held to the encoding of the same file without its added tokens: on the models among 96 seeded small ones
+  the tests write that the reader takes, at least a sixth, with two to six added tokens over letters, marks, a code
+  point of two bytes and white space of one and three bytes, each special or not, normalized or not and marked lstrip
+  and rstrip or not, on 40 seeded texts each, through every encoding call with every subset of the special tokens
+  allowed, `encode_ordinary()` and a stream pushed in two parts at every place, the whole-piece lookup on or off and
+  each content that is a vocabulary entry at the entry's id or given an entry outside the byte map, a hole; an added
+  token's id decoded and read as no special token; a special token's own entry read as the ordinary token at its id and
+  an entry outside the byte map as a hole; tokens marked lstrip and rstrip under a RobertaProcessing, streamed in two
+  parts at every place; and the refusal of an added token that overlaps a special token of its pass.
 - **test_merges.py** holds `validate_merges()` to Hugging Face tokenizers: on six written tables over three letters at
   every window of up to three bytes, each verdict to the covering tokens Hugging Face gives every string up to the
   length past which no refutation is needed and each refutation to Hugging Face's tokens of it, and on GPT-2's pinned
@@ -662,5 +667,5 @@ without them.
 - **test_reports.py** holds each shipped report to the report `validate()` decides at the registry's width, and its
   refusal under a pattern of other class symbols.
 
-With every input given, the suite is 284 tests, all passing, in about eleven minutes on the machine above, most of them
-the Unicode tests; with no vocabulary, 69 pass and 215 skip.
+With every input given, the suite is 291 tests, all passing, in about eleven minutes on the machine above, most of them
+the Unicode tests; with no vocabulary, 76 pass and 215 skip.

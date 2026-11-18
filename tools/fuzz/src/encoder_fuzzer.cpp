@@ -286,7 +286,7 @@ std::vector<Encoder> built_encoders()
 
             std::vector<std::string> allowed{};
 
-            for (const auto& [spelling, id, normalized] : specials)
+            for (const auto& [spelling, id, normalized, lstrip, rstrip] : specials)
             {
                 allowed.push_back(spelling);
             }
