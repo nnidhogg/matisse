@@ -10,10 +10,10 @@ the measured numbers.
 
 matisse reads the definition of a real tokenizer, decides where its output can be cut with certainty, and encodes text
 in parallel by cutting only there, with token ids byte-identical to the sequential encoding. It does this for GPT-2,
-cl100k_base, o200k_base, Llama 3 and Tekken, whose deployed pre-tokenizer patterns have exact verifiers. It is not a
-general tokenizer library. It trains nothing, applies no normalizer but the identity, and does not try to match Hugging
-Face's feature surface. Its product is exactness against the reference tokenizer, shown on pinned vocabularies and
-corpora.
+cl100k_base, o200k_base, Llama 3, Tekken and Qwen2, whose deployed pre-tokenizer patterns have exact verifiers. It is
+not a general tokenizer library. It trains nothing, applies no normalizer but the identity, and does not try to match
+Hugging Face's feature surface. Its product is exactness against the reference tokenizer, shown on pinned vocabularies
+and corpora.
 
 munch stays the decision library, with the verifier framework and the general constructions on abstract inputs, merge
 tables and vocabularies among them. matisse takes everything about specific real tokenizers, which is reading their
@@ -59,9 +59,9 @@ publishes, and `read_tokenizer_json()` Hugging Face's tokenizer.json with a BPE 
 pretok holds the pre-tokenizer machinery over a pattern description: the classes of a text, the runtime segmenter, and
 the construction of a pattern's verifier. validate decides the certified windows and their right context and measures
 anchor supply. encode is the runtime. Beside them every tokenizer is a small library of its own, gpt2, cl100k, o200k,
-llama3 and tekken, holding its pattern description, the pattern's published spelling, its generated class tables, the
-vendor's special tokens for a file that names none, and its tests, and lookup finds the tokenizer libraries by name, for
-`matisse-validate` and any caller choosing a tokenizer at run time.
+llama3, tekken and qwen2, holding its pattern description, the pattern's published spelling, its generated class tables,
+the vendor's special tokens for a file that names none, and its tests, and lookup finds the tokenizer libraries by name,
+for `matisse-validate` and any caller choosing a tokenizer at run time.
 
 Each library is a target `matisse_<name>` with the alias `matisse::<name>`, in namespace `matisse::<name>`, and the
 umbrella `matisse::matisse` links all of them, as `hopper::hopper` links hopper's. A consumer that encodes under one
@@ -97,6 +97,7 @@ matisse/
     o200k/      include/matisse/o200k/     src/  tests/
     llama3/     include/matisse/llama3/    src/  tests/
     tekken/     include/matisse/tekken/    src/  tests/
+    qwen2/      include/matisse/qwen2/     src/  tests/
     lookup/     include/matisse/lookup/    src/  tests/
   tools/
     CMakeLists.txt
@@ -163,8 +164,8 @@ construction reads is in the description, so `split_verifier()` and `factorizati
 else.
 
 Each tokenizer library declares the same three functions in `matisse/<name>/tokenizer.hpp`. `pattern()` is the
-description of the published pattern over its classes, 14 for GPT-2, 16 for cl100k and Llama 3, 30 for o200k and 13 for
-Tekken. Each alternative is built with munch's combinators, below a comment quoting the vendor's alternative it
+description of the published pattern over its classes, 14 for GPT-2, 16 for cl100k, Llama 3 and Qwen2, 30 for o200k and
+13 for Tekken. Each alternative is built with munch's combinators, below a comment quoting the vendor's alternative it
 describes, from small documented pieces of the library's source, each one symbol of a set or literal the pattern names,
 such as `letter()` for `\p{L}` and `white_space()` for `\s`, or the contractions, so that what the alternatives share is
 written once. Its sets are copied from constants of the library's source, among them the Unicode tables generated into
@@ -173,14 +174,14 @@ description describes, which `read_tokenizer_json()` recognizes a tokenizer.json
 vendor's special tokens of a rank file read under the pattern, which `read_tiktoken()` takes, quoted from tiktoken's
 openai_public.py for the OpenAI encodings (for cl100k_base `<|endoftext|>` 100257, `<|fim_prefix|>` 100258,
 `<|fim_middle|>` 100259, `<|fim_suffix|>` 100260 and `<|endofprompt|>` 100276) and from Meta's tokenizer.py for Llama
-3's 256 special tokens, and none for Tekken, under whose pattern no rank file is published. GPT-2's encoder.json and
-vocab.bpe are read by `read_gpt2()`, which needs nothing from the description, and a file format of its own would be a
-reader binding in the tokenizer's library beside `specials()`. The library's tests hold the description to the classes,
-segmentation and known-answer fixtures, each alternative's combinators to its spelling over the class symbols in munch's
-pattern syntax, both compiled to the same minimal DFA state for state, the pinned vocabulary to its digest, and the
-vendor's special tokens to their quoted values.
+3's 256 special tokens, and none for Tekken and Qwen2, under whose patterns no rank file is published. GPT-2's
+encoder.json and vocab.bpe are read by `read_gpt2()`, which needs nothing from the description, and a file format of its
+own would be a reader binding in the tokenizer's library beside `specials()`. The library's tests hold the description
+to the classes, segmentation and known-answer fixtures, each alternative's combinators to its spelling over the class
+symbols in munch's pattern syntax, both compiled to the same minimal DFA state for state, the pinned vocabulary to its
+digest, and the vendor's special tokens to their quoted values.
 
-`lookup::tokenizers()` lists every tokenizer library by name, gpt2, cl100k, o200k, llama3 and tekken, and
+`lookup::tokenizers()` lists every tokenizer library by name, gpt2, cl100k, o200k, llama3, tekken and qwen2, and
 `lookup::tokenizer()` finds one by its name. The list is one function naming the libraries explicitly, the simplest form
 that needs no registry. A library registering itself when it is loaded would rest on the order in which static objects
 are initialized and on the linker keeping an object nothing names, and munch's style has neither. The lookup links every
@@ -188,17 +189,17 @@ tokenizer library, so a consumer of one tokenizer links that library alone and c
 
 ### **Adding a tokenizer**
 
-A tokenizer is added as a new directory under libs/, as o200k, Llama 3 and Tekken were, and the stage libraries do not
-change. libs/o200k/ holds its CMakeLists.txt, `matisse/o200k/tokenizer.hpp` declaring `pattern()`, `spelling()` and
-`specials()`, src/tokenizer.cpp with the description, its alternatives built with munch's combinators below the vendor's
-alternatives they describe, src/class_ranges.inc generated by tools/unicode/generate_classes.py with the sets its
-pattern names, and its tests, which check the lines of its universe in the shared fixtures and hold each alternative's
-combinators to its spelling in munch's pattern syntax. Outside the directory it is named in five places: its
-`add_subdirectory()` in libs/CMakeLists.txt, its entry in `tokenizers()` with the link in libs/lookup/CMakeLists.txt,
-its alias and umbrella link in the top-level CMakeLists.txt, its target and include directory in the install rules, and
-its name in `matisse-validate`'s usage text. Its pattern must meet the conditions of the class theorem above, which the
-fixtures hold it to. `split_verifier()` refuses a pattern that is not total and names a shortest residual no alternative
-matches, which is where a wrong description shows first.
+A tokenizer is added as a new directory under libs/, as o200k, Llama 3, Tekken and Qwen2 were, and the stage libraries
+do not change. libs/o200k/ holds its CMakeLists.txt, `matisse/o200k/tokenizer.hpp` declaring `pattern()`, `spelling()`
+and `specials()`, src/tokenizer.cpp with the description, its alternatives built with munch's combinators below the
+vendor's alternatives they describe, src/class_ranges.inc generated by tools/unicode/generate_classes.py with the sets
+its pattern names, and its tests, which check the lines of its universe in the shared fixtures and hold each
+alternative's combinators to its spelling in munch's pattern syntax. Outside the directory it is named in five places:
+its `add_subdirectory()` in libs/CMakeLists.txt, its entry in `tokenizers()` with the link in
+libs/lookup/CMakeLists.txt, its alias and umbrella link in the top-level CMakeLists.txt, its target and include
+directory in the install rules, and its name in `matisse-validate`'s usage text. Its pattern must meet the conditions of
+the class theorem above, which the fixtures hold it to. `split_verifier()` refuses a pattern that is not total and names
+a shortest residual no alternative matches, which is where a wrong description shows first.
 
 ## **Classes, not code points**
 
@@ -209,23 +210,23 @@ symbols instead of the code points.
 
 `pretok::Class_table` holds the class symbol of every code point under an alphabet, built once from its sets: a table of
 the ASCII bytes, and a table of blocks of 256 code points with each distinct block kept once and every block's index
-among them. A code point's symbol is then two loads and an ASCII byte's one. GPT-2's, cl100k's and Llama 3's alphabets
-have 133, 134 and 134 distinct blocks, 39 KB a table, and o200k's and Tekken's 141, 41 KB. `symbols()` returns a text's
-class string and `classes()` its classes, and `classes_of()` is `classes()` on a table built for the one text; the
-`Segmenter`, the encoder and `supply()` each build a table of their own. Malformed UTF-8 is refused with its byte
-offset, since the model is defined on code points and invalid text is outside it. The UTF-8 decoder is a small one of
-pretok's own, duplicated rather than shared. The tokenizer libraries' tests hold the table to the first set holding each
-of the 1,112,064 scalar values.
+among them. A code point's symbol is then two loads and an ASCII byte's one. GPT-2's, cl100k's, Llama 3's and Qwen2's
+alphabets have 133, 134, 134 and 134 distinct blocks, 39 KB a table, and o200k's and Tekken's 141, 41 KB. `symbols()`
+returns a text's class string and `classes()` its classes, and `classes_of()` is `classes()` on a table built for the
+one text; the `Segmenter`, the encoder and `supply()` each build a table of their own. Malformed UTF-8 is refused with
+its byte offset, since the model is defined on code points and invalid text is outside it. The UTF-8 decoder is a small
+one of pretok's own, duplicated rather than shared. The tokenizer libraries' tests hold the table to the first set
+holding each of the 1,112,064 scalar values.
 
 The Unicode tables are generated, not ported by hand. tools/unicode/generate_classes.py is munch's generator of the same
 name, duplicated and changed to emit the sets named on its command line, each a general category or a property of
 PropList.txt under the name of its table, with the source digests and the `--version` guard munch's has. It writes into
 each tokenizer library's src/class_ranges.inc, which is checked in, so the build never touches the network. GPT-2's,
-cl100k's and Llama 3's tables are the same file generated three times from L, N and White_Space, duplicated rather than
-shared, so that a tokenizer whose pattern names other sets brings its own, as o200k brings Lu, Ll, Lt, Lm, Lo, M, N and
-White_Space, and Tekken the same file again. This follows munch-audit's precedent for logos, whose reader keeps tables
-of the Unicode version logos is locked to rather than the library's. munch's own tables are of Unicode 17.0.0 and have
-no L or N, and matisse does not use them.
+cl100k's, Llama 3's and Qwen2's tables are the same file generated four times from L, N and White_Space, duplicated
+rather than shared, so that a tokenizer whose pattern names other sets brings its own, as o200k brings Lu, Ll, Lt, Lm,
+Lo, M, N and White_Space, and Tekken the same file again. This follows munch-audit's precedent for logos, whose reader
+keeps tables of the Unicode version logos is locked to rather than the library's. munch's own tables are of Unicode
+17.0.0 and have no L or N, and matisse does not use them.
 
 The tables are pinned to Unicode 16.0.0, the version of the tables tiktoken 0.14.0's regex engine carries, so that
 matisse classes every code point as tiktoken does, and the version of Python 3.14's unicodedata, which the Python
@@ -272,10 +273,10 @@ verifier, and never in the segmenter's loop.
 minimizes it and hands it to munch as a `Verifier` table over the class symbols, each marked with whether a piece ends
 after it. M accepts a marked class string exactly when its marking is the pattern's segmentation, so the marking the
 `Segmenter` produces is the one M accepts. The table munch's constructor makes of M has 21 states for GPT-2, 32 for
-cl100k, 46 for o200k and 33 for Llama 3 and for Tekken, or 22, 33, 47, 34 and 34 counting the dead state. As it builds
-Q, the construction decides that the pattern is total, every nonempty residual matched by some alternative, which is the
-verifier fixture's `covered` decision. It refuses a pattern that is not total, naming a shortest residual no alternative
-matches.
+cl100k, 46 for o200k, 33 for Llama 3 and for Tekken and 30 for Qwen2, or 22, 33, 47, 34, 34 and 31 counting the dead
+state. As it builds Q, the construction decides that the pattern is total, every nonempty residual matched by some
+alternative, which is the verifier fixture's `covered` decision. It refuses a pattern that is not total, naming a
+shortest residual no alternative matches.
 
 `pretok::factorization_lexer()` compiles the gate-erased union U of the alternatives over the class symbols as a munch
 token set, each alternative's language one token ranked in the order of the pattern. Every piece the pattern commits is
@@ -324,8 +325,8 @@ each further symbol thirty times the windows. `validate()` takes o200k to width 
 five in 245 s and 2.9 GB. Width four adds to width three's factorization anchors 23 on munch's C++ sources and none on
 twitter.json or wiki-zh, while the policy inventory gains 20,484 there, from 97.18 to 99.28 percent of the boundaries.
 o200k's tests, the corpus probe and the bench, which time the factorization inventory, therefore decide its report to
-width three, the width of its windows fixture. Tekken's 13 classes are fewer than cl100k's, and its report is decided at
-the default width, as GPT-2's is.
+width three, the width of its windows fixture. Tekken's 13 classes are fewer than cl100k's and Qwen2's are cl100k's, and
+their reports are decided at the default width, as GPT-2's is.
 
 Each table carries the right context its inventory needs, decided by munch's `right_context()` on the split verifier,
 with the shortest truncation at every context that fails. It is asked of the windows that hold no shorter certified
@@ -508,7 +509,11 @@ the definitions read, Xenova/gpt-4's among them under Llama 3's pattern, to the 
 three corpora of the test strategy, and `matisse_tokenizer_json_fuzzer` feeds the reader arbitrary bytes. Tekken's files
 on the Hugging Face Hub, Mistral NeMo's and the models built on its tokenizer, write its pattern as a Split followed by
 a ByteLevel without its regex, and are read under `tekken::spelling()`; no vocabulary of Tekken's is pinned, so tekken's
-tests read one the tests write, and its encoder tests run on o200k_base's rank file read under Tekken's pattern.
+tests read one the tests write, and its encoder tests run on o200k_base's rank file read under Tekken's pattern. Qwen2's
+files, Qwen2.5's, Qwen3's and Hunyuan's among them, are read under `qwen2::spelling()`, and qwen2's encoder tests run on
+cl100k_base's rank file read under Qwen2's pattern. StableLM 2's file spells Qwen2's pattern with a raw carriage return
+and line feed inside its classes, which Oniguruma reads as `\r` and `\n`, and is refused, since a pre-tokenizer is
+recognized by its spelling exactly.
 
 ## **A merge table without a pre-tokenizer**
 
@@ -982,11 +987,12 @@ describes.
 
 The parallel claim is tested on seeded texts under both inventories, at every chunk count from one to sixteen, at
 sixty-four and at every cut the rule takes, on a pattern of the tests' own and on GPT-2's, cl100k's, o200k's and Llama
-3's with their pinned vocabularies and Tekken's with o200k_base's, special tokens allowed and not on the tests' pattern
-and on cl100k's, o200k's, Llama 3's and Tekken's. The tests hold `chunk_boundaries()` on the tests' pattern to brute
-force over every certified cut of the report, and a cut in white space, at the right-context counterexamples, to the
-right context each inventory decided. Its speed is what [benchmarks.md](benchmarks.md) measures, and nothing is claimed
-about the vendors' own implementations beyond the ids and the speeds measured there.
+3's with their pinned vocabularies, Tekken's with o200k_base's and Qwen2's with cl100k_base's, special tokens allowed
+and not on the tests' pattern and on cl100k's, o200k's, Llama 3's, Tekken's and Qwen2's. The tests hold
+`chunk_boundaries()` on the tests' pattern to brute force over every certified cut of the report, and a cut in white
+space, at the right-context counterexamples, to the right context each inventory decided. Its speed is what
+[benchmarks.md](benchmarks.md) measures, and nothing is claimed about the vendors' own implementations beyond the ids
+and the speeds measured there.
 
 ## **Testing against the real tokenizers**
 
@@ -1038,18 +1044,18 @@ lines of its own universe and skip the rest. The fixtures, one per subject:
   hold, L, N and White_Space, for o200k and Tekken Lu, Ll, Lt, Lm, Lo and M in place of L, and the class of every code
   point on either side of a change of class.
 - **Segmentation**: the engine's segmentation of every class string of lengths zero to four (41,371 strings for GPT-2
-  and 69,905 for cl100k and for Llama 3, the script's default length; to five, the gate check's own population, they
-  would be 579,195 and 1,118,481), of lengths zero to three for o200k, 27,931 strings, and of lengths zero to four for
-  Tekken, 30,941 strings, 5.1 MB in all, against which the `Segmenter` is held, and the boundaries of the three
-  corpora's class projections as digests.
+  and 69,905 for cl100k, for Llama 3 and for Qwen2, the script's default length; to five, the gate check's own
+  population, they would be 579,195 and 1,118,481), of lengths zero to three for o200k, 27,931 strings, and of lengths
+  zero to four for Tekken, 30,941 strings, 6.6 MB in all, against which the `Segmenter` is held, and the boundaries of
+  the three corpora's class projections as digests.
 - **Verifier**: the table munch's constructor makes of the minimized M (trimmed, start first, breadth-first over the
   marked symbols ascending), the script applying the same renumbering, so the C++ construction must produce the
   identical table state for state; and the reference's decisions that M is functional and total and that the pattern
   covers every nonempty residual.
 - **Windows**: every certified window to width four under both certificates with its origin (18,357 and 32,218 for
-  GPT-2, 30,576 and 58,580 for cl100k and for Llama 3, 14,713 and 26,327 for Tekken), and to width three for o200k
-  (10,365 and 17,888), and every refused one by count. The tokenizers' report tests decide theirs at the fixture's width
-  to hold them to it, the default being five.
+  GPT-2, 30,576 and 58,580 for cl100k and for Llama 3, 14,713 and 26,327 for Tekken, 30,849 and 58,583 for Qwen2), and
+  to width three for o200k (10,365 and 17,888), and every refused one by count. The tokenizers' report tests decide
+  theirs at the fixture's width to hold them to it, the default being five.
 - **Right context**: the decided R of each inventory, and the counterexample of each failing R with its replay
   (`"\t\t!"` at cut two for R = 0, and `"\t !"`, `"\t\tA"` and, for o200k and Tekken, the tabs before the other letter
   `#` at cut one for the policy inventory at R = 1).
@@ -1057,14 +1063,14 @@ lines of its own universe and skip the rest. The fixtures, one per subject:
   for GPT-2, and `"tiktoken is great!"`, 83 1609 5963 374 2294 0 for cl100k and 83 8251 2488 382 2212 0 for o200k, with
   three more of OpenAI's examples from its openai-cookbook's How_to_count_tokens_with_tiktoken.ipynb at db31449, and
   Meta's `"This is a test sentence."`, 2028 374 264 1296 11914 13 for Llama 3, from meta-llama/llama3's
-  llama/test_tokenizer.py at a0940f9, less the beginning and end of text ids it adds. Tekken's universe holds none,
-  since no vocabulary of Tekken's is pinned and the reference has no tokenizer of it.
+  llama/test_tokenizer.py at a0940f9, less the beginning and end of text ids it adds. Tekken's and Qwen2's universes
+  hold none, since no vocabulary of either is pinned and the reference has no tokenizer of them.
 - **Vendors**: the fourteen corpora of [benchmarks.md](benchmarks.md) by file name, each with its bytes, the documents
   its NUL bytes separate and its SHA-256, held to the corpus directory's manifest, and under each tokenizer the count
   and digest of the ids tiktoken, Hugging Face tokenizers and the bpe crate gave on each corpus, its documents' ids
   concatenated, with the vendors that ran on it. They are read from the ids lines of the sessions the page's exactness
   table comes from, the vendors agreeing on every corpus and, on the three corpora of the test strategy, with the
-  reference. Tekken's universe holds none, as its known answers hold none.
+  reference. Tekken's and Qwen2's universes hold none, as their known answers hold none.
 
 Where a C++ answer and a fixture line disagree, the test fails with both, the fix goes into whichever side is wrong, and
 a fixture changes only by rerunning its script.
@@ -1214,8 +1220,8 @@ synthesis. Certification needs no table at all, since munch's lazy certification
 adjacency relation, which SentencePiece's own encoder supplies as a pair oracle, once munch takes that relation
 directly.
 
-**Further tokenizers.** After GPT-2, cl100k, o200k, Llama 3 and Tekken, the recommendation is WordPiece through munch's
-`trie_chain()` with bert-vocab.txt, which brings BERT's normalizer and so the first normalizer.
+**Further tokenizers.** After GPT-2, cl100k, o200k, Llama 3, Tekken and Qwen2, the recommendation is WordPiece through
+munch's `trie_chain()` with bert-vocab.txt, which brings BERT's normalizer and so the first normalizer.
 
 **Python bindings.** The PyPI name matisse is taken, and the package is matisse-tokenizer, imported as
 `matisse_tokenizer`, which [python.md](python.md) describes: tiktoken's interface over the encoder, built from the

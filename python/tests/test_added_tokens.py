@@ -6,7 +6,7 @@ special ones where it allows them; and the vocabulary read whole, an added token
 and one outside the byte map a hole. Seeded small models are written as tokenizer.json files by the tests and read
 through every call that encodes, a stream pushed in two parts at every place among them; the stretches between the
 tokens are held to the encoding of the same file without its added tokens. A file under Tekken's pattern, which no rank
-file is published under, reads as tekken, and a byte a vocabulary lacks is dropped from its piece by every call, as
+file is published under, reads as tekken, one under Qwen2's as qwen2, and a byte a vocabulary lacks is dropped from its piece by every call, as
 Hugging Face's model drops it."""
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ import random
 import pytest
 
 import matisse_tokenizer
-from matisse_tokenizer.registry import TEKKEN_PATTERN
+from matisse_tokenizer.registry import QWEN2_PATTERN, TEKKEN_PATTERN
 
 LETTERS = "ab"
 """The letters the models merge."""
@@ -435,21 +435,25 @@ def test_tokens_marked_lstrip_and_rstrip_take_white_space_under_a_roberta_proces
         assert streamed(ours, ["<|r|>  y"[:split], "<|r|>  y"[split:]]) == [stripping, ord("y")]
 
 
-def test_a_file_under_tekken_s_pattern_reads_as_tekken_which_get_encoding_does_not_know(tmp_path):
+@pytest.mark.parametrize("name, pattern", [("tekken", TEKKEN_PATTERN), ("qwen2", QWEN2_PATTERN)])
+def test_a_file_under_a_pattern_without_a_rank_file_reads_by_its_name_which_get_encoding_does_not_know(
+    tmp_path, name, pattern
+):
     vocab = model_vocabulary([("a", "b")])
     path = written(tmp_path, Model([("a", "b")], [Added("[INST]", len(vocab), True, False)], True, []))
     document = json.loads(path.read_text(encoding="utf-8"))
-    split = {"type": "Split", "pattern": {"Regex": TEKKEN_PATTERN}, "behavior": "Isolated", "invert": False}
+    split = {"type": "Split", "pattern": {"Regex": pattern}, "behavior": "Isolated", "invert": False}
     byte_level = {"type": "ByteLevel", "add_prefix_space": False, "trim_offsets": True, "use_regex": False}
     document["pre_tokenizer"] = {"type": "Sequence", "pretokenizers": [split, byte_level]}
     path.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
     ours = matisse_tokenizer.load_tokenizer_json(path)
 
-    assert ours.name == "tekken"
+    # Both patterns read every number alone, where GPT-2's would take the space and both digits as one piece.
+    assert ours.name == name
     assert ours.encode("[INST]ab 12", allowed_special="all") == [len(vocab), vocab["ab"], ord(" "), ord("1"), ord("2")]
-    assert "tekken" not in matisse_tokenizer.list_encoding_names()
-    with pytest.raises(ValueError, match="Unknown encoding tekken"):
-        matisse_tokenizer.get_encoding("tekken")
+    assert name not in matisse_tokenizer.list_encoding_names()
+    with pytest.raises(ValueError, match=f"Unknown encoding {name}"):
+        matisse_tokenizer.get_encoding(name)
 
 
 def test_a_byte_the_vocabulary_lacks_is_dropped_from_its_piece_by_every_call_as_hugging_face_s_model_drops_it(tmp_path):

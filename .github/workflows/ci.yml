@@ -397,7 +397,7 @@ jobs:
 
       - name: Regenerate the class tables
         run: |
-          for name in gpt2 cl100k llama3; do
+          for name in gpt2 cl100k llama3 qwen2; do
             python3 tools/unicode/generate_classes.py --version 16.0.0 ucd/PropList.txt ucd/DerivedGeneralCategory.txt \
                   libs/$name/src/class_ranges.inc letter_ranges=L number_ranges=N white_space_ranges=White_Space
           done
@@ -411,7 +411,8 @@ jobs:
       - name: Verify the checked-in tables match
         run: |
           git diff --exit-code libs/gpt2/src/class_ranges.inc libs/cl100k/src/class_ranges.inc \
-                libs/llama3/src/class_ranges.inc libs/o200k/src/class_ranges.inc libs/tekken/src/class_ranges.inc
+                libs/llama3/src/class_ranges.inc libs/o200k/src/class_ranges.inc libs/tekken/src/class_ranges.inc \
+                libs/qwen2/src/class_ranges.inc
 
       - name: Restore the pinned vocabulary files
         id: vocab
@@ -499,6 +500,7 @@ jobs:
           #include <matisse/lookup/tokenizers.hpp>
           #include <matisse/o200k/tokenizer.hpp>
           #include <matisse/pretok/segmenter.hpp>
+          #include <matisse/qwen2/tokenizer.hpp>
           #include <matisse/tekken/tokenizer.hpp>
           #include <matisse/validate/report.hpp>
           int main()

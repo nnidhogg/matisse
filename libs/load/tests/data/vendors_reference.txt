@@ -74,3 +74,4 @@ ids enwik9-pages.nul 272991894 c2c674d4e0bb3b0eda3bd9973a3199da89304561c3a4bd071
 ids mixed-2g.txt 515021950 7d8b793d92a1bfde5960aabf89270634a82db11ebfe0d022f1c23db3fe64f3e8 tiktoken
 ids prompts.txt 5142480 2fc5ecf962ed0d2cc229aa7948c14a58427e270505fe018561ffc43f7872352c hf,tiktoken
 universe tekken
+universe qwen2

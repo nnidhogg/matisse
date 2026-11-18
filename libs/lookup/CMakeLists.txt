@@ -29,6 +29,7 @@ target_link_libraries(${PROJECT_NAME}
         matisse_o200k
         matisse_llama3
         matisse_tekken
+        matisse_qwen2
 )
 
 if (MATISSE_BUILD_TESTS)
