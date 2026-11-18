@@ -6,7 +6,8 @@ special ones where it allows them; and the vocabulary read whole, an added token
 and one outside the byte map a hole. Seeded small models are written as tokenizer.json files by the tests and read
 through every call that encodes, a stream pushed in two parts at every place among them; the stretches between the
 tokens are held to the encoding of the same file without its added tokens. A file under Tekken's pattern, which no rank
-file is published under, reads as tekken."""
+file is published under, reads as tekken, and a byte a vocabulary lacks is dropped from its piece by every call, as
+Hugging Face's model drops it."""
 
 from __future__ import annotations
 
@@ -449,3 +450,26 @@ def test_a_file_under_tekken_s_pattern_reads_as_tekken_which_get_encoding_does_n
     assert "tekken" not in matisse_tokenizer.list_encoding_names()
     with pytest.raises(ValueError, match="Unknown encoding tekken"):
         matisse_tokenizer.get_encoding("tekken")
+
+
+def test_a_byte_the_vocabulary_lacks_is_dropped_from_its_piece_by_every_call_as_hugging_face_s_model_drops_it(tmp_path):
+    path = written(tmp_path, Model([("a", "b")], [], False, []))
+    document = json.loads(path.read_text(encoding="utf-8"))
+    held = [byte for byte in range(256) if byte not in (ord("x"), 0xC3)]
+    vocab = {byte_map()[byte]: index for index, byte in enumerate(held)}
+    vocab[mapped("ab")] = len(vocab)
+    document["model"]["vocab"] = vocab
+    path.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+    ours = matisse_tokenizer.load_tokenizer_json(path)
+    text = "axb \u00e9 ab"
+    # The pieces axb, " é" and " ab": x and the lead byte of é are dropped, so that a and b join across x.
+    space, trail, ab = vocab[byte_map()[ord(" ")]], vocab[byte_map()[0xA9]], vocab[mapped("ab")]
+    expected = [ab, space, trail, space, ab]
+
+    assert ours.encode_ordinary(text) == expected
+    assert ours.encode(text) == expected
+    assert ours.decode_bytes(expected) == b"ab \xa9 ab"
+    for chunks in (1, 2, 5):
+        assert ours.encode_parallel(text, chunks) == expected
+    for split in range(len(text) + 1):
+        assert streamed(ours, [text[:split], text[split:]]) == expected

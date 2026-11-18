@@ -65,9 +65,9 @@ constexpr std::string_view llama3_digest{"82e9d31979e92ab929cd544440f129d9ecd797
 struct Tables
 {
     /**
-     * @brief The id of every byte as a token of one byte.
+     * @brief The id of every byte as a token of one byte, every byte a token of the tests' definitions.
      */
-    std::array<Token_id_t, 256> byte_ids{};
+    std::array<std::optional<Token_id_t>, 256> byte_ids{};
 
     /**
      * @brief The join of every pair of parts the merge may join.
@@ -140,13 +140,13 @@ Tables tables_of(const Definition& definition)
 
     const Spelling_table ids{spellings};
 
-    std::array<Token_id_t, 256> byte_ids{};
+    std::array<std::optional<Token_id_t>, 256> byte_ids{};
 
     for (std::size_t value{0}; value < byte_ids.size(); ++value)
     {
         const std::string byte{static_cast<char>(value)};
 
-        byte_ids[value] = *ids.find(byte);
+        byte_ids[value] = ids.find(byte);
     }
 
     Join_table::Joins_t joins{};
@@ -217,7 +217,7 @@ Plain_run plain_run(const std::string_view piece, const Tables& tables)
 
     for (const auto byte : piece)
     {
-        parts.push_back(tables.byte_ids[static_cast<unsigned char>(byte)]);
+        parts.push_back(*tables.byte_ids[static_cast<unsigned char>(byte)]);
     }
 
     while (true)

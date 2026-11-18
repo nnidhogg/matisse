@@ -173,9 +173,9 @@ struct Vendor_fixture
 struct Rank_tables
 {
     /**
-     * @brief The id of every byte, by its value.
+     * @brief The id of every byte, by its value, every byte a token of the rank file.
      */
-    std::array<Token_id_t, 256> byte_ids{};
+    std::array<std::optional<Token_id_t>, 256> byte_ids{};
 
     /**
      * @brief The joins, keyed by the ids of their parts.
@@ -698,13 +698,13 @@ Rank_tables rank_tables_of(const Definition& definition)
 
     const Spelling_table ids{spellings};
 
-    std::array<Token_id_t, 256> byte_ids{};
+    std::array<std::optional<Token_id_t>, 256> byte_ids{};
 
     for (std::size_t value{0}; value < byte_ids.size(); ++value)
     {
         const std::string byte{static_cast<char>(value)};
 
-        byte_ids[value] = *ids.find(byte);
+        byte_ids[value] = ids.find(byte);
     }
 
     Join_table::Joins_t joins{};
@@ -746,7 +746,7 @@ std::vector<Token_id_t> plain_merge(const std::string_view piece, const Rank_tab
 
     for (const auto byte : piece)
     {
-        parts.push_back(tables.byte_ids[static_cast<unsigned char>(byte)]);
+        parts.push_back(*tables.byte_ids[static_cast<unsigned char>(byte)]);
     }
 
     while (true)

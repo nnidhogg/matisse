@@ -156,6 +156,44 @@ std::string utf8_of(const char32_t point)
 }
 
 /**
+ * @brief Returns the members of an encoder.json that spell every byte but those given, each under GPT-2's byte map at
+ *        the next id from a first, so that a file whose other tokens spell those bytes holds every byte as a token,
+ *        as read_gpt2() requires.
+ * @param held The bytes the file's other tokens spell alone.
+ * @param first The id of the first member.
+ * @return The members, each led by a comma.
+ */
+std::string other_bytes(const std::string_view held, const std::size_t first)
+{
+    const auto printable{[](const unsigned byte) {
+        return (byte >= 0x21U && byte <= 0x7EU) || (byte >= 0xA1U && byte <= 0xACU) || (byte >= 0xAEU && byte <= 0xFFU);
+    }};
+
+    std::string members{};
+
+    auto id{first};
+
+    char32_t next{0x100};
+
+    for (unsigned byte{0}; byte < 256; ++byte)
+    {
+        const auto character{printable(byte) ? char32_t{byte} : next++};
+
+        if (held.contains(static_cast<char>(byte)))
+        {
+            continue;
+        }
+
+        const auto spelled{
+                byte == '"' || byte == '\\' ? std::string{'\\'} + static_cast<char>(byte) : utf8_of(character)};
+
+        members += std::format(R"(, "{}": {})", spelled, id++);
+    }
+
+    return members;
+}
+
+/**
  * @brief Returns the merges of a definition as pairs of their parts, in rank order.
  * @param definition The definition.
  * @return Every merge's left and right part.
@@ -282,14 +320,18 @@ std::string tokenizer_json_refusal(const std::string_view text, const std::strin
 
 TEST(Definition_test, Read_gpt2_undoes_the_byte_map_in_the_spellings_and_the_merges)
 {
-    const auto encoder{written("encoder.json", R"({"a": 0, "Ġ": 1, "Ġa": 2, "\"": 3, "Ã©": 4})")};
+    const auto members{R"("a": 0, "Ġ": 1, "Ġa": 2, "\"": 3, "Ã©": 4)" + other_bytes("a \"", 5)};
+    const auto encoder{written("encoder.json", "{" + members + "}")};
     const auto vocab{written("vocab.bpe", "#version: 0.2\nĠ a\nÃ ©\n")};
 
     const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added]{read_gpt2(encoder, vocab)};
 
     EXPECT_EQ(merge_rule, Merge_rule::pairs);
     EXPECT_FALSE(whole_piece_lookup);
-    EXPECT_EQ(spellings, (std::vector<std::string>{"a", " ", " a", "\"", "\xC3\xA9"}));
+    ASSERT_EQ(spellings.size(), 258U);
+    EXPECT_EQ(
+            (std::vector<std::string>{spellings.begin(), spellings.begin() + 5}),
+            (std::vector<std::string>{"a", " ", " a", "\"", "\xC3\xA9"}));
     ASSERT_EQ(merges.size(), 2U);
     EXPECT_EQ(merges[0].left, " ");
     EXPECT_EQ(merges[0].right, "a");
@@ -300,7 +342,7 @@ TEST(Definition_test, Read_gpt2_undoes_the_byte_map_in_the_spellings_and_the_mer
 
 TEST(Definition_test, Read_gpt2_drops_the_text_after_the_last_newline_of_the_merges_as_encoder_py_does)
 {
-    const auto encoder{written("encoder.json", R"({"a": 0, "b": 1})")};
+    const auto encoder{written("encoder.json", R"({"a": 0, "b": 1)" + other_bytes("ab", 2) + "}")};
     const auto vocab{written("vocab.bpe", "#version: 0.2\na b\nb a")};
 
     const auto definition{read_gpt2(encoder, vocab)};
@@ -312,7 +354,7 @@ TEST(Definition_test, Read_gpt2_drops_the_text_after_the_last_newline_of_the_mer
 TEST(Definition_test, Read_gpt2_reads_cr_and_crlf_line_ends_as_line_feeds_as_python_s_text_mode_does)
 {
     // The text after the last line end is dropped in every form, as encoder.py drops it after the last newline.
-    constexpr std::string_view encoder{"{\n \"a\": 0,\n \"b\": 1\n}\n"};
+    const auto encoder{"{\n \"a\": 0,\n \"b\": 1" + other_bytes("ab", 2) + "\n}\n"};
     constexpr std::string_view vocab{"#version: 0.2\nĠ a\nÃ ©\na b\nb a"};
 
     const auto lf{read_gpt2(written("encoder.json", encoder), written("vocab.bpe", vocab))};
@@ -375,7 +417,7 @@ TEST(Definition_test, Read_gpt2_refuses_a_merge_file_not_utf_8_in_its_version_li
 
     EXPECT_TRUE(header.contains("at byte 14 holds bytes that are not UTF-8")) << header;
     EXPECT_TRUE(tail.contains("at byte 23 holds bytes that are not UTF-8")) << tail;
-    EXPECT_TRUE(gpt2_refusal(R"({"a": 0, "b": 1})", "#version: 0.2\na b\ntail").empty());
+    EXPECT_TRUE(gpt2_refusal(R"({"a": 0, "b": 1)" + other_bytes("ab", 2) + "}", "#version: 0.2\na b\ntail").empty());
 }
 
 TEST(Definition_test, Read_gpt2_refuses_a_merge_line_that_is_not_two_parts)
@@ -395,7 +437,7 @@ TEST(Definition_test, Read_gpt2_splits_a_merge_line_at_the_white_space_python_s_
                                                    0x2003, 0x2004, 0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200A,
                                                    0x2028, 0x2029, 0x202F, 0x205F, 0x3000};
 
-    const auto encoder{written("encoder.json", R"({"a": 0, "b": 1})")};
+    const auto encoder{written("encoder.json", R"({"a": 0, "b": 1)" + other_bytes("ab", 2) + "}")};
 
     for (const auto point : white_space)
     {
@@ -465,7 +507,7 @@ TEST(Definition_test, Read_gpt2_refuses_a_merge_whose_part_a_later_merge_forms_s
 {
     // Under (ab, a) then (a, b), encoder.py's pass gives ab ab on abab and one join at a time aba b.
     const auto later{gpt2_refusal(R"({"a": 0, "b": 1})", "#version: 0.2\nab a\na b\n")};
-    const auto earlier{gpt2_refusal(R"({"a": 0, "b": 1})", "#version: 0.2\na b\nab a\n")};
+    const auto earlier{gpt2_refusal(R"({"a": 0, "b": 1)" + other_bytes("ab", 2) + "}", "#version: 0.2\na b\nab a\n")};
 
     EXPECT_TRUE(later.contains(R"(the merge ("ab", "a") at rank 0, line 2 of)")) << later;
     EXPECT_TRUE(later.contains(R"(has the part "ab", which the merge at rank 1 forms)")) << later;
@@ -523,11 +565,15 @@ TEST(Definition_test, Read_gpt2_reads_an_id_spelled_minus_zero_as_zero_as_python
 {
     const auto vocab{written("vocab.bpe", "#version: 0.2\n")};
 
-    const auto first{read_gpt2(written("encoder.json", R"({"a": -0, "b": 1})"), vocab)};
-    const auto last{read_gpt2(written("encoder.json", R"({"a": 1, "b":-0})"), vocab)};
+    const auto first{read_gpt2(written("encoder.json", R"({"a": -0, "b": 1)" + other_bytes("ab", 2) + "}"), vocab)};
+    const auto last{read_gpt2(written("encoder.json", R"({"a": 1, "b":-0)" + other_bytes("ab", 2) + "}"), vocab)};
 
-    EXPECT_EQ(first.spellings, (std::vector<std::string>{"a", "b"}));
-    EXPECT_EQ(last.spellings, (std::vector<std::string>{"b", "a"}));
+    EXPECT_EQ(
+            (std::vector<std::string>{first.spellings.begin(), first.spellings.begin() + 2}),
+            (std::vector<std::string>{"a", "b"}));
+    EXPECT_EQ(
+            (std::vector<std::string>{last.spellings.begin(), last.spellings.begin() + 2}),
+            (std::vector<std::string>{"b", "a"}));
 
     // -0 is the id 0, so beside a 0 it repeats it.
     const auto repeated{gpt2_refusal(R"({"a": 0, "b": -0})", "#version: 0.2\n")};
@@ -559,12 +605,19 @@ TEST(Definition_test, Read_gpt2_refuses_an_id_python_s_json_reads_as_negative_or
     }
 }
 
-TEST(Definition_test, Read_gpt2_reads_an_empty_object_and_a_version_line_alone_as_an_empty_definition)
+TEST(Definition_test, Read_gpt2_refuses_an_encoder_json_in_which_a_byte_utf_8_holds_is_no_token_naming_the_byte)
 {
-    const auto definition{read_gpt2(written("encoder.json", " { } "), written("vocab.bpe", "#version: 0.2\n"))};
+    // An empty object and a version line alone read as no tokens, which encoder.py takes until it meets a byte.
+    const auto empty{gpt2_refusal(" { } ", "#version: 0.2\n")};
 
-    EXPECT_TRUE(definition.spellings.empty());
-    EXPECT_TRUE(definition.merges.empty());
+    const auto lacking{gpt2_refusal("{" + other_bytes("\xF1", 0).substr(1) + "}", "#version: 0.2\n")};
+
+    // encoder.py never looks up C0, C1 or F5 to FF, which no well-formed UTF-8 holds.
+    const auto unused{gpt2_refusal("{" + other_bytes("\xC0\xC1\xF5\xFF", 0).substr(1) + "}", "#version: 0.2\n")};
+
+    EXPECT_TRUE(empty.contains(R"(the byte \x00 is no token of)")) << empty;
+    EXPECT_TRUE(lacking.contains(R"(the byte \xF1 is no token of)")) << lacking;
+    EXPECT_TRUE(unused.empty()) << unused;
 }
 
 TEST(Definition_test, The_readers_refuse_a_file_they_cannot_read)
@@ -1262,6 +1315,47 @@ TEST(Definition_test, Read_tokenizer_json_refuses_a_token_marked_rstrip_beside_o
     apart.added_tokens = added_of("x ", false);
 
     EXPECT_TRUE(tokenizer_json_refusal(text_of(apart)).empty());
+}
+
+TEST(Definition_test, Read_tokenizer_json_reads_a_byte_that_is_no_token_unless_the_model_s_unk_token_would_be_given)
+{
+    // Every byte but C0, C1 and F5 to FF, which well-formed UTF-8 never holds, so that the unknown token is never
+    // given.
+    const std::string_view outside_utf8{"\xC0\xC1\xF5\xF6\xF7\xF8\xF9\xFA\xFB\xFC\xFD\xFE\xFF"};
+
+    const auto model_of_unknown{[](const std::string_view unknown, const std::string_view lacking) {
+        return std::format(
+                R"({{"type": "BPE", "unk_token": {}, "vocab": {{"<unk>": 0{}}}, "merges": []}})", unknown,
+                other_bytes(lacking, 1));
+    }};
+
+    Tokenizer_json_parts parts{};
+
+    parts.added_tokens = "[]";
+
+    parts.model = model_of_unknown(R"("<unk>")", outside_utf8);
+
+    const auto read{read_tokenizer_json(written("tokenizer.json", text_of(parts)), gpt2_spelling)};
+
+    EXPECT_EQ(read.spellings.size(), 244U);
+
+    parts.model = model_of_unknown("null", "\xF1");
+
+    EXPECT_EQ(read_tokenizer_json(written("tokenizer.json", text_of(parts)), gpt2_spelling).spellings.size(), 256U);
+
+    parts.model = model_of_unknown(R"("<unk>")", "\xF1");
+
+    const auto lacking_f1{tokenizer_json_refusal(text_of(parts))};
+
+    parts.model = model_of_unknown("0", outside_utf8);
+
+    const auto number{tokenizer_json_refusal(text_of(parts))};
+
+    EXPECT_TRUE(lacking_f1.contains(R"(model.unk_token of)")) << lacking_f1;
+    EXPECT_TRUE(lacking_f1.contains(R"(null while the byte \xF1, which well-formed UTF-8 holds, is no token)"))
+            << lacking_f1;
+    EXPECT_TRUE(number.contains("model.unk_token of")) << number;
+    EXPECT_TRUE(number.contains("is 0, where the reader takes null or a string")) << number;
 }
 
 TEST(Definition_test, Read_tokenizer_json_refuses_a_vocabulary_or_merges_it_cannot_read_exactly)

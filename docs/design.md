@@ -24,7 +24,7 @@ sense if no LLM existed, and if it would, it belongs in munch.
 matisse is also where the tokenizer pieces of an execution-contract compiler would live: the full-dictionary verifier,
 the two-mode WordPiece construction, a labeler carrying token ids, and certified-prefix streaming. Only the streaming is
 built, as the `Stream_encoder` described below, and it claims that every id it returns is a prefix of `encode()` of the
-whole text and that what it returns is the longest such prefix but for three exceptions.
+whole text and that what it returns is the longest such prefix but for four exceptions.
 
 The name is after Matisse's paper cut-outs, cutting with certainty, beside munch, the lexer library, and hopper, the
 parser toolkit.
@@ -487,11 +487,16 @@ token that matches single words, whose `normalized`, `lstrip` or `rstrip` is no 
 overlaps a special token of its pass, or that is marked `rstrip` beside a token of its pass that begins with white
 space; an added token's entry that spells other bytes; ordinary ids that are not dense from zero but for holes, an empty
 token, two tokens with one spelling, a character the byte map does not carry at an id that is no added token's, a merge
-that is not two parts, and a pair listed twice. The model's `unk_token` is not read: Hugging Face reads it only for a
-character its vocabulary does not hold, which it drops when the model names none, and the encoder and
-`validate_merges()` refuse a definition in which a byte is no token. `tokenizer_json_spelling(path)` returns the
-spelling a file's pre-tokenizer runs, by the same recognition, for a caller that finds the tokenizer library by the
-file, as `matisse-validate` does through lookup.
+that is not two parts, and a pair listed twice. A byte the vocabulary does not hold is read as Hugging Face's BPE model
+reads it, which drops such a character from a piece when the model names no `unk_token`, after looking the whole piece
+up, so that the characters on either side of it can merge (models/bpe/model.rs, merge_word()): the `Merger` drops it
+alike. Where the model names an `unk_token` Hugging Face gives that token for it instead, so the reader refuses such a
+model when a byte that well-formed UTF-8 holds is no token, naming the byte, and reads it otherwise, since no text then
+holds an unknown character. GPT-NeoX's and OLMo's files on the Hugging Face Hub, among others, lack exactly C0, C1 and
+F5 to FF, which no well-formed UTF-8 holds, and Granite 3.3's lacks F1 as well, the lead byte of U+40000 to U+7FFFF.
+`decode(encode(text))` then lacks the bytes dropped. `tokenizer_json_spelling(path)` returns the spelling a file's
+pre-tokenizer runs, by the same recognition, for a caller that finds the tokenizer library by the file, as
+`matisse-validate` does through lookup.
 
 load's tests hold every recognition and refusal on small files the tests write. The tokenizer libraries' tests read the
 pinned tokenizer.json files: GPT-2's under `gpt2::spelling()` holds encoder.json's tokens, `<|endoftext|>` among them,
@@ -523,8 +528,8 @@ there reads no byte past the cut.
 
 The certificate is of the merge of one piece, and three premises carry it to the ids Hugging Face gives a file with
 `add_special_tokens` false. The automaton reads every byte as a token, so `validate_merges()` refuses a definition in
-which a byte is no token, naming the byte, as the encoder does. Hugging Face's BPE model drops a byte its vocabulary
-does not hold when the model names no `unk_token`, and the tokens on either side of it can then merge: under the
+which a byte is no token, naming the byte. Hugging Face's BPE model drops a byte its vocabulary does not hold when the
+model names no `unk_token`, as the encoder does, and the tokens on either side of it can then merge: under the
 vocabulary of a, b and ab that Hugging Face trains on the text ab, axb is the one token ab, while a and xb, cut apart,
 are a and b. The whole-piece lookup is refused, as the next paragraph says, since each side of a cut is a text of its
 own and would be looked up whole where the same bytes inside the longer text are merged. And Hugging Face cuts its added
@@ -580,9 +585,13 @@ line's tests hold its text and JSON on a written table and its refusals.
 
 ## **One merge, three routes, the same ids**
 
-`encode::Merger` holds a definition's whole-piece lookup and its merge, built once when the encoder is built. It refuses
-a definition in which a byte is not a token, since every piece starts as its bytes, and under the pair rule a merge
-whose part or product is not a token, naming the byte, or the merge, its rank and the spelling.
+`encode::Merger` holds a definition's whole-piece lookup and its merge, built once when the encoder is built. Every
+piece starts as its bytes. Under the rank rule it refuses a definition in which a byte is not a token, naming the byte,
+and under the pair rule it drops such a byte from a piece before merging it, after the whole-piece lookup, as Hugging
+Face's BPE model drops a character its vocabulary does not hold, and refuses a merge whose part or product is not a
+token, naming the merge, its rank and the spelling. `read_gpt2()` refuses an encoder.json in which a byte that
+well-formed UTF-8 holds is no token itself, since encoder.py's `encode()` looks up a byte no merge joins and fails on
+one it does not hold.
 
 The id of every spelling is a `Spelling_table`, a flat table with open addressing over the spellings' bytes kept once in
 a string, each slot holding a spelling's hash, where its bytes stand, their length and its id, with the least power of
@@ -827,8 +836,7 @@ sequence that cannot be completed is refused as `classes_of()` refuses it.
 
 The stream claims one thing. After every push the ids it has returned are a prefix of `encode()` of the whole text,
 whatever the rest of the text turns out to be, and after `finish()` they are `encode()` of it. What a push returns is
-the longest such prefix, the greatest stable prefix of Dalirrooyfard and Ye's online tokenization, with three
-exceptions.
+the longest such prefix, the greatest stable prefix of Dalirrooyfard and Ye's online tokenization, with four exceptions.
 
 - While the bytes read end in a proper prefix of the spelling of a token cut out that begins after the tokens already
   cut out, those bytes are held and not classed, as their online special-token segmentation holds them, and so is an
@@ -841,6 +849,8 @@ exceptions.
   push then returns the longest prefix final for the code points before it, even where an id of those bytes is final
   under every completion, as GPT-2's byte token for `\xF4` is, since no token of two or more bytes begins with it.
 - Inside a piece an id is held against every byte continuation of the piece, where the pattern allows fewer.
+- A piece holding a byte that is no token, which the merge drops, returns its ids once every live run closes it, and
+  none after it before then, since its ids spell fewer bytes than it holds.
 
 One `Encoder` serves any number of streams on as many threads with no lock, since a stream keeps its runs, its held
 bytes and its piece cache to itself and reads the encoder through `const` accessors alone.

@@ -538,6 +538,88 @@ TEST(Stream_encoder_test, Every_push_returns_a_prefix_of_every_continuation_s_en
     expect_brute_force({}, 8, 30);
 }
 
+TEST(Stream_encoder_test, A_piece_holding_a_byte_that_is_no_token_returns_a_prefix_of_every_continuation_s_encoding)
+{
+    // Under the pair rule 0xC3, the lead byte of é, is no token and the merge drops it: a piece holding it returns its
+    // ids once it closes, and every push returns a prefix of the encoding of the text read followed by anything.
+    std::vector<std::string> spellings{};
+
+    for (unsigned value{0}; value < 256; ++value)
+    {
+        spellings.emplace_back(1, static_cast<char>(value));
+    }
+
+    spellings[0xC3] = "\xC3\xC3";
+
+    const std::vector<munch::verifier::Merge> merges{
+            {.left = "a", .right = "b"},
+            {.left = "ab", .right = "a"},
+            {.left = " ", .right = "a"}};
+
+    for (const auto& [left, right] : merges)
+    {
+        spellings.push_back(left + right);
+    }
+
+    const Definition definition{
+            .merge_rule = Merge_rule::pairs,
+            .whole_piece_lookup = false,
+            .spellings = std::move(spellings),
+            .merges = merges,
+            .specials = {}};
+
+    const auto report{matisse::validate::validate(pattern)};
+
+    const Encoder encoder{definition, report, matisse::validate::Inventory::factorization, {}};
+
+    constexpr std::array<std::string_view, 4> fragments{"a", "b", "\u00E9", " "};
+
+    const auto texts{strings_up_to(fragments, 4)};
+
+    const auto continuations{strings_up_to(fragments, 2)};
+
+    for (const auto& text : texts)
+    {
+        for (std::size_t split{0}; split <= text.size(); ++split)
+        {
+            Stream_encoder stream{encoder};
+
+            const auto read{std::string_view{text}.substr(0, split)};
+
+            auto returned{stream.push(read)};
+
+            // A push ending inside a code point is continued by the rest of it first.
+            auto completed{split};
+
+            while (completed < text.size() && (static_cast<unsigned char>(text[completed]) & 0xC0U) == 0x80U)
+            {
+                ++completed;
+            }
+
+            const auto read_whole{text.substr(0, completed)};
+
+            for (const auto& continuation : continuations)
+            {
+                const auto whole{encoder.encode(read_whole + continuation)};
+
+                const auto prefix{std::ranges::mismatch(returned, whole).in1 == returned.end()};
+
+                ASSERT_TRUE(prefix) << text << " after " << split << " then " << continuation;
+            }
+
+            const auto rest{stream.push(std::string_view{text}.substr(split))};
+
+            returned.insert(returned.end(), rest.begin(), rest.end());
+
+            const auto finished{stream.finish()};
+
+            returned.insert(returned.end(), finished.begin(), finished.end());
+
+            ASSERT_EQ(returned, encoder.encode(text)) << text << " split at " << split;
+        }
+    }
+}
+
 TEST(Stream_encoder_test, Inside_a_letter_run_the_ids_returned_are_those_every_continuation_of_the_run_keeps)
 {
     const auto encoder{encoder_of({})};

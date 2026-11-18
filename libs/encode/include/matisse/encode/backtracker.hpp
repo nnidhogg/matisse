@@ -59,12 +59,12 @@ public:
      * Each token's split is read from the merge of its spelling, run with the definition's joins until two parts are
      * left, which the definition's rule then joins into the token or does not.
      * @param spellings The bytes of every ordinary token, by id.
-     * @param byte_ids The id of every byte as a token of one byte.
+     * @param byte_ids The id of every byte as a token of one byte, std::nullopt for a byte that is no token.
      * @param joins The join of every pair of parts the merge may join.
      * @return The backtracking merge.
      */
     [[nodiscard]] static Backtracker of(
-            std::span<const std::string> spellings, std::span<const load::Token_id_t, 256> byte_ids,
+            std::span<const std::string> spellings, std::span<const std::optional<load::Token_id_t>, 256> byte_ids,
             const Join_table& joins);
 
     /**
@@ -135,12 +135,14 @@ private:
     /**
      * @brief Returns the parts the merge of a spelling leaves when two are left.
      * @param spelling The spelling, at least two bytes.
-     * @param byte_ids The id of every byte as a token of one byte.
+     * @param byte_ids The id of every byte as a token of one byte, std::nullopt for a byte that is no token.
      * @param joins The join of every pair of parts the merge may join.
-     * @return The ids of the two parts, std::nullopt when the merge stops at more than two.
+     * @return The ids of the two parts, std::nullopt when the merge stops at more than two or a byte of the spelling is
+     *         no token.
      */
     [[nodiscard]] static std::optional<std::pair<load::Token_id_t, load::Token_id_t>> last_parts_of(
-            std::string_view spelling, std::span<const load::Token_id_t, 256> byte_ids, const Join_table& joins);
+            std::string_view spelling, std::span<const std::optional<load::Token_id_t>, 256> byte_ids,
+            const Join_table& joins);
 
     /**
      * @brief Returns the one bit of 32 a token stands for among the partners a split records of another.

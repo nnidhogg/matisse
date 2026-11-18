@@ -310,6 +310,17 @@ private:
     [[noreturn]] void refuse_holding(std::string_view member, std::string_view held) const;
 
     /**
+     * @brief Requires the model's `unk_token`, when it names one, never to be given: every byte that well-formed UTF-8
+     *        holds a token, since Hugging Face gives the unknown token for a byte the vocabulary does not hold where a
+     *        model names one, and where it names none drops the byte, as the merge does.
+     * @param model The model's object.
+     * @param spellings The bytes of every ordinary token by id.
+     * @throws std::invalid_argument If `unk_token` is neither null nor a string, or names a token while a byte that
+     *         well-formed UTF-8 holds is no token; the message names the byte.
+     */
+    void require_unknown_unused(const hopper::json::Object& model, std::span<const std::string> spellings) const;
+
+    /**
      * @brief Returns the merges in rank order, each part's byte map undone.
      * @param model The model's object.
      * @return The merges.
@@ -918,6 +929,8 @@ Definition Tokenizer_json::definition(const std::string_view published) const
     auto tokens{added_tokens(vocab)};
 
     auto spellings{ordinary(vocab, tokens)};
+
+    require_unknown_unused(bpe, spellings);
 
     auto table{merges(bpe)};
 
@@ -1674,6 +1687,52 @@ std::vector<std::string> Tokenizer_json::ordinary(const hopper::json::Object& vo
 void Tokenizer_json::refuse_holding(const std::string_view member, const std::string_view held) const
 {
     throw std::invalid_argument{std::format("read_tokenizer_json: {} of {} holds {}", member, name_, held)};
+}
+
+void Tokenizer_json::require_unknown_unused(
+        const hopper::json::Object& model, const std::span<const std::string> spellings) const
+{
+    const auto unknown{member_of(model, "unk_token")};
+
+    if (is_null(unknown))
+    {
+        return;
+    }
+
+    if (!is_string(*unknown))
+    {
+        refuse("model.unk_token", described(unknown), "null or a string");
+    }
+
+    constexpr unsigned byte_count{256};
+
+    std::array<bool, byte_count> held{};
+
+    for (const auto& spelling : spellings)
+    {
+        if (spelling.size() == 1)
+        {
+            held[static_cast<unsigned char>(spelling.front())] = true;
+        }
+    }
+
+    // Well-formed UTF-8 holds every byte but C0, C1 and F5 to FF.
+    const auto in_utf8{[](const unsigned byte) { return byte < 0xC0U || (byte >= 0xC2U && byte <= 0xF4U); }};
+
+    for (unsigned byte{0}; byte < byte_count; ++byte)
+    {
+        if (held[byte] || !in_utf8(byte))
+        {
+            continue;
+        }
+
+        const auto taken{std::format(
+                "null while the byte \\x{:02X}, which well-formed UTF-8 holds, is no token, since Hugging Face would "
+                "give the unknown token for it where the merge drops it",
+                byte)};
+
+        refuse("model.unk_token", described(unknown), taken);
+    }
 }
 
 std::vector<munch::verifier::Merge> Tokenizer_json::merges(const hopper::json::Object& model) const

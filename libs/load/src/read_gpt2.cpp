@@ -959,6 +959,44 @@ void require_parts_formed_first(const std::span<const munch::verifier::Merge> me
     }
 }
 
+/**
+ * @brief Requires every byte that well-formed UTF-8 holds to be a token of encoder.json alone, since encoder.py's bpe()
+ *        leaves a byte no merge joins as a part of its own and encode() looks every part of a text's UTF-8 up, which
+ *        fails on a byte encoder.json does not hold.
+ * @param spellings The bytes of every token, by id.
+ * @param name The file's path, for the refusal.
+ * @throws std::invalid_argument If such a byte is no token; the message names the byte.
+ */
+void require_utf8_bytes(const std::span<const std::string> spellings, const std::string_view name)
+{
+    constexpr unsigned byte_count{256};
+
+    std::array<bool, byte_count> held{};
+
+    for (const auto& spelling : spellings)
+    {
+        if (spelling.size() == 1)
+        {
+            held[static_cast<unsigned char>(spelling.front())] = true;
+        }
+    }
+
+    // Well-formed UTF-8 holds every byte but C0, C1 and F5 to FF.
+    const auto in_utf8{[](const unsigned byte) { return byte < 0xC0U || (byte >= 0xC2U && byte <= 0xF4U); }};
+
+    for (unsigned byte{0}; byte < byte_count; ++byte)
+    {
+        if (held[byte] || !in_utf8(byte))
+        {
+            continue;
+        }
+
+        throw std::invalid_argument{std::format(
+                "read_gpt2: the byte \\x{:02X} is no token of {}, which encoder.py's encode() would look up", byte,
+                name)};
+    }
+}
+
 } // namespace
 
 Definition read_gpt2(const std::filesystem::path& encoder, const std::filesystem::path& vocab)
@@ -980,6 +1018,8 @@ Definition read_gpt2(const std::filesystem::path& encoder, const std::filesystem
     auto merges{merges_of(vocab_text, vocab_name)};
 
     require_parts_formed_first(merges, vocab_name);
+
+    require_utf8_bytes(spellings, encoder_name);
 
     return {.merge_rule = Merge_rule::pairs,
             .whole_piece_lookup = false,

@@ -146,17 +146,18 @@ struct Definition
  * Python's str.split() splits at, the ASCII white space, U+001C to U+001F and the rest of Unicode's White_Space, the
  * text after the last newline dropped as encoder.py drops it. The byte map is undone, so "Ġthe" is read as " the". The
  * definition has the pair rule, no whole-piece lookup, and no special tokens, since encoder.py reads `<|endoftext|>` as
- * text. The merge table is checked once: no pair is listed twice, and no part of a merge is formed by a merge of a
- * later rank, so that the pair rule is encoder.py's loop on it.
+ * text. Every byte that well-formed UTF-8 holds must be a token, since encoder.py looks up a byte no merge joins, and
+ * the merge table is checked once: no pair is listed twice, and no part of a merge is formed by a merge of a later
+ * rank, so that the pair rule is encoder.py's loop on it.
  * @param encoder The path of encoder.json.
  * @param vocab The path of vocab.bpe.
  * @return The definition.
  * @throws std::runtime_error If a file cannot be read.
  * @throws std::invalid_argument If encoder.json is not a flat object of spellings and ids, a spelling is empty, is not
  *         UTF-8 or holds a character the byte map does not carry, the ids are not dense from zero, two tokens have one
- *         spelling, vocab.bpe is not UTF-8 throughout, a merge line is not two parts of such characters, a pair is
- *         listed twice, or a part of a merge is formed by a merge of a later rank; the message names the file and the
- *         byte offset, the token, both ids or the line, or the merge, its rank and its line.
+ *         spelling, a byte is no token, vocab.bpe is not UTF-8 throughout, a merge line is not two parts of such
+ * characters, a pair is listed twice, or a part of a merge is formed by a merge of a later rank; the message names the
+ * file and the byte offset, the token, both ids or the line, or the merge, its rank and its line.
  */
 [[nodiscard]] Definition read_gpt2(const std::filesystem::path& encoder, const std::filesystem::path& vocab);
 
@@ -221,10 +222,10 @@ struct Definition
  * ids are those Hugging Face's encode() gives with `add_special_tokens` false: the tokens a post-processor adds under
  * `add_special_tokens` are the caller's to add, a RobertaProcessing, which then leaves the ids as they are, is taken as
  * a ByteLevel is, and a TemplateProcessing is taken only when its template of a single text holds the text once, since
- * Hugging Face writes a text's ids once for every sequence of the template. The model's `unk_token` is not read, since
- * the encoder and validate_merges() refuse a definition in which a byte is no token, and under one in which every byte
- * is a token no text holds an unknown character; Hugging Face drops a character its vocabulary does not hold when the
- * model names no `unk_token`.
+ * Hugging Face writes a text's ids once for every sequence of the template. A byte that is no token is dropped from a
+ * piece by the merge, as Hugging Face's model drops a character its vocabulary does not hold when the model names no
+ * `unk_token`; where it names one Hugging Face gives that token instead, so such a model is refused when a byte that
+ * well-formed UTF-8 holds is no token, and is read otherwise, since no text then holds an unknown character.
  * @param path The path of tokenizer.json.
  * @param published The published spelling of the pattern the file is read under, as the pattern's tokenizer library
  *        gives it, or empty for a pre-tokenizer that splits nothing.
@@ -240,8 +241,9 @@ struct Definition
  *         space, one that is not special overlaps a special token of its pass, a vocabulary entry at an added token's
  *         id spells other bytes than the token, the ordinary ids are not dense from zero but for holes, a key is empty
  *         or, at an id that is no added token's, holds a character the byte map does not carry, two tokens have one
- *         spelling, a merge is not two parts, or a pair is listed twice; the message names the member of the file and
- *         what it holds, or the ids or the tokens.
+ *         spelling, the model's `unk_token` is neither null nor a string or names a token while a byte that
+ *         well-formed UTF-8 holds is no token, a merge is not two parts, or a pair is listed twice; the message names
+ * the member of the file and what it holds, or the ids or the tokens.
  */
 [[nodiscard]] Definition read_tokenizer_json(const std::filesystem::path& path, std::string_view published);
 

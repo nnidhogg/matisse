@@ -303,7 +303,8 @@ constexpr std::size_t least_erased{64};
  *
  * The boundaries every continuation keeps are closed downward, so the first that holds from the right is the last one.
  * Where pieces are looked up whole, no id is stable while a token the merge does not form begins with the piece, since
- * a continuation can then make the whole piece that one token.
+ * a continuation can then make the whole piece that one token. No id is stable in a piece whose merge drops a byte, one
+ * that is no token, whose ids then spell fewer bytes than the piece, before the piece closes.
  * @param encoder The encoder.
  * @param piece The piece's bytes.
  * @param whole_piece Whether a piece that is a token is looked up whole.
@@ -312,7 +313,7 @@ constexpr std::size_t least_erased{64};
 [[nodiscard]] std::vector<load::Token_id_t> stable_ids(
         const Encoder& encoder, const std::string_view piece, const bool whole_piece)
 {
-    if (piece.empty() || (whole_piece && begins_unformed(encoder, piece)))
+    if (piece.empty() || encoder.merger().drops(piece) || (whole_piece && begins_unformed(encoder, piece)))
     {
         return {};
     }
@@ -629,11 +630,24 @@ std::vector<load::Token_id_t> Stream_encoder::run_ids(const Live_runs::Marking& 
 
     auto start{closed_end_};
 
+    // A piece whose merge drops a byte is listed once it closes, its ids spelling fewer bytes than it holds; the bytes
+    // before the cursor are spelled already.
+    const auto drops{[&](const std::size_t end) {
+        const auto from{std::max(start, covered_)};
+
+        return from < end && encoder_.merger().drops(stretch.substr(from - erased_bytes_, end - from));
+    }};
+
     for (const auto end : ends)
     {
         if (end <= start)
         {
             continue;
+        }
+
+        if (drops(end))
+        {
+            return listed;
         }
 
         append_closed(start, end, listed);
@@ -650,7 +664,10 @@ std::vector<load::Token_id_t> Stream_encoder::run_ids(const Live_runs::Marking& 
 
     if (dead_end)
     {
-        append_closed(start, stretch_end, listed);
+        if (!drops(stretch_end))
+        {
+            append_closed(start, stretch_end, listed);
+        }
 
         return listed;
     }

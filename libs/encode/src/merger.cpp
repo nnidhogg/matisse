@@ -127,7 +127,7 @@ public:
      * @param piece The piece's bytes.
      * @param byte_ids The id of every byte as a token of one byte.
      */
-    Parts(std::string_view piece, std::span<const load::Token_id_t, byte_count> byte_ids);
+    Parts(std::string_view piece, std::span<const std::optional<load::Token_id_t>, byte_count> byte_ids);
 
     /**
      * @brief Returns the part after a live part.
@@ -310,7 +310,7 @@ private:
  * @return The ids of the parts the merge ends with, in order.
  */
 [[nodiscard]] std::vector<load::Token_id_t> merged_by_scan(
-        const std::string_view piece, const std::span<const load::Token_id_t, byte_count> byte_ids,
+        const std::string_view piece, const std::span<const std::optional<load::Token_id_t>, byte_count> byte_ids,
         const std::span<const Join_table::Join> byte_pairs, const Join_table& joins)
 {
     std::array<Scanned_part, longest_scanned_piece> parts{};
@@ -346,7 +346,7 @@ private:
     {
         const auto byte{static_cast<unsigned char>(piece[at])};
 
-        parts[at].id = byte_ids[byte];
+        parts[at].id = *byte_ids[byte];
 
         parts[at].rank = no_rank;
     }
@@ -405,7 +405,7 @@ private:
     return {merged.begin(), merged.end()};
 }
 
-Parts::Parts(const std::string_view piece, const std::span<const load::Token_id_t, byte_count> byte_ids)
+Parts::Parts(const std::string_view piece, const std::span<const std::optional<load::Token_id_t>, byte_count> byte_ids)
     : nodes_(piece.size())
 {
     for (Offset_t start{0}; start < piece.size(); ++start)
@@ -416,7 +416,7 @@ Parts::Parts(const std::string_view piece, const std::span<const load::Token_id_
 
         const auto next{start + 1 < piece.size() ? start + 1 : none};
 
-        nodes_[start] = {.end = start + 1, .previous = previous, .next = next, .id = byte_ids[byte], .live = true};
+        nodes_[start] = {.end = start + 1, .previous = previous, .next = next, .id = *byte_ids[byte], .live = true};
     }
 }
 
@@ -494,7 +494,7 @@ std::vector<load::Token_id_t> Parts::ids() const
  * @return The ids of the parts the merge ends with, in order.
  */
 [[nodiscard]] std::vector<load::Token_id_t> merged_by_heap(
-        const std::string_view piece, const std::span<const load::Token_id_t, byte_count> byte_ids,
+        const std::string_view piece, const std::span<const std::optional<load::Token_id_t>, byte_count> byte_ids,
         const std::span<const Join_table::Join> byte_pairs, const Join_table& joins)
 {
     Parts parts{piece, byte_ids};
@@ -577,13 +577,14 @@ std::vector<load::Token_id_t> Parts::ids() const
 Merger::Merger(const load::Definition& definition)
     : whole_piece_lookup_{definition.whole_piece_lookup}
     , ids_{definition.spellings}
-    , byte_ids_{byte_ids_of(ids_)}
+    , byte_ids_{byte_ids_of(ids_, definition.merge_rule)}
+    , dropped_{dropped_of(byte_ids_)}
     , joins_{joins_of(definition, ids_)}
     , byte_pairs_{byte_pairs_of(byte_ids_, joins_)}
     , backtracker_{Backtracker::of(definition.spellings, byte_ids_, joins_)}
 {}
 
-Merger::Byte_ids_t Merger::byte_ids_of(const Spelling_table& ids)
+Merger::Byte_ids_t Merger::byte_ids_of(const Spelling_table& ids, const load::Merge_rule merge_rule)
 {
     Byte_ids_t byte_ids{};
 
@@ -593,16 +594,31 @@ Merger::Byte_ids_t Merger::byte_ids_of(const Spelling_table& ids)
 
         const auto found{ids.find(byte)};
 
-        if (!found)
+        if (!found && merge_rule == load::Merge_rule::ranks)
         {
             throw std::invalid_argument{
                     std::format("Merger: the byte {} is not a token of the definition", quoted_spelling(byte))};
         }
 
-        byte_ids[value] = *found;
+        byte_ids[value] = found;
     }
 
     return byte_ids;
+}
+
+std::string Merger::dropped_of(const Byte_ids_t& byte_ids)
+{
+    std::string dropped{};
+
+    for (const auto [value, id] : std::views::enumerate(byte_ids))
+    {
+        if (!id)
+        {
+            dropped += static_cast<char>(value);
+        }
+    }
+
+    return dropped;
 }
 
 Join_table::Joins_t Merger::joins_of(const load::Definition& definition, const Spelling_table& ids)
@@ -694,7 +710,12 @@ Merger::Byte_pairs_t Merger::byte_pairs_of(const Byte_ids_t& byte_ids, const Joi
 
             const auto right_id{byte_ids[right]};
 
-            const auto join{joins.find(left_id, right_id)};
+            if (!left_id || !right_id)
+            {
+                continue;
+            }
+
+            const auto join{joins.find(*left_id, *right_id)};
 
             if (!join)
             {
@@ -728,6 +749,15 @@ std::vector<load::Token_id_t> Merger::merged(const std::string_view piece) const
                 "Merger::merged: a piece of {} bytes is longer than the merge's 32-bit offsets", piece.size())};
     }
 
+    if (drops(piece))
+    {
+        std::string kept{piece};
+
+        std::erase_if(kept, [this](const char byte) { return dropped_.contains(byte); });
+
+        return merged(kept);
+    }
+
     const auto scanned{piece.size() <= longest_scanned_piece};
 
     if (!scanned || mostly_outside_ascii(piece))
@@ -746,6 +776,11 @@ std::vector<load::Token_id_t> Merger::merged(const std::string_view piece) const
     }
 
     return merged_by_heap(piece, byte_ids_, byte_pairs_, joins_);
+}
+
+bool Merger::drops(const std::string_view piece) const noexcept
+{
+    return piece.find_first_of(dropped_) != std::string_view::npos;
 }
 
 } // namespace matisse::encode

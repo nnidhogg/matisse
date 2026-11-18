@@ -51,15 +51,20 @@ Backtracker::Backtracker(Token_trie tokens, std::vector<Split> splits, Join_tabl
 {}
 
 Backtracker Backtracker::of(
-        const std::span<const std::string> spellings, const std::span<const load::Token_id_t, 256> byte_ids,
-        const Join_table& joins)
+        const std::span<const std::string> spellings,
+        const std::span<const std::optional<load::Token_id_t>, 256> byte_ids, const Join_table& joins)
 {
     std::vector<std::optional<Split>> found(spellings.size());
 
-    for (const auto id : byte_ids)
+    for (const auto& id : byte_ids)
     {
-        found[id] =
-                Split{.order = 0, .left = id, .right = id, .in_order = true, .bit = 0, .followers = 0, .leaders = 0};
+        if (!id)
+        {
+            continue;
+        }
+
+        found[*id] =
+                Split{.order = 0, .left = *id, .right = *id, .in_order = true, .bit = 0, .followers = 0, .leaders = 0};
     }
 
     for (std::size_t id{0}; id < spellings.size(); ++id)
@@ -170,7 +175,8 @@ Backtracker Backtracker::of(
 }
 
 std::optional<std::pair<load::Token_id_t, load::Token_id_t>> Backtracker::last_parts_of(
-        const std::string_view spelling, const std::span<const load::Token_id_t, 256> byte_ids, const Join_table& joins)
+        const std::string_view spelling, const std::span<const std::optional<load::Token_id_t>, 256> byte_ids,
+        const Join_table& joins)
 {
     std::vector<Split_part> parts(spelling.size());
 
@@ -203,7 +209,12 @@ std::optional<std::pair<load::Token_id_t, load::Token_id_t>> Backtracker::last_p
     {
         const auto byte{static_cast<unsigned char>(spelling[at])};
 
-        parts[at].id = byte_ids[byte];
+        if (!byte_ids[byte])
+        {
+            return std::nullopt;
+        }
+
+        parts[at].id = *byte_ids[byte];
     }
 
     for (std::size_t at{0}; at < parts.size(); ++at)

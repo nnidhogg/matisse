@@ -849,6 +849,44 @@ TEST(Merger_test, The_whole_piece_lookup_finds_a_token_the_merge_does_not_form_o
     EXPECT_FALSE(merging.whole_piece("aba").has_value());
 }
 
+TEST(Merger_test, Under_the_pair_rule_a_byte_that_is_no_token_is_dropped_and_the_bytes_beside_it_join)
+{
+    auto definition{pairs_definition({{.left = "a", .right = "b"}})};
+
+    definition.spellings[0x80] = "\x80\x80";
+
+    definition.spellings.emplace_back("a\x80");
+
+    definition.whole_piece_lookup = true;
+
+    const auto ids{ids_by_spelling(definition)};
+
+    const Merger merger{definition};
+
+    // The whole piece is looked up before the byte is dropped, as Hugging Face's model reads it.
+    EXPECT_EQ(merger.whole_piece("a\x80"), ids.at("a\x80"));
+    EXPECT_EQ(
+            merger.merged("a\x80"
+                          "b"),
+            ids_of({"ab"}, ids));
+    EXPECT_EQ(
+            merger.merged("\x80\x80"
+                          "a"),
+            ids_of({"a"}, ids));
+    EXPECT_TRUE(merger.merged("\x80").empty());
+    EXPECT_TRUE(
+            merger.drops("a\x80"
+                         "b"));
+    EXPECT_FALSE(merger.drops("ab"));
+
+    const auto long_piece{std::string(200, 'a') + "\x80" + std::string(200, 'b')};
+
+    const auto expected{
+            ids_of(pair_loop(std::string(200, 'a') + std::string(200, 'b'), pair_ranks_of(definition)), ids)};
+
+    EXPECT_EQ(merger.merged(long_piece), expected);
+}
+
 TEST(Merger_test, A_definition_with_a_byte_that_is_no_token_is_refused_naming_the_byte)
 {
     auto definition{ranks_definition({})};

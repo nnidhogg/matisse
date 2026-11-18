@@ -1621,6 +1621,93 @@ TEST(Encoder_test, A_piece_that_is_a_token_the_merge_does_not_form_is_one_id_onl
     EXPECT_EQ(encoder_of(definition).encode("xyz"), (std::vector<Token_id_t>{'x', 'y', 'z'}));
 }
 
+TEST(Encoder_test, A_byte_that_is_no_token_is_dropped_from_its_piece_alike_serially_in_parallel_and_streamed)
+{
+    // Under the pair rule the lead byte of é and à, 0xC3, is no token: each piece the pattern segments is merged with
+    // it dropped, so that the letters on either side of it join, and decode() spells the text without it.
+    std::vector<std::string> spellings{};
+
+    for (unsigned value{0}; value < 256; ++value)
+    {
+        spellings.emplace_back(1, static_cast<char>(value));
+    }
+
+    spellings[0xC3] = "\xC3\xC3";
+
+    const std::vector<munch::verifier::Merge> merges{
+            {.left = "a", .right = "b"},
+            {.left = "ab", .right = "c"},
+            {.left = " ", .right = "a"}};
+
+    for (const auto& [left, right] : merges)
+    {
+        spellings.push_back(left + right);
+    }
+
+    const Definition definition{
+            .merge_rule = Merge_rule::pairs,
+            .whole_piece_lookup = false,
+            .spellings = std::move(spellings),
+            .merges = merges,
+            .specials = {}};
+
+    const auto encoder{encoder_of(definition)};
+
+    const Merger merger{definition};
+
+    const matisse::pretok::Segmenter segmenter{pattern};
+
+    constexpr std::array<std::string_view, 9> shapes{"ab",        "c",         " a", "\u00E9", "\u00E0b",
+                                                     "a\u00E9bc", " \u00E9ab", "x",  "  "};
+
+    std::mt19937 random{29};
+
+    std::uniform_int_distribution<std::size_t> shape{0, shapes.size() - 1};
+
+    for (std::size_t count{0}; count < 200; ++count)
+    {
+        std::string text{};
+
+        for (std::size_t fragment{0}; fragment < 8; ++fragment)
+        {
+            text += shapes[shape(random)];
+        }
+
+        std::vector<Token_id_t> expected{};
+
+        std::size_t start{0};
+
+        for (const auto end : segmenter.boundaries(text))
+        {
+            std::string kept{text.substr(start, end - start)};
+
+            std::erase(kept, '\xC3');
+
+            const auto merged{merger.merged(kept)};
+
+            expected.insert(expected.end(), merged.begin(), merged.end());
+
+            start = end;
+        }
+
+        auto without{text};
+
+        std::erase(without, '\xC3');
+
+        const auto ids{encoder.encode(text)};
+
+        ASSERT_EQ(ids, expected) << text;
+        EXPECT_EQ(encoder.decode(ids), without) << text;
+
+        for (const auto chunks : chunk_counts(text))
+        {
+            EXPECT_EQ(encoder.encode_parallel(text, chunks), ids) << text << " in " << chunks;
+        }
+
+        expect_streamed(encoder, text, ids);
+    }
+}
+
 TEST(Encoder_test, The_ids_are_those_of_no_cache_on_a_text_whose_distinct_pieces_fill_the_cache_past_its_bound)
 {
     // Twenty thousand words of eight to fourteen letters over a, b and c, almost all distinct and none a token, so

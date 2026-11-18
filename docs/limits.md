@@ -131,9 +131,13 @@ the pair rule, which is encoder.py's on every file `read_gpt2()` accepts, and a 
   GPT-2's own table passes both checks.
 - `read_tokenizer_json()` refuses a pair listed twice, which Hugging Face would read at its last rank, and nothing of
   the order of the merges, since its rule is Hugging Face's own.
-- When the encoder is built, `Merger` refuses a definition in which one of the 256 bytes is not a token, since every
-  piece starts as its bytes, and under the pair rule a merge whose part or product is not a token. The message names the
-  byte, or the merge, its rank and the spelling.
+- When the encoder is built, `Merger` refuses under the rank rule a definition in which one of the 256 bytes is not a
+  token, since every piece starts as its bytes, and under the pair rule a merge whose part or product is not a token.
+  The message names the byte, or the merge, its rank and the spelling. Under the pair rule a byte that is no token is
+  dropped from a piece before its merge, after the whole-piece lookup, as Hugging Face's BPE model drops a character its
+  vocabulary does not hold when the model names no `unk_token`, so that `decode(encode(text))` lacks it;
+  `read_tokenizer_json()` refuses a model that names one where a byte that well-formed UTF-8 holds is no token, and
+  `read_gpt2()` an encoder.json in which such a byte is no token, since encoder.py fails on one.
 
 `Merge_rule::ranks` is tiktoken's rank merge, which joins the adjacent pair whose concatenation has the least rank,
 leftmost first, and needs the ranks alone, so a definition `read_tiktoken()` reads carries no merge table.
@@ -266,7 +270,7 @@ or 4 KiB lags 1.01 to 6.71 bytes on average after a push and at most 132. That i
 memory the stream keeps, which a paragraph below gives. A stream that has refused a text is not pushed to or finished
 again, and a new `Stream_encoder` over the same encoder reads the next text.
 
-What a push returns is the longest prefix that is final, but for three exceptions:
+What a push returns is the longest prefix that is final, but for four exceptions:
 
 - While the bytes read end in a proper prefix of the spelling of a token cut out, an allowed special token or an added
   token, that begins after the tokens already cut out, or, while a token cut out is marked `lstrip`, in a run of white
@@ -277,6 +281,8 @@ What a push returns is the longest prefix that is final, but for three exception
   longest prefix final for the code points before it, even where an id of those bytes is final under every completion,
   as GPT-2's byte token for `\xF4` is, since no token of two or more bytes begins with it.
 - Inside a piece an id is held against every byte continuation, where the pattern allows fewer.
+- A piece holding a byte that is no token, which the merge drops, returns its ids once it closes, and no piece after it
+  returns any before then.
 
 The tests hold the claim on seeded texts pushed in random parts, a byte at a time and whole, under all four tokenizers
 and the tests' own pattern, and against brute force over the continuations on the tests' pattern, as
@@ -298,7 +304,7 @@ the cost of each push grow without bound for as long as the white space lasts. c
 vocabulary, and under them a newline followed by tabs or by spaces streams in time linear in its length. The fourth is
 what the merge cannot yet decide inside each run's open piece, at most the right span radius of the dictionary by the
 report *The Left Ripple of Byte-Pair Encoding*, finite for every dictionary and 129 bytes for GPT-2's table, not
-computed for the others.
+computed for the others, and the whole of an open piece that holds a byte the merge drops.
 
 A stream keeps the stretch's bytes that the ids it has returned do not yet spell, and before them fewer bytes than the
 larger of their number and 64, since it erases those in bulk once they are as many as the rest and at least 64. Beside
