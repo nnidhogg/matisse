@@ -14,8 +14,8 @@
  * @file
  * @brief The loaders, read_gpt2(), read_tiktoken() and read_tokenizer_json(), each reading a real tokenizer's files
  *        into one Definition: its merge rule and whether it looks a whole piece up, the bytes of every ordinary token
- *        by id, the merge table in rank order and the special tokens; and tokenizer_json_spelling(), which names the
- *        pattern a tokenizer.json is read under.
+ *        by id, the merge table in rank order, the special tokens and the added tokens; and tokenizer_json_spelling(),
+ *        which names the pattern a tokenizer.json is read under.
  *
  * A definition is held in raw bytes throughout, with GPT-2's byte-to-character map undone by the loader. Content a
  * loader cannot take exactly is refused with std::invalid_argument naming the item and where it is, ids that are not
@@ -57,7 +57,7 @@ enum class Merge_rule : std::uint8_t
 };
 
 /**
- * @brief A special token: the text that stands for it and its id.
+ * @brief A special token or an added token: the text that stands for it and its id.
  */
 struct Special_token
 {
@@ -112,6 +112,13 @@ struct Definition
      * @brief The special tokens, each with its id.
      */
     std::vector<Special_token> specials{};
+
+    /**
+     * @brief The added tokens that are not special, each with its id, by id ascending, which every encoding cuts out of
+     *        a text whatever special tokens it allows, as Hugging Face cuts every added token; none for a rank file and
+     *        GPT-2's files.
+     */
+    std::vector<Special_token> added{};
 };
 
 /**
@@ -173,17 +180,22 @@ struct Definition
  * rewrite, which is Llama 3's pattern.
  *
  * The vocabulary's spellings and the merges' parts are read with GPT-2's byte map undone, as the ByteLevel
- * pre-tokenizer maps the bytes. The `added_tokens` marked special are the special tokens, by id ascending, each with
- * its `normalized`, false when absent: Hugging Face cuts the added tokens without it out of a text first and those
- * with it out of the stretches left, whatever the normalizer, so the mark decides which of two overlapping spellings
- * is cut. The ordinary tokens are the vocabulary's other entries. Hugging Face reads no added token's own id but gives
- * it one: its id in the vocabulary when its spelling is there, and otherwise the vocabulary's size and the number of
- * such tokens before it in the file's order, so a token whose id is another is refused. The definition has the pair
+ * pre-tokenizer maps the bytes. The `added_tokens` marked special are the special tokens and the others the added
+ * tokens, each by id ascending with its `normalized`, false when absent: Hugging Face cuts every added token, special
+ * or not, out of a text before its pre-tokenizer reads it, those without the mark first and those with it out of the
+ * stretches left, whatever the normalizer, so the mark decides which of two overlapping spellings is cut. A special
+ * token that is not allowed is text the encoder's search does not hold, where Hugging Face with
+ * `encode_special_tokens` set finds it and skips it once its scan has passed the occurrence, so an added token that is
+ * not special and overlaps a special token of its pass, one holding the other or a proper suffix of one being a proper
+ * prefix of the other, is refused. The ordinary tokens are the vocabulary's entries but the added tokens'. Hugging Face
+ * reads no added token's own id but gives it one, special or not: its id in the vocabulary when its spelling is there,
+ * and otherwise the vocabulary's size and the number of such tokens before it in the file's order, so a token whose id
+ * is another is refused. The definition has the pair
  * rule, which is Hugging Face's own, with the merges in the file's order, each a string of two parts separated by a
  * space or an array of two strings, and not every part of a merge need be formed before it, as read_gpt2() requires of
  * its files; the whole-piece lookup is the model's `ignore_merges`, false when it is absent. Hugging Face looks a
- * piece up in the whole vocabulary, a special token's entry among them, where the definition looks up ordinary tokens
- * alone, so a vocabulary entry with a special token's id is refused when `ignore_merges` is true. Its ids are those
+ * piece up in the whole vocabulary, an added token's entry among them, where the definition looks up ordinary tokens
+ * alone, so a vocabulary entry with an added token's id is refused when `ignore_merges` is true. Its ids are those
  * Hugging Face's encode() gives with `add_special_tokens` false: the tokens a post-processor adds under
  * `add_special_tokens` are the caller's to add, and a TemplateProcessing is taken only when its template of a single
  * text holds the text once, since Hugging Face writes a text's ids once for every sequence of the template. The
@@ -199,12 +211,12 @@ struct Definition
  *         prefix, an end-of-word suffix or byte fallback, its normalizer, truncation or padding is not null, its
  *         pre-tokenizer is not one of the three under the published spelling or its pattern holds an interval followed
  *         by a plus or is empty, its post-processor is not null, ByteLevel, TemplateProcessing or a Sequence of them,
- *         or a TemplateProcessing's template of a single text does not hold the text once, an added token is not
- *         special, strips white space, matches single words, has a `normalized` that is no boolean or has another id
- *         than the one Hugging Face gives it, a vocabulary entry has a special token's id while `ignore_merges` is
- *         true, the ordinary ids are not dense from zero, a token is empty or holds a character the byte map does not
- *         carry, two tokens have one spelling, a merge is not two parts, or a pair is listed twice; the message names
- *         the member of the file and what it holds, or the ids or the tokens.
+ *         or a TemplateProcessing's template of a single text does not hold the text once, an added token strips white
+ *         space, matches single words, has a `normalized` that is no boolean or has another id than the one Hugging
+ *         Face gives it, one that is not special overlaps a special token of its pass, a vocabulary entry has an added
+ *         token's id while `ignore_merges` is true, the ordinary ids are not dense from zero, a token is empty or
+ *         holds a character the byte map does not carry, two tokens have one spelling, a merge is not two parts, or a
+ *         pair is listed twice; the message names the member of the file and what it holds, or the ids or the tokens.
  */
 [[nodiscard]] Definition read_tokenizer_json(const std::filesystem::path& path, std::string_view published);
 

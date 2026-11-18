@@ -1,0 +1,160 @@
+#ifndef MATISSE_LIBS_ENCODE_INCLUDE_MATISSE_ENCODE_CUT_FINDER_HPP
+#define MATISSE_LIBS_ENCODE_INCLUDE_MATISSE_ENCODE_CUT_FINDER_HPP
+
+#include <cstddef>
+#include <optional>
+#include <span>
+#include <string_view>
+#include <vector>
+
+#include "matisse/encode/spelling_finder.hpp"
+#include "matisse/load/definition.hpp"
+
+/**
+ * @file
+ * @brief The occurrences of the tokens an encoder cuts out of a text, Cut_finder: the special tokens it allows and the
+ *        definition's added tokens, found in Hugging Face's two passes, each a leftmost-longest Spelling_finder.
+ *
+ * The first pass cuts the tokens without the mark `normalized` out of the whole text, and the second those with it out
+ * of each stretch the first leaves, as Hugging Face's added vocabulary extracts its tokens before the pre-tokenizer
+ * reads the text, its tokens without the mark from the raw text and those with it from each piece left; in each pass
+ * the occurrence that begins earliest after the last one cut, the longest of those that begin there, is cut next. The
+ * encoder cuts by it and so does a stream, which also asks where the bytes it has read end in a proper prefix of a
+ * token's spelling. Cut_finder is the encoder's own and is not part of matisse's stable surface. The header is
+ * installed only because every header of the library lives under include, as munch keeps none under src, and it may
+ * change in minor releases.
+ */
+namespace matisse::encode
+{
+/**
+ * @brief The occurrences of the tokens cut out of a text, in Hugging Face's two passes.
+ */
+class Cut_finder
+{
+public:
+    /**
+     * @brief An occurrence of a token cut out of a text: the bytes it takes and which token it is.
+     */
+    struct Occurrence
+    {
+        /**
+         * @brief The byte at which the occurrence begins.
+         */
+        std::size_t begin{};
+
+        /**
+         * @brief The byte after the occurrence.
+         */
+        std::size_t end{};
+
+        /**
+         * @brief The token's index among the tokens cut out.
+         */
+        std::size_t token{};
+    };
+
+    /**
+     * @brief Builds the two passes' automata over the tokens cut out of a text.
+     * @param tokens The tokens, each spelled nonempty and no spelling listed twice.
+     */
+    explicit Cut_finder(std::vector<load::Special_token> tokens);
+
+    /**
+     * @brief Returns the occurrences of the tokens in a text: the first pass's in the whole text, and the second's in
+     *        each stretch the first leaves.
+     * @param text The text.
+     * @return The occurrences, ascending, none overlapping another.
+     */
+    [[nodiscard]] std::vector<Occurrence> occurrences(std::string_view text) const;
+
+    /**
+     * @brief Returns the earliest byte at or after another from which the rest of a text is a nonempty proper prefix of
+     *        a token's spelling, of any token or of those without the mark alone.
+     * @param text The text.
+     * @param from The byte the search begins at, at most the text's size.
+     * @param unmarked_alone Whether only the tokens without the mark are counted.
+     * @return The byte, std::nullopt when no such prefix ends the text.
+     */
+    [[nodiscard]] std::optional<std::size_t> held_from(
+            std::string_view text, std::size_t from, bool unmarked_alone) const;
+
+    /**
+     * @brief Returns the tokens cut out, in the order they were given.
+     * @return The tokens.
+     */
+    [[nodiscard]] std::span<const load::Special_token> tokens() const noexcept;
+
+private:
+    /**
+     * @brief One pass: the automaton of its tokens' spellings, each token's index among the tokens cut out, and the
+     *        length of its longest spelling.
+     */
+    struct Pass
+    {
+        /**
+         * @brief The automaton of the pass's spellings.
+         */
+        Spelling_finder finder;
+
+        /**
+         * @brief The index among the tokens cut out of each of the automaton's spellings.
+         */
+        std::vector<std::size_t> tokens{};
+
+        /**
+         * @brief The length of the pass's longest spelling, zero when it has none.
+         */
+        std::size_t longest{};
+    };
+
+    /**
+     * @brief Returns the pass of the tokens with or without the mark.
+     * @param tokens The tokens cut out.
+     * @param normalized Whether the pass cuts the tokens with the mark.
+     * @return The pass.
+     */
+    [[nodiscard]] static Pass pass_of(std::span<const load::Special_token> tokens, bool normalized);
+
+    /**
+     * @brief Appends a pass's occurrences in a stretch of a text: from the stretch's start, the earliest next one, the
+     *        longest among those that begin at one byte, the search going on after it.
+     * @param text The text.
+     * @param begin The stretch's first byte.
+     * @param end The byte after the stretch.
+     * @param pass The pass.
+     * @param found The occurrences, appended to.
+     */
+    void find(
+            std::string_view text, std::size_t begin, std::size_t end, const Pass& pass,
+            std::vector<Occurrence>& found) const;
+
+    /**
+     * @brief Returns the earliest byte at or after another from which the rest of a text is a nonempty proper prefix of
+     *        one of a pass's spellings.
+     * @param text The text.
+     * @param from The byte the search begins at.
+     * @param pass The pass.
+     * @return The byte, std::nullopt when no such prefix ends the text.
+     */
+    [[nodiscard]] static std::optional<std::size_t> open_from(
+            std::string_view text, std::size_t from, const Pass& pass);
+
+    /**
+     * @brief The tokens cut out.
+     */
+    std::vector<load::Special_token> tokens_;
+
+    /**
+     * @brief The first pass, of the tokens without the mark.
+     */
+    Pass unmarked_;
+
+    /**
+     * @brief The second pass, of the tokens with the mark.
+     */
+    Pass marked_;
+};
+
+} // namespace matisse::encode
+
+#endif // MATISSE_LIBS_ENCODE_INCLUDE_MATISSE_ENCODE_CUT_FINDER_HPP

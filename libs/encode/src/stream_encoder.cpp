@@ -388,103 +388,21 @@ std::vector<load::Token_id_t> Stream_encoder::push(const std::string_view bytes)
 
 std::size_t Stream_encoder::read(const std::string_view text, const bool ended, std::vector<load::Token_id_t>& ids)
 {
-    const auto allowed{encoder_.allowed()};
+    const auto& cuts{encoder_.cuts()};
 
-    const auto spelling_sizes{
-            allowed | std::views::transform([](const load::Special_token& token) { return token.spelling.size(); })};
+    const auto tokens{cuts.tokens()};
 
-    const auto longest{std::ranges::fold_left(
-            spelling_sizes, 0UZ, [](const std::size_t a, const std::size_t b) { return std::max(a, b); })};
-
-    // The earliest byte from which the rest of the text is a nonempty proper prefix of an allowed spelling, of any
-    // token or of those without the mark alone.
-    const auto held_from{[&](const std::size_t from, const bool unmarked_alone) -> std::optional<std::size_t> {
-        const auto back_from{text.size() < longest ? 0UZ : text.size() - longest + 1};
-
-        const auto earliest{std::max(from, back_from)};
-
-        for (auto at{earliest}; at < text.size(); ++at)
-        {
-            const auto rest{text.substr(at)};
-
-            const auto begins{[rest, unmarked_alone](const load::Special_token& token) {
-                const auto counted{!unmarked_alone || !token.normalized};
-
-                return counted && rest.size() < token.spelling.size() && token.spelling.starts_with(rest);
-            }};
-
-            if (std::ranges::any_of(allowed, begins))
-            {
-                return at;
-            }
-        }
-
-        return std::nullopt;
-    }};
-
-    // The byte of each token's next occurrence at or after the search, std::string_view::npos when it occurs no more.
-    std::vector<std::size_t> next(allowed.size());
-
-    for (const auto [special, token] : std::views::enumerate(allowed))
-    {
-        next[static_cast<std::size_t>(special)] = text.find(token.spelling);
-    }
+    const auto found{cuts.occurrences(text)};
 
     std::size_t from{0};
 
-    const auto two_passes{std::ranges::any_of(allowed, &load::Special_token::normalized)};
-
-    // The token with the earliest occurrence from the search that ends by a limit, with the mark or without it.
-    const auto earliest{[&](const bool normalized, const std::size_t limit) {
-        std::optional<std::size_t> first{};
-
-        for (std::size_t special{0}; special < allowed.size(); ++special)
-        {
-            const auto& spelling{allowed[special].spelling};
-
-            if (two_passes && allowed[special].normalized != normalized)
-            {
-                continue;
-            }
-
-            if (next[special] < from)
-            {
-                next[special] = text.find(spelling, from);
-            }
-
-            const auto at{next[special]};
-
-            if (at == std::string_view::npos || at + spelling.size() > limit)
-            {
-                continue;
-            }
-
-            const auto earlier{!first || at < next[*first]};
-
-            const auto longer{first && at == next[*first] && spelling.size() > allowed[*first].spelling.size()};
-
-            if (earlier || longer)
-            {
-                first = special;
-            }
-        }
-
-        return first;
-    }};
-
-    while (true)
+    for (auto next{found.begin()};; ++next)
     {
-        const auto unmarked{earliest(false, text.size())};
+        const auto first{next == found.end() ? std::nullopt : std::optional{*next}};
 
-        const auto unmarked_at{unmarked ? next[*unmarked] : text.size()};
+        const auto held{ended ? std::nullopt : cuts.held_from(text, from, false)};
 
-        const auto marked{two_passes ? earliest(true, unmarked_at) : std::nullopt};
-
-        const auto first{marked ? marked : unmarked};
-
-        const auto held{ended ? std::nullopt : held_from(from, false)};
-
-        const auto stretch_end{first ? next[*first] : text.size()};
+        const auto stretch_end{first ? first->begin : text.size()};
 
         const auto limit{held ? std::min(*held, stretch_end) : stretch_end};
 
@@ -494,19 +412,19 @@ std::size_t Stream_encoder::read(const std::string_view text, const bool ended, 
 
         from += feed(stretch, completes, ids);
 
-        if (!first || (held && *held <= next[*first]))
+        if (!first || (held && *held <= first->begin))
         {
             return from;
         }
 
-        const auto& [spelling, id, normalized]{allowed[*first]};
+        const auto [begin, end, token]{*first};
 
-        const auto occurrence_end{next[*first] + spelling.size()};
+        const auto& [spelling, id, normalized]{tokens[token]};
 
         // A token without the mark that begins inside a marked one's occurrence is cut out before it.
-        const auto preempted{normalized && !ended ? held_from(from, true) : std::nullopt};
+        const auto preempted{normalized && !ended ? cuts.held_from(text, from, true) : std::nullopt};
 
-        if (preempted && *preempted < occurrence_end)
+        if (preempted && *preempted < end)
         {
             return from;
         }
@@ -515,7 +433,7 @@ std::size_t Stream_encoder::read(const std::string_view text, const bool ended, 
 
         ids.push_back(id);
 
-        from = occurrence_end;
+        from = end;
     }
 }
 

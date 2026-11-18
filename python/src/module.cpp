@@ -67,22 +67,46 @@ using Id_array_t = nb::ndarray<nb::numpy, const matisse::load::Token_id_t, nb::n
 }
 
 /**
- * @brief Returns the spellings of a definition's special tokens that are cut out of a text after the others, as
- *        Hugging Face cuts an added token marked `normalized`.
+ * @brief Returns a definition's added tokens that are not special, each its spelling and its id.
  * @param definition The definition.
- * @return The spellings, in the definition's order.
+ * @return The added tokens, in the definition's order.
  */
-[[nodiscard]] std::vector<std::string> normalized_specials_of(const matisse::load::Definition& definition)
+[[nodiscard]] std::vector<std::pair<std::string, matisse::load::Token_id_t>> added_of(
+        const matisse::load::Definition& definition)
+{
+    std::vector<std::pair<std::string, matisse::load::Token_id_t>> added{};
+
+    for (const auto& [spelling, id, normalized] : definition.added)
+    {
+        added.emplace_back(spelling, id);
+    }
+
+    return added;
+}
+
+/**
+ * @brief Returns the spellings of a definition's special and added tokens that are cut out of a text after the others,
+ *        as Hugging Face cuts an added token marked `normalized`.
+ * @param definition The definition.
+ * @return The spellings, the special tokens' first, each in the definition's order.
+ */
+[[nodiscard]] std::vector<std::string> normalized_of(const matisse::load::Definition& definition)
 {
     std::vector<std::string> spellings{};
 
-    for (const auto& [spelling, id, normalized] : definition.specials)
-    {
-        if (normalized)
+    const auto append_marked{[&spellings](const std::vector<matisse::load::Special_token>& tokens) {
+        for (const auto& [spelling, id, normalized] : tokens)
         {
-            spellings.push_back(spelling);
+            if (normalized)
+            {
+                spellings.push_back(spelling);
+            }
         }
-    }
+    }};
+
+    append_marked(definition.specials);
+
+    append_marked(definition.added);
 
     return spellings;
 }
@@ -723,9 +747,10 @@ NB_MODULE(_core, module)
                     [](const matisse::load::Definition& definition) { return definition.spellings.size(); },
                     "The number of ordinary tokens, whose ids are dense from zero.")
             .def_prop_ro("specials", &specials_of, "The special tokens, each a spelling and an id.")
+            .def_prop_ro("added", &added_of, "The added tokens that are not special, each a spelling and an id.")
             .def_prop_ro(
-                    "normalized_specials", &normalized_specials_of,
-                    "The spellings of the special tokens cut out of a text after the others.")
+                    "normalized", &normalized_of,
+                    "The spellings of the special and added tokens cut out of a text after the others.")
             .def("spellings", &spellings_of, "The bytes of every ordinary token, by id.");
 
     nb::class_<matisse::validate::Report>(module, "Report", "The windows of a pattern that certify a cut.")

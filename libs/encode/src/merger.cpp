@@ -607,7 +607,7 @@ Merger::Byte_ids_t Merger::byte_ids_of(const Spelling_table& ids)
 
 Join_table::Joins_t Merger::joins_of(const load::Definition& definition, const Spelling_table& ids)
 {
-    const auto& [merge_rule, whole_piece_lookup, spellings, merges, specials]{definition};
+    const auto& [merge_rule, whole_piece_lookup, spellings, merges, specials, added]{definition};
 
     Join_table::Joins_t joins{};
 

@@ -31,8 +31,8 @@ The model excludes the following, some of it permanently and some only in this v
 - **Approximate tokenization.** There is no mode that is merely close, no fallback when a piece cannot be merged and no
   token count estimated from bytes. Content a loader cannot take exactly is refused with `std::invalid_argument` naming
   the item and where it is, a definition the merge cannot run on is refused when the encoder is built, and `decode()`
-  refuses an id that is neither an ordinary nor a special token with `std::out_of_range`, naming it and its index. This
-  one is permanent.
+  refuses an id that is neither an ordinary, a special nor an added token with `std::out_of_range`, naming it and its
+  index. This one is permanent.
 - **Guessed cuts.** The parallel encoder cuts only where a window table certifies a cut, as the section on parallel
   encoding below describes, never at white space or at a fixed size with a repair afterwards. There is nothing to
   repair. This one is permanent too.
@@ -58,8 +58,8 @@ The model excludes the following, some of it permanently and some only in this v
   caller that encodes the table encodes it with an encoder of its own.
 
 The reason lies in how a tokenizer reaches matisse, as two things read apart. A `load::Definition` holds the merge rule,
-the whole-piece lookup, the bytes of every ordinary token, the merge table and the special tokens, and a
-`pretok::Pattern` from the tokenizer's own library describes the published pre-tokenizer as data. A pattern is the
+the whole-piece lookup, the bytes of every ordinary token, the merge table, the special tokens and the added tokens, and
+a `pretok::Pattern` from the tokenizer's own library describes the published pre-tokenizer as data. A pattern is the
 contract of the class theorem of the report on pre-tokenizer certification: an ordered gated pattern over a class
 alphabet, each alternative a regular language of class strings with a gate, the class symbols that may follow its
 accepts. At each boundary it commits the longest gate-passing prefix of the first alternative that has one. The theorem
@@ -83,11 +83,23 @@ special tokens a tokenizer.json marks `normalized` are cut out of the stretches 
 its added tokens in two passes, so that an occurrence of an unmarked spelling that is cut out takes the bytes of a
 marked one it overlaps. There is no form that refuses a text for holding a special token.
 
+A tokenizer.json's added tokens that are not special, `Definition::added`, are cut out of every text whatever the caller
+allows, as Hugging Face cuts every added token before its pre-tokenizer reads the text, and emit their ids. They are cut
+in the same two passes as the special tokens allowed, each in the pass its `normalized` gives it, the earliest
+occurrence first and the longest of those that begin at one byte among the tokens of the pass, special or not, which a
+leftmost-longest automaton over each pass's spellings finds. A special token that is not allowed is text, absent from
+the search, as tiktoken reads it. Hugging Face with `encode_special_tokens` set instead finds such a token and skips it
+once its scan has passed the occurrence, so that an added token overlapping it is not found there; the two agree when no
+added token's spelling overlaps a special token's spelling of the same pass, and `read_tokenizer_json()` refuses a file
+in which one does, naming both.
+
 The encoder's constructor refuses an allowed spelling that is not one of the definition's special tokens, one that is
 empty, since an empty spelling would occur at every byte, and one whose id is an ordinary token's, which `decode()`
 would read as that token. It also refuses, allowed or not, two special tokens that share a spelling, which `encode()`
 would cut out as the first of them, and one whose spelling is not UTF-8, which no vendor's special token is and which a
-stream would hold back from inside a code point's sequence.
+stream would hold back from inside a code point's sequence. It refuses an added token for the same reasons: an empty
+one, one that is not UTF-8, one whose spelling is a special token's or another added token's, and one whose id is an
+ordinary token's.
 
 Two special tokens may share an id, as o200k_harmony's `<|endofprompt|>` and `<|reserved_200018|>` share 200018 in
 tiktoken's table. `encode()` finds a special token by its spelling, so each spelling allowed is cut out and emits the
@@ -157,13 +169,13 @@ chunks, down to one chunk encoded serially on the calling thread. In practice:
 - Do not ask for a chunk per cut. Each chunk is a thread, and nothing caps the count but the text's bytes and its cuts.
 
 `encode_parallel()` cuts a text only at certified anchors. An anchor is where an occurrence of a window the inventory's
-table certifies places its origin, inside one stretch between allowed special tokens, and the edges of an allowed
-special token are cuts of their own. Each worker segments its chunk with the inventory's right context, that many
-further code points of the real text, and keeps the pieces that end at or before its cut. The claim rests on the splice
-theorem of the report on pre-tokenizer certification, which is not yet published, and on the `Segmenter` being the
-engine's segmentation. The tests hold it on seeded texts under both inventories at one to sixteen chunks, at sixty-four
-and at every cut, and on the corpora of [benchmarks.md](benchmarks.md) the corpus probe holds it on eleven and the bench
-on the mixed file.
+table certifies places its origin, inside one stretch between the tokens cut out, the allowed special tokens and the
+added ones, and the edges of a token cut out are cuts of their own. Each worker segments its chunk with the inventory's
+right context, that many further code points of the real text, and keeps the pieces that end at or before its cut. The
+claim rests on the splice theorem of the report on pre-tokenizer certification, which is not yet published, and on the
+`Segmenter` being the engine's segmentation. The tests hold it on seeded texts under both inventories at one to sixteen
+chunks, at sixty-four and at every cut, and on the corpora of [benchmarks.md](benchmarks.md) the corpus probe holds it
+on eleven and the bench on the mixed file.
 
 `chunk_boundaries()` aims for chunks of equal bytes. Each interior boundary is the first cut at or after the later of
 its equal-division target and one past the previous boundary. An anchor counts only when it stands at least the width
@@ -243,10 +255,10 @@ again, and a new `Stream_encoder` over the same encoder reads the next text.
 
 What a push returns is the longest prefix that is final, but for three exceptions:
 
-- While the bytes read end in a proper prefix of an allowed special token's spelling that begins after the special
-  tokens already cut out, those bytes are held, and so is an occurrence of a token marked `normalized` inside which such
-  a prefix of an unmarked spelling begins, since that spelling, completed, is cut out first, and a push returns the
-  longest prefix final for the bytes before them.
+- While the bytes read end in a proper prefix of the spelling of a token cut out, an allowed special token or an added
+  token, that begins after the tokens already cut out, those bytes are held, and so is an occurrence of a token marked
+  `normalized` inside which such a prefix of an unmarked spelling begins, since that spelling, completed, is cut out
+  first, and a push returns the longest prefix final for the bytes before them.
 - While they end inside a UTF-8 sequence, its bytes are held until the sequence completes, and a push returns the
   longest prefix final for the code points before it, even where an id of those bytes is final under every completion,
   as GPT-2's byte token for `\xF4` is, since no token of two or more bytes begins with it.
@@ -258,7 +270,7 @@ and the tests' own pattern, and against brute force over the continuations on th
 
 How far a stream's ids lag after a push, the bytes it has read and not yet spelled by the ids it has returned, its
 delay, comes from four things. The first is a UTF-8 sequence the push ended inside, at most three bytes. The second is a
-proper prefix of an allowed spelling, with an occurrence of a token marked `normalized` inside which such a prefix of an
+proper prefix of a spelling cut out, with an occurrence of a token marked `normalized` inside which such a prefix of an
 unmarked spelling begins. The third is the code points after the last one every live run of the pattern's verifier
 agrees on. On GPT-2's pattern the runs agree on every pre-token boundary but the last two code points', by the bounded
 backoff of the report on pre-tokenizer certification. On cl100k's no bound exists, since a newline followed by tabs is
@@ -428,7 +440,7 @@ instead of weakening them:
 - **A text that arrives in parts.** A `Stream_encoder` returns each id as soon as it is final, so a caller never
   re-encodes a growing text, and its ids lag the bytes pushed by no more than the section on streaming describes.
 - **Scarce cuts.** The policy inventory lands on more boundaries than the factorization inventory, at the cost of
-  resting on the verifier's one-step relation, and an allowed special token is a cut wherever it stands.
+  resting on the verifier's one-step relation, and a token cut out is a cut wherever it stands.
 - **A new pattern.** A tokenizer is added as a library of its own, its pattern described as data. `split_verifier()`
   refuses a pattern that is not total with a shortest residual no alternative matches, which is where a wrong
   description shows first, and `validate()` decides its windows.

@@ -270,6 +270,7 @@ Encoder::Encoder(
     , merger_{definition_}
     , segmenter_{report.pattern}
     , allowed_{allowed_of(definition_, allowed)}
+    , cuts_{cut_tokens_of(definition_, allowed_)}
     , windows_{table_of(report, inventory)}
     , right_context_{table_of(report, inventory).right_context}
     , class_table_{report.pattern.alphabet}
@@ -334,6 +335,55 @@ std::vector<load::Special_token> Encoder::allowed_of(
     return chosen;
 }
 
+std::vector<load::Special_token> Encoder::cut_tokens_of(
+        const load::Definition& definition, const std::span<const load::Special_token> allowed)
+{
+    const auto& [merge_rule, whole_piece_lookup, spellings, merges, specials, added]{definition};
+
+    std::vector tokens(allowed.begin(), allowed.end());
+
+    for (const auto [index, token] : std::views::enumerate(added))
+    {
+        const auto& [spelling, id, normalized]{token};
+
+        if (spelling.empty())
+        {
+            throw std::invalid_argument{std::format("Encoder: the added token at id {} has an empty spelling", id)};
+        }
+
+        if (!is_utf8(spelling))
+        {
+            throw std::invalid_argument{
+                    std::format("Encoder: the added token {} is not UTF-8", quoted_spelling(spelling))};
+        }
+
+        const auto earlier_added{added | std::views::take(index)};
+
+        const auto special{std::ranges::find(specials, spelling, &load::Special_token::spelling)};
+
+        const auto repeated{std::ranges::find(earlier_added, spelling, &load::Special_token::spelling)};
+
+        if (special != specials.end() || repeated != earlier_added.end())
+        {
+            const auto other{special != specials.end() ? special->id : repeated->id};
+
+            throw std::invalid_argument{std::format(
+                    "Encoder: the added token {} is listed twice, with the ids {} and {}", quoted_spelling(spelling),
+                    other, id)};
+        }
+
+        if (id < spellings.size())
+        {
+            throw std::invalid_argument{std::format(
+                    "Encoder: the added token {} has the id {} of an ordinary token", quoted_spelling(spelling), id)};
+        }
+
+        tokens.push_back(token);
+    }
+
+    return tokens;
+}
+
 std::vector<load::Token_id_t> Encoder::sorted_of(const std::span<const std::string> spellings)
 {
     std::vector<load::Token_id_t> sorted(spellings.size());
@@ -393,90 +443,13 @@ std::vector<load::Token_id_t> Encoder::encode(const std::string_view text, Piece
         throw std::invalid_argument{"Encoder::encode: the piece cache was made for another encoder"};
     }
 
-    const auto found{occurrences(text)};
+    const auto found{cuts_.occurrences(text)};
 
     return encode_chunk(text, found, 0, text.size(), cache);
 }
 
-std::vector<Encoder::Occurrence> Encoder::occurrences(const std::string_view text) const
-{
-    // The byte of each token's next occurrence at or after the search, std::string_view::npos when it occurs no more.
-    std::vector<std::size_t> next(allowed_.size());
-
-    for (const auto [special, token] : std::views::enumerate(allowed_))
-    {
-        next[static_cast<std::size_t>(special)] = text.find(token.spelling);
-    }
-
-    std::vector<Occurrence> found{};
-
-    std::size_t from{0};
-
-    const auto two_passes{std::ranges::any_of(allowed_, &load::Special_token::normalized)};
-
-    // The earliest occurrence from the search that ends by a limit, of the tokens with the mark or of those without.
-    const auto earliest{[&](const bool normalized, const std::size_t limit) {
-        std::optional<Occurrence> first{};
-
-        for (std::size_t special{0}; special < allowed_.size(); ++special)
-        {
-            const auto& spelling{allowed_[special].spelling};
-
-            if (two_passes && allowed_[special].normalized != normalized)
-            {
-                continue;
-            }
-
-            if (next[special] < from)
-            {
-                next[special] = text.find(spelling, from);
-            }
-
-            const auto at{next[special]};
-
-            if (at == std::string_view::npos || at + spelling.size() > limit)
-            {
-                continue;
-            }
-
-            const auto earlier{!first || at < first->at};
-
-            const auto longer{first && at == first->at && spelling.size() > allowed_[first->special].spelling.size()};
-
-            if (earlier || longer)
-            {
-                first = Occurrence{.at = at, .special = special};
-            }
-        }
-
-        return first;
-    }};
-
-    while (true)
-    {
-        const auto unmarked{earliest(false, text.size())};
-
-        const auto stretch_end{unmarked ? unmarked->at : text.size()};
-
-        const auto marked{two_passes ? earliest(true, stretch_end) : std::nullopt};
-
-        const auto first{marked ? marked : unmarked};
-
-        if (!first)
-        {
-            return found;
-        }
-
-        const auto [at, special]{*first};
-
-        found.push_back(*first);
-
-        from = at + allowed_[special].spelling.size();
-    }
-}
-
 std::vector<load::Token_id_t> Encoder::encode_chunk(
-        const std::string_view text, const std::span<const Occurrence> found, const std::size_t begin,
+        const std::string_view text, const std::span<const Cut_finder::Occurrence> found, const std::size_t begin,
         const std::size_t end, Piece_cache& cache) const
 {
     std::vector<load::Token_id_t> ids{};
@@ -523,28 +496,28 @@ std::vector<load::Token_id_t> Encoder::encode_chunk(
         }
     }};
 
-    const auto before_chunk{[begin](const Occurrence& occurrence) { return occurrence.at < begin; }};
+    const auto before_chunk{[begin](const Cut_finder::Occurrence& occurrence) { return occurrence.begin < begin; }};
 
     auto next{std::ranges::partition_point(found, before_chunk)};
 
     std::size_t start{begin};
 
-    for (; next != found.end() && next->at < end; ++next)
+    for (; next != found.end() && next->begin < end; ++next)
     {
-        const auto [at, special]{*next};
+        const auto [token_begin, token_end, token]{*next};
 
-        const auto& [spelling, id, normalized]{allowed_[special]};
+        const auto& [spelling, id, normalized]{cuts_.tokens()[token]};
 
-        encode_stretch(text.substr(start, at - start), at - start);
+        encode_stretch(text.substr(start, token_begin - start), token_begin - start);
 
         ids.push_back(id);
 
-        start = at + spelling.size();
+        start = token_end;
     }
 
-    // The last stretch reads the right context past the chunk's end, unless a special token or the text's end comes
+    // The last stretch reads the right context past the chunk's end, unless a token cut out or the text's end comes
     // first.
-    const auto stretch_end{next == found.end() ? text.size() : next->at};
+    const auto stretch_end{next == found.end() ? text.size() : next->begin};
 
     const auto context_end{byte_after(text, end, right_context_, stretch_end)};
 
@@ -555,13 +528,14 @@ std::vector<load::Token_id_t> Encoder::encode_chunk(
 
 std::vector<std::size_t> Encoder::chunk_boundaries(const std::string_view text, const std::size_t chunks) const
 {
-    const auto found{occurrences(text)};
+    const auto found{cuts_.occurrences(text)};
 
     return boundaries_of(text, found, chunks);
 }
 
 std::vector<std::size_t> Encoder::boundaries_of(
-        const std::string_view text, const std::span<const Occurrence> found, const std::size_t chunks) const
+        const std::string_view text, const std::span<const Cut_finder::Occurrence> found,
+        const std::size_t chunks) const
 {
     std::vector<std::size_t> boundaries{0};
 
@@ -595,13 +569,9 @@ std::vector<std::size_t> Encoder::boundaries_of(
 }
 
 std::optional<std::size_t> Encoder::next_cut(
-        const std::string_view text, const std::span<const Occurrence> found, const std::size_t previous,
+        const std::string_view text, const std::span<const Cut_finder::Occurrence> found, const std::size_t previous,
         const std::size_t floor) const
 {
-    const auto end_of{[this](const Occurrence& occurrence) {
-        return occurrence.at + allowed_[occurrence.special].spelling.size();
-    }};
-
     const auto interior{[&text](const std::size_t cut) -> std::optional<std::size_t> {
         if (cut < text.size())
         {
@@ -611,26 +581,26 @@ std::optional<std::size_t> Encoder::next_cut(
         return std::nullopt;
     }};
 
-    // The first special token that ends after the floor: the floor is inside it, at its start, or before it.
-    const auto ends_by_floor{[&](const Occurrence& occurrence) { return end_of(occurrence) <= floor; }};
+    // The first token cut out that ends after the floor: the floor is inside it, at its start, or before it.
+    const auto ends_by_floor{[floor](const Cut_finder::Occurrence& occurrence) { return occurrence.end <= floor; }};
 
     const auto next{std::ranges::partition_point(found, ends_by_floor)};
 
-    if (next != found.end() && next->at == floor)
+    if (next != found.end() && next->begin == floor)
     {
         return floor;
     }
 
-    if (next != found.end() && next->at < floor)
+    if (next != found.end() && next->begin < floor)
     {
-        return interior(end_of(*next));
+        return interior(next->end);
     }
 
-    const auto stretch_begin{next == found.begin() ? 0UZ : end_of(*std::ranges::prev(next))};
+    const auto stretch_begin{next == found.begin() ? 0UZ : std::ranges::prev(next)->end};
 
-    const auto stretch_end{next == found.end() ? text.size() : next->at};
+    const auto stretch_end{next == found.end() ? text.size() : next->begin};
 
-    // A special token ends at the floor.
+    // A token cut out ends at the floor.
     if (floor == stretch_begin)
     {
         return interior(floor);
@@ -657,7 +627,7 @@ std::optional<std::size_t> Encoder::next_cut(
 
 std::vector<load::Token_id_t> Encoder::encode_parallel(const std::string_view text, const std::size_t chunks) const
 {
-    const auto found{occurrences(text)};
+    const auto found{cuts_.occurrences(text)};
 
     const auto boundaries{boundaries_of(text, found, chunks)};
 
@@ -724,7 +694,7 @@ std::vector<load::Token_id_t> Encoder::encode_parallel(const std::string_view te
 
 std::string Encoder::decode(const std::span<const load::Token_id_t> ids) const
 {
-    const auto& [merge_rule, whole_piece_lookup, spellings, merges, specials]{definition_};
+    const auto& [merge_rule, whole_piece_lookup, spellings, merges, specials, added]{definition_};
 
     std::string text{};
 
@@ -739,15 +709,24 @@ std::string Encoder::decode(const std::span<const load::Token_id_t> ids) const
 
         const auto special{std::ranges::find(specials, id, &load::Special_token::id)};
 
-        if (special == specials.end())
+        if (special != specials.end())
+        {
+            text += special->spelling;
+
+            continue;
+        }
+
+        const auto added_token{std::ranges::find(added, id, &load::Special_token::id)};
+
+        if (added_token == added.end())
         {
             throw std::out_of_range{std::format(
-                    "Encoder::decode: the id {} at index {} is neither an ordinary nor a special token of the "
-                    "definition",
+                    "Encoder::decode: the id {} at index {} is neither an ordinary, a special nor an added token of "
+                    "the definition",
                     id, index)};
         }
 
-        text += special->spelling;
+        text += added_token->spelling;
     }
 
     return text;
@@ -766,6 +745,11 @@ const Merger& Encoder::merger() const noexcept
 std::span<const load::Special_token> Encoder::allowed() const noexcept
 {
     return allowed_;
+}
+
+const Cut_finder& Encoder::cuts() const noexcept
+{
+    return cuts_;
 }
 
 const pretok::Class_table& Encoder::class_table() const noexcept

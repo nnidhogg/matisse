@@ -353,13 +353,14 @@ def test_an_added_token_under_every_flag_is_cut_out_as_hugging_face_cuts_it_or_r
     theirs = tokenizers.Tokenizer.from_file(str(path))
     refused = [flag for flag in ("lstrip", "rstrip", "single_word") if given[flag]]
 
-    if not given["special"]:
-        with pytest.raises(ValueError, match=r"added_tokens\[0\] of .* is \"ab\", which is not special"):
-            matisse_tokenizer.load_tokenizer_json(path)
-        return
     if refused:
         expected = rf"added_tokens\[0\]\.{refused[0]} of .* is true, where the reader takes false"
         with pytest.raises(ValueError, match=expected):
+            matisse_tokenizer.load_tokenizer_json(path)
+        return
+    if not given["special"] and not given["normalized"]:
+        # ab, not special, ends in the b that begins the special bc of its pass.
+        with pytest.raises(ValueError, match=r'the added token "ab", which is not special, and the special token "bc"'):
             matisse_tokenizer.load_tokenizer_json(path)
         return
 
@@ -411,5 +412,5 @@ def test_a_template_that_repeats_a_text_and_a_looked_up_entry_of_a_special_token
     path = saved(padded, tmp_path)
 
     assert padded.encode(" PAD", add_special_tokens=False).ids == [256]
-    with pytest.raises(ValueError, match="is 256, a special token's id, where the reader takes an ordinary token's id"):
+    with pytest.raises(ValueError, match="is 256, an added token's id, where the reader takes an ordinary token's id"):
         matisse_tokenizer.load_tokenizer_json(path)

@@ -317,7 +317,7 @@ TEST(Definition_test, The_pinned_o200k_tokenizer_json_reads_as_the_rank_file_wit
     EXPECT_EQ(matisse::common::sha256(contents(*path)), o200k_tokenizer_json_digest);
     EXPECT_EQ(tokenizer_json_spelling(*path), matisse::o200k::spelling());
 
-    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials]{
+    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added]{
             read_tokenizer_json(*path, matisse::o200k::spelling())};
 
     EXPECT_EQ(merge_rule, Merge_rule::pairs);

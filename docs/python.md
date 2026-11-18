@@ -126,10 +126,16 @@ than tiktoken.
 
 Its ids are those Hugging Face tokenizers gives the file with `add_special_tokens=False`: a special token is cut out
 where it is allowed, as Hugging Face cuts its added tokens, those the file marks `normalized` out of the stretches the
-others leave, and read as text where it is not, as Hugging Face's `encode_special_tokens` reads it. The tokens a
-post-processor adds under `add_special_tokens`, such as Llama 3's `<|begin_of_text|>`, are the caller's to add. A file
-whose SHA-256 is one of the four pinned tokenizer.json files' takes its pattern's shipped report, and any other file has
-the report decided when it is read. An encoding read so pickles by its path.
+others leave, and read as text where it is not, as Hugging Face's `encode_special_tokens` reads it. An added token that
+is not special, such as the `<think>` of SmolLM3's and GLM-4.5's files, is cut out by every call, `encode_ordinary()`
+and a stream among them, as Hugging Face cuts it whatever `encode_special_tokens` says, in the same two passes. It is no
+special token: `special_tokens_set` and `allowed_special` and `disallowed_special` name special tokens alone, and
+`decode_single_token_bytes()` and `encode_single_token()` read an added token's id as its spelling and back. A file in
+which an added token that is not special overlaps a special token of its pass is refused, as
+[design.md](https://github.com/nnidhogg/matisse/blob/master/docs/design.md) says. The tokens a post-processor adds under
+`add_special_tokens`, such as Llama 3's `<|begin_of_text|>`, are the caller's to add. A file whose SHA-256 is one of the
+four pinned tokenizer.json files' takes its pattern's shipped report, and any other file has the report decided when it
+is read. An encoding read so pickles by its path.
 
 ## **Certifying a merge table without a pre-tokenizer**
 
@@ -626,9 +632,17 @@ without them.
   vendors' digests as well; on the models among 48 seeded small ones Hugging Face tokenizers builds and saves that the
   reader takes, at least half, with the whole-piece lookup on and off and up to four special added tokens, each
   normalized or not, on 200 seeded texts each, special tokens cut out and as text; on an added token under every
-  combination of its five flags, cut out as Hugging Face cuts it or refused naming the flag; and the encoding's name,
-  special tokens, report and pickling, a file of the bytes alone, and the refusals, each the loader's message, a
-  template that repeats a text and a looked-up entry of a special token among them.
+  combination of its five flags, cut out as Hugging Face cuts it or refused naming the flag or the special token it
+  overlaps; and the encoding's name, special tokens, report and pickling, a file of the bytes alone, and the refusals,
+  each the loader's message, a template that repeats a text and a looked-up entry of an added token among them.
+- **test_added_tokens.py** holds `load_tokenizer_json()` on added tokens, which needs no Hugging Face package, to a
+  reference that cuts them by explicit passes over the text as Hugging Face's added vocabulary does, the stretches
+  between them held to the encoding of the same file without its added tokens: on the models among 48 seeded small ones
+  the tests write that the reader takes, at least a third, with two to six added tokens over letters, marks, the space
+  and a code point of two bytes, each special or not and normalized or not, on 40 seeded texts each, through every
+  encoding call with every subset of the special tokens allowed, `encode_ordinary()` and a stream pushed in two parts at
+  every place; an added token's id decoded and read as no special token; and the refusal of one that overlaps a special
+  token of its pass.
 - **test_merges.py** holds `validate_merges()` to Hugging Face tokenizers: on six written tables over three letters at
   every window of up to three bytes, each verdict to the covering tokens Hugging Face gives every string up to the
   length past which no refutation is needed and each refutation to Hugging Face's tokens of it, and on GPT-2's pinned

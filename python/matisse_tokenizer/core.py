@@ -1,12 +1,13 @@
 """Encoding, tiktoken's interface over matisse's encoder: the ids of a text under a rank file and a pattern matisse
 describes, held to tiktoken's on every call tiktoken offers that matisse_tokenizer offers too.
 
-An Encoding holds one matisse encoder, built with no special token allowed. A call that allows special tokens cuts the
-text at their spellings here, as matisse's encoder cuts at those it is built with: from the end of each, the earliest
-next one, the longest among those that begin at one byte, the special tokens a tokenizer.json marks normalized cut out
-of the stretches the others leave, as Hugging Face cuts them. Each stretch between them is encoded as a complete input
-and each special token emits its id, which is the encoding matisse's encoder gives with those tokens allowed, so that
-any set of special tokens is served by the one encoder. A thread keeps a piece cache of its own across its calls, which
+An Encoding holds one matisse encoder, built with no special token allowed, which cuts a tokenizer.json's added tokens
+that are not special out of every text itself. A call that allows special tokens cuts the text at their spellings and
+the added tokens' here, as matisse's encoder cuts at those it is built with: from the end of each, the earliest next
+one, the longest among those that begin at one byte, the tokens a tokenizer.json marks normalized cut out of the
+stretches the others leave, as Hugging Face cuts them. Each stretch between them is encoded as a complete input and each
+token cut out emits its id, which is the encoding matisse's encoder gives with those special tokens allowed, so that any
+set of special tokens is served by the one encoder. A thread keeps a piece cache of its own across its calls, which
 never changes an id. The checks tiktoken makes in Python, the disallowed special tokens and the lone surrogates, are
 made here as tiktoken makes them.
 """
@@ -257,7 +258,9 @@ class Encoding:
         self._tokenizer_json: str | None = None
         self._ranks: dict[bytes, int] | None = None
         self._definition = definition
-        self._normalized = frozenset(definition.normalized_specials)
+        self._added = dict(definition.added)
+        self._normalized = frozenset(definition.normalized)
+        self._cut_tokens = self._added | self._special_tokens
         by_id = sorted(self._special_tokens.items(), key=lambda item: item[1])
 
         ordinary = self._definition.ordinary_count
@@ -275,7 +278,9 @@ class Encoding:
                     f"the special token {shorter!r} begins the special token {longer!r}: tiktoken chooses between two "
                     f"such spellings at one place in the order of its table, which matisse does not follow"
                 )
-        self.max_token_value = max(ordinary - 1, max(self._special_tokens.values(), default=0))
+        self.max_token_value = max(
+            ordinary - 1, max(self._special_tokens.values(), default=0), max(self._added.values(), default=0)
+        )
         self._special_token_values = set(self._special_tokens.values())
 
         self._report_shipped = shipped
@@ -556,7 +561,7 @@ class Encoding:
         )
 
     def encode_single_token(self, text_or_bytes: str | bytes) -> int:
-        """Returns the id of the one token a text or its bytes spell, ordinary or special.
+        """Returns the id of the one token a text or its bytes spell, ordinary, special or added.
 
         Args:
             text_or_bytes: The text or its bytes.
@@ -575,7 +580,7 @@ class Encoding:
         if token is not None:
             return token
         try:
-            special = self._special_tokens.get(text_or_bytes.decode("utf-8"))
+            special = self._cut_tokens.get(text_or_bytes.decode("utf-8"))
         except UnicodeDecodeError:
             special = None
         if special is None:
@@ -966,23 +971,25 @@ class Encoding:
         return cache
 
     def _split(self, text: str, allowed: frozenset[str]) -> tuple[list[str], list[int]]:
-        """Cuts a text at the spellings of the allowed special tokens, as matisse's encoder cuts at those it allows:
-        from the end of each, the earliest next one, the longest among those that begin at one byte, the special tokens
-        a tokenizer.json marks normalized cut out of the stretches the others leave.
+        """Cuts a text at the spellings of the allowed special tokens and of the added tokens, as matisse's encoder
+        cuts at those it allows and its added tokens: from the end of each, the earliest next one, the longest among
+        those that begin at one byte, the tokens a tokenizer.json marks normalized cut out of the stretches the others
+        leave. With none allowed the text is left whole, and the encoder cuts the added tokens out of it.
 
         Args:
             text: The text.
             allowed: The spellings allowed, special tokens of the encoding.
 
         Returns:
-            The stretches between the special tokens, one more than the special tokens, and the special tokens' ids.
+            The stretches between the tokens cut out, one more than the tokens, and the tokens' ids.
         """
         if not allowed:
             return [text], []
-        marked = allowed & self._normalized
+        tokens = allowed.union(self._added)
+        marked = tokens & self._normalized
         if not marked:
-            return self._cut(text, allowed)
-        outer, unmarked = self._cut(text, allowed - marked)
+            return self._cut(text, tokens)
+        outer, unmarked = self._cut(text, tokens - marked)
         stretches = []
         specials = []
         for index, stretch in enumerate(outer):
@@ -993,15 +1000,15 @@ class Encoding:
         return stretches, specials
 
     def _cut(self, text: str, tokens: frozenset[str]) -> tuple[list[str], list[int]]:
-        """Cuts a text at the spellings of special tokens in one pass: from the end of each, the earliest next one, the
-        longest among those that begin at one byte.
+        """Cuts a text at the spellings of special or added tokens in one pass: from the end of each, the earliest next
+        one, the longest among those that begin at one byte.
 
         Args:
             text: The text.
-            tokens: The spellings, special tokens of the encoding.
+            tokens: The spellings, special or added tokens of the encoding.
 
         Returns:
-            The stretches between the special tokens, one more than the special tokens, and the special tokens' ids.
+            The stretches between the tokens, one more than the tokens, and the tokens' ids.
         """
         if not tokens:
             return [text], []
@@ -1010,7 +1017,7 @@ class Encoding:
         start = 0
         for match in _allowed_regex(tokens).finditer(text):
             stretches.append(text[start : match.start()])
-            specials.append(self._special_tokens[match.group()])
+            specials.append(self._cut_tokens[match.group()])
             start = match.end()
         stretches.append(text[start:])
         return stretches, specials

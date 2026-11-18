@@ -266,7 +266,8 @@ def load_tokenizer_json(path: str | os.PathLike[str]) -> core.Encoding:
     the Hugging Face Hub, which carry Llama 3's pattern; no tokenizer.json is read under cl100k_base's, which Hugging
     Face's engine reads otherwise than tiktoken. Its ids are those Hugging Face tokenizers gives the file with
     add_special_tokens false, a special token's spelling cut out where a call allows it, as tiktoken's calls allow one,
-    and those the file marks normalized cut out of the stretches the others leave, as Hugging Face cuts them. A file
+    an added token that is not special cut out by every call, and those the file marks normalized cut out of the
+    stretches the others leave, as Hugging Face cuts them. A file
     whose SHA-256 is a pinned tokenizer.json's takes the shipped report; any other has its pattern's report decided when
     it is read.
 

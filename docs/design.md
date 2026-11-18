@@ -422,45 +422,51 @@ tiktoken shipped it before its possessive rewrite, which is Llama 3's pattern, s
 fixture that Hugging Face ran on, its ids of Xenova's file are tiktoken's cl100k ids.
 
 The vocabulary's spellings and the merges' parts are read with GPT-2's byte map undone, as the ByteLevel maps a text's
-bytes before the model reads them. The `added_tokens` marked special become the special tokens, by id ascending, and the
-ordinary tokens are the vocabulary's other entries, their ids dense from zero: GPT-2's `<|endoftext|>` stands in its
-vocabulary at 50256 and leaves the ordinary tokens as a special token, the special tokens of Xenova's conversions stand
-in their vocabularies above the ordinary ids, and Llama 3's stand in its added tokens alone. Hugging Face reads no added
-token's own id but gives it one, in the file's order: its id in the vocabulary when its spelling is there, and otherwise
-the vocabulary's size and the number of such tokens before it. The reader refuses a special token whose id is another,
-naming the id Hugging Face gives it, so that every special token stands at Hugging Face's id. The ids are those Hugging
-Face's `encode()` gives with `add_special_tokens` false. A post-processor is taken when it adds tokens only under
-`add_special_tokens`: ByteLevel, which moves offsets alone, a TemplateProcessing whose template of a single text holds
-the text once, as Llama 3's file adds its `<|begin_of_text|>` with one, or a Sequence of the two, and a caller that
-wants such a token adds its id, as [limits.md](limits.md) says of every beginning-of-sequence token. Hugging Face writes
-a text's ids once for every sequence of the template, special tokens added or not, so that a template `$A $A` writes
-them twice, and the reader refuses a template that holds the sequence A more than once or not at all.
+bytes before the model reads them. The `added_tokens` marked special become the special tokens, by id ascending, the
+others the added tokens of `Definition::added`, by id ascending too, and the ordinary tokens are the vocabulary's
+entries but those of an added token, their ids dense from zero: GPT-2's `<|endoftext|>` stands in its vocabulary at
+50256 and leaves the ordinary tokens as a special token, the special tokens of Xenova's conversions stand in their
+vocabularies above the ordinary ids, and Llama 3's stand in its added tokens alone. Hugging Face reads no added token's
+own id but gives it one, in the file's order, special or not: its id in the vocabulary when its spelling is there, and
+otherwise the vocabulary's size and the number of such tokens before it. The reader refuses an added token whose id is
+another, naming the id Hugging Face gives it, so that every added token stands at Hugging Face's id. The ids are those
+Hugging Face's `encode()` gives with `add_special_tokens` false. A post-processor is taken when it adds tokens only
+under `add_special_tokens`: ByteLevel, which moves offsets alone, a TemplateProcessing whose template of a single text
+holds the text once, as Llama 3's file adds its `<|begin_of_text|>` with one, or a Sequence of the two, and a caller
+that wants such a token adds its id, as [limits.md](limits.md) says of every beginning-of-sequence token. Hugging Face
+writes a text's ids once for every sequence of the template, special tokens added or not, so that a template `$A $A`
+writes them twice, and the reader refuses a template that holds the sequence A more than once or not at all.
 
-Hugging Face cuts its added tokens out of a text before the pre-tokenizer reads it, in two passes whatever the
-normalizer: first those whose `normalized` is false, the earliest occurrence first and the longest of those that begin
-at one byte, then those whose `normalized` is true, in the same way, out of each stretch the first pass leaves. The mark
-therefore decides between two spellings that overlap: with ab marked and bc not, abc is a and the token bc, where one
-pass would cut ab and leave c. `Special_token::normalized` carries the mark, false when the file gives none, and the
-`Encoder`, the stream and the Python package cut in the same two passes among the special tokens allowed. A rank file's
-special tokens are all unmarked, so that their one pass is tiktoken's on the vendors' rank files, where no special
-token's spelling begins another's. With `ignore_merges` true Hugging Face looks a piece up in the whole vocabulary,
-where the definition looks up the ordinary tokens alone, so a piece that spells a special token's entry would be that
-token's id even as ordinary text, as the piece ` PAD` is under an entry `ĠPAD` that is also an added token. The reader
-therefore refuses a vocabulary entry with a special token's id when `ignore_merges` is true. Without it no piece reaches
-such an entry but by a merge that forms it, which the encoder refuses, naming the merge.
+Hugging Face cuts its added tokens out of a text before the pre-tokenizer reads it, special or not, in two passes
+whatever the normalizer: first those whose `normalized` is false, the earliest occurrence first and the longest of those
+that begin at one byte, then those whose `normalized` is true, in the same way, out of each stretch the first pass
+leaves. The mark therefore decides between two spellings that overlap: with ab marked and bc not, abc is a and the token
+bc, where one pass would cut ab and leave c. `Special_token::normalized` carries the mark, false when the file gives
+none, and the `Encoder`, the stream and the Python package cut in the same two passes among the special tokens allowed
+and the added tokens, which every encoding cuts out whatever is allowed. A rank file's special tokens are all unmarked,
+so that their one pass is tiktoken's on the vendors' rank files, where no special token's spelling begins another's. A
+special token that is not allowed is text, absent from the search, where Hugging Face with `encode_special_tokens` set
+finds it and skips it once its scan has passed the occurrence, so that an added token overlapping it is not found there.
+The two agree when no added token's spelling overlaps a special token's of the same pass, one holding the other or a
+proper suffix of one being a proper prefix of the other, since an occurrence of one then never shares a byte with an
+occurrence of the other, and the reader refuses a file in which a pair overlaps, naming both. With `ignore_merges` true
+Hugging Face looks a piece up in the whole vocabulary, where the definition looks up the ordinary tokens alone, so a
+piece that spells an added token's entry would be that token's id even as ordinary text, as the piece ` PAD` is under an
+entry `ĠPAD` that is also an added token. The reader therefore refuses a vocabulary entry with an added token's id when
+`ignore_merges` is true. Without it no piece reaches such an entry but by a merge that forms it, which the encoder
+refuses, naming the merge.
 
 The reader refuses, naming the member by its path from the root, such as `pre_tokenizer.pretokenizers[1].use_regex`,
 what it holds and what the reader takes there: a model other than BPE, dropout, a continuing-subword prefix, an
 end-of-word suffix or byte fallback; a normalizer, truncation or padding other than null; any other pre-tokenizer or
 pattern, the empty pattern among them, which splits a text into its characters, and any other post-processor; an added
-token that is not special, since Hugging Face matches every added token in the text before its pre-tokenizer, or that
-strips white space or matches single words, or whose `normalized` is no boolean; ordinary ids that are not dense from
-zero, an empty token, two tokens with one spelling, a character the byte map does not carry, a merge that is not two
-parts, and a pair listed twice. The model's `unk_token` is not read: Hugging Face reads it only for a character its
-vocabulary does not hold, which it drops when the model names none, and the encoder and `validate_merges()` refuse a
-definition in which a byte is no token. `tokenizer_json_spelling(path)` returns the spelling a file's pre-tokenizer
-runs, by the same recognition, for a caller that finds the tokenizer library by the file, as `matisse-validate` does
-through lookup.
+token that strips white space or matches single words, whose `normalized` is no boolean, or that is not special and
+overlaps a special token of its pass; ordinary ids that are not dense from zero, an empty token, two tokens with one
+spelling, a character the byte map does not carry, a merge that is not two parts, and a pair listed twice. The model's
+`unk_token` is not read: Hugging Face reads it only for a character its vocabulary does not hold, which it drops when
+the model names none, and the encoder and `validate_merges()` refuse a definition in which a byte is no token.
+`tokenizer_json_spelling(path)` returns the spelling a file's pre-tokenizer runs, by the same recognition, for a caller
+that finds the tokenizer library by the file, as `matisse-validate` does through lookup.
 
 load's tests hold every recognition and refusal on small files the tests write. The tokenizer libraries' tests read the
 pinned tokenizer.json files: GPT-2's under `gpt2::spelling()` holds encoder.json's tokens but `<|endoftext|>`,
@@ -738,39 +744,41 @@ seeded texts, and on four threads each keeping a cache of its own, to `encode()`
 The constructor of `encode::Encoder` takes the report `validate()` decided of the pattern, as `supply()` takes it, and
 keeps the inventory's window table and right context. It segments by the pattern the report holds, so a definition
 without a pre-tokenizer has no encoder, and its cuts are the windows `validate_merges()` certifies of its merge table.
-It refuses an `allowed` spelling that is not one of the definition's special tokens. The names follow munch's
-`core::Lexer`, whose `tokenize_all()`, `chunk_boundaries()` and `tokenize_all_parallel()` are `encode()`,
-`chunk_boundaries()` and `encode_parallel()` here.
+It refuses an `allowed` spelling that is not one of the definition's special tokens. The definition's added tokens are
+cut out whatever is allowed. The names follow munch's `core::Lexer`, whose `tokenize_all()`, `chunk_boundaries()` and
+`tokenize_all_parallel()` are `encode()`, `chunk_boundaries()` and `encode_parallel()` here.
 
-`encode()` is the sequential encoding. The text is split at every occurrence of an allowed special token, the earliest
-first and the longest of those that begin at one byte, which emits its id, the tokens a tokenizer.json marks
-`normalized` split out of the stretches the others leave, as Hugging Face cuts them. Each stretch between them is
-segmented by the `Segmenter` as a complete input, and every piece is then looked up whole where the definition's
-whole-piece lookup says so and otherwise merged alone by its merge rule. Special tokens not allowed are ordinary text.
-On the vendors' rank files and GPT-2's encoder.json and vocab.bpe, whose special tokens are unmarked, the encoding is
-tiktoken's `encode()` with that `allowed_special` and an empty `disallowed_special`, and encoder.py's behavior when none
-is allowed. tiktoken leaves the choice between allowed spellings that begin at one byte to the order of its table, and
-no allowed spelling begins another on the pinned vendor definitions. `decode()` spells each ordinary id's bytes and each
-special id's spelling as raw bytes, not checked to be UTF-8, since a run of ids cut inside a code point spells bytes
-that are not.
+`encode()` is the sequential encoding. The text is split at every occurrence of an allowed special token or an added
+token, the earliest first and the longest of those that begin at one byte, which emits its id, the tokens a
+tokenizer.json marks `normalized` split out of the stretches the others leave, as Hugging Face cuts them. A
+`Cut_finder`, built with the encoder, finds them: a `Spelling_finder` for each pass, a leftmost-longest Aho-Corasick
+automaton over the pass's spellings, which reads the text once however many tokens it holds, Whisper's 1,501 added
+tokens or o200k_harmony's 1,091 special tokens allowed alike. Each stretch between them is segmented by the `Segmenter`
+as a complete input, and every piece is then looked up whole where the definition's whole-piece lookup says so and
+otherwise merged alone by its merge rule. Special tokens not allowed are ordinary text. On the vendors' rank files and
+GPT-2's encoder.json and vocab.bpe, whose special tokens are unmarked, the encoding is tiktoken's `encode()` with that
+`allowed_special` and an empty `disallowed_special`, and encoder.py's behavior when none is allowed. tiktoken leaves the
+choice between allowed spellings that begin at one byte to the order of its table, and no allowed spelling begins
+another on the pinned vendor definitions. `decode()` spells each ordinary id's bytes and each special or added id's
+spelling as raw bytes, not checked to be UTF-8, since a run of ids cut inside a code point spells bytes that are not.
 
 `chunk_boundaries()` aims for `chunks` pieces of equal size, as `core::Lexer`'s does. Each interior boundary is the
 first cut at or after the later of its equal-division target and one past the previous boundary, and a target with no
 cut after it ends the walk. A cut is an anchor, a position `t + o` for an occurrence at `t`, inside one stretch, of a
 window the table certifies at origin `o`, standing at least the width less one code points after the previous boundary.
 The occurrence certifying it then begins in the chunk the cut ends, as the splice needs. An anchor stands as far after
-its stretch's start as well, as the Python reference spaces its first cut from the text's start. A cut is also where an
-allowed special token begins or ends, a cut of its own. The spacing is the Python reference's, and it leaves out an
-anchor that stands closer than that to the previous boundary even when its occurrence begins after it. `Window_index`
-holds the table's windows by their class strings and finds the least anchor of a stretch at or after a byte, classing
-the text in blocks of 256 bytes from there, so that a walk reads the text near its target and no more.
+its stretch's start as well, as the Python reference spaces its first cut from the text's start. A cut is also where a
+token cut out begins or ends, a cut of its own. The spacing is the Python reference's, and it leaves out an anchor that
+stands closer than that to the previous boundary even when its occurrence begins after it. `Window_index` holds the
+table's windows by their class strings and finds the least anchor of a stretch at or after a byte, classing the text in
+blocks of 256 bytes from there, so that a walk reads the text near its target and no more.
 
-`encode_parallel()` finds the allowed special tokens once and gives each chunk to a worker, one `std::jthread` per chunk
-beyond the last, which runs on the calling thread, as munch's `tokenize_all_parallel()` does. A worker segments its
-chunk's stretches as `encode()` does, the last one followed by `right_context` further code points of the real text,
-read as a complete input there unless a special token or the text's end comes first. It keeps the pieces that end at or
-before its cut and merges them with a piece cache of its own. The ids of the chunks, concatenated, are the result, and
-an exception a worker throws is rethrown on the calling thread once every worker has joined.
+`encode_parallel()` finds the tokens cut out once and gives each chunk to a worker, one `std::jthread` per chunk beyond
+the last, which runs on the calling thread, as munch's `tokenize_all_parallel()` does. A worker segments its chunk's
+stretches as `encode()` does, the last one followed by `right_context` further code points of the real text, read as a
+complete input there unless a token cut out or the text's end comes first. It keeps the pieces that end at or before its
+cut and merges them with a piece cache of its own. The ids of the chunks, concatenated, are the result, and an exception
+a worker throws is rethrown on the calling thread once every worker has joined.
 
 There is no pool and no executor, and the caller chooses the chunk count. A pool is a question for later, to be settled
 by measurement. 24 workers encode enwik9 at 557.5 and 626.1 MiB/s under GPT-2 and cl100k in the fairness section of
@@ -782,19 +790,19 @@ the corpus probe asks for at most 32,768 chunks.
 
 `encode::Stream_encoder` encodes a text that arrives in parts. It is made from an `Encoder` it borrows, which must
 outlive it and not be moved while the stream reads it, so the constructor taking a temporary encoder is deleted, and it
-allows the encoder's special tokens. `push()` takes the next bytes and returns the ids that have become final, and
-`finish()` ends the text and returns the rest, after which the stream reads a new text. A push may end inside a UTF-8
-sequence or inside a special token's spelling that begins after the special tokens already cut out, and those bytes are
-held until a later push completes or breaks them, or `finish()` ends the text. A sequence that cannot be completed is
-refused as `classes_of()` refuses it.
+cuts out the encoder's tokens, the special tokens allowed and the added ones. `push()` takes the next bytes and returns
+the ids that have become final, and `finish()` ends the text and returns the rest, after which the stream reads a new
+text. A push may end inside a UTF-8 sequence or inside the spelling of a token cut out that begins after the tokens
+already cut out, and those bytes are held until a later push completes or breaks them, or `finish()` ends the text. A
+sequence that cannot be completed is refused as `classes_of()` refuses it.
 
 The stream claims one thing. After every push the ids it has returned are a prefix of `encode()` of the whole text,
 whatever the rest of the text turns out to be, and after `finish()` they are `encode()` of it. What a push returns is
 the longest such prefix, the greatest stable prefix of Dalirrooyfard and Ye's online tokenization, with three
 exceptions.
 
-- While the bytes read end in a proper prefix of an allowed spelling that begins after the special tokens already cut
-  out, those bytes are held and not classed, as their online special-token segmentation holds them, and so is an
+- While the bytes read end in a proper prefix of the spelling of a token cut out that begins after the tokens already
+  cut out, those bytes are held and not classed, as their online special-token segmentation holds them, and so is an
   occurrence of a token marked `normalized` inside which such a prefix of an unmarked spelling begins, since that
   spelling, completed, is cut out first. A push then returns the longest prefix final for the bytes before them, and the
   ids can lag by more than the held bytes: a word before a held `<` stays an open piece when `<|endoftext|>` is allowed.
@@ -809,24 +817,25 @@ bytes and its piece cache to itself and reads the encoder through `const` access
 ### **What the encoder builds for a stream**
 
 The encoder builds what a stream reads once, beside the `Segmenter`: the class table of the pattern's alphabet, the
-split verifier M of `split_verifier()` as a `Verifier_table`, the ids of the ordinary tokens in the order of their
-spellings, and, where the definition looks pieces up whole, the tokens of two or more bytes that the merge does not form
-from their own bytes, Llama 3's 588. The `Verifier_table` is a flat array of M's steps by state, class and mark, with
-the states that accept and the dead ends, the accepting states with no move. Building these adds 9, 36, 69 and 49
-milliseconds to building GPT-2's, cl100k's, o200k's and Llama 3's encoders, and a stream is then made in about ten
-nanoseconds. A step of the table returns a state, `no_state` where M has no move, rather than an empty `std::optional`.
-GCC 13 returns an optional through a byte and a word stored apart and read back as one word, which stalls every step.
+split verifier M of `split_verifier()` as a `Verifier_table`, the `Cut_finder` of the tokens cut out, the ids of the
+ordinary tokens in the order of their spellings, and, where the definition looks pieces up whole, the tokens of two or
+more bytes that the merge does not form from their own bytes, Llama 3's 588. The `Verifier_table` is a flat array of M's
+steps by state, class and mark, with the states that accept and the dead ends, the accepting states with no move.
+Building these adds 9, 36, 69 and 49 milliseconds to building GPT-2's, cl100k's, o200k's and Llama 3's encoders, and a
+stream is then made in about ten nanoseconds. A step of the table returns a state, `no_state` where M has no move,
+rather than an empty `std::optional`. GCC 13 returns an optional through a byte and a word stored apart and read back as
+one word, which stalls every step.
 
 ### **The three layers**
 
 The stream has three layers, each exact at its level.
 
-The first cuts the special tokens. An occurrence of an allowed spelling, the earliest and the longest at its byte as
-`encode()` finds it, is committed once no proper prefix of an allowed spelling begins at or before it in the bytes read
-after the special tokens already cut out, and that of a token marked `normalized` once no such prefix of an unmarked
-spelling begins inside it either, since an unmarked token is cut out first. The stretches between special tokens are
-then `encode()`'s on every completion of the text, and only the whole code points before the earliest such prefix reach
-the second layer.
+The first cuts the tokens cut out, the allowed special tokens and the added ones. An occurrence of one, the earliest and
+the longest at its byte as `encode()` finds it, is committed once no proper prefix of such a spelling begins at or
+before it in the bytes read after the tokens already cut out, and that of a token marked `normalized` once no such
+prefix of an unmarked spelling begins inside it either, since an unmarked token is cut out first. The stretches between
+those tokens are then `encode()`'s on every completion of the text, and only the whole code points before the earliest
+such prefix reach the second layer.
 
 The second keeps the live runs of M over the stretch, a `Live_runs`. A run is a path of M over a marking of the code
 points read, and since every state of M is reachable and reaches acceptance, the runs are exactly the restrictions of
@@ -1069,8 +1078,8 @@ reads, `matisse_gpt2_fuzzer` to the encoder.json and the vocab.bpe `read_gpt2()`
 byte, which no encoder.json holds, and `matisse_tokenizer_json_fuzzer` to the tokenizer.json `read_tokenizer_json()`
 reads under the spelling `tokenizer_json_spelling()` finds. A `std::invalid_argument` is the answer, and a definition
 read is held to what its reader promises: the merge rule and the lookup, tokens none empty and none spelled twice, under
-GPT-2 and a tokenizer.json no pair listed twice, and a tokenizer.json's special tokens past every ordinary id and
-refused under any other spelling.
+GPT-2 and a tokenizer.json no pair listed twice, and a tokenizer.json's special and added tokens past every ordinary id
+and refused under any other spelling.
 
 `matisse_encoder_fuzzer` feeds arbitrary well-formed UTF-8 to the encoder, each maximal ill-formed subpart of the input
 replaced by U+FFFD. It asserts that `encode_parallel()` equals `encode()` at a chunk count drawn from the input, from

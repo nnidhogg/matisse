@@ -357,6 +357,163 @@ std::vector<Span> special_spans(const std::string_view text, const std::vector<s
 }
 
 /**
+ * @brief Returns the occurrences of the tokens cut out of a text by brute force, in Hugging Face's two passes, as the
+ *        design states them: those without the mark `normalized` cut out of the whole text, at every byte from the
+ *        front the longest that begins there, the search going on after it, then those with the mark out of each
+ *        stretch the first pass leaves, in the same way.
+ * @param text The text.
+ * @param tokens The tokens cut out.
+ * @return Each occurrence with the index of its token, ascending.
+ */
+std::vector<std::pair<Span, std::size_t>> cut_spans(
+        const std::string_view text, const std::vector<Special_token>& tokens)
+{
+    // One pass over a stretch, of the tokens with the mark or without it.
+    const auto pass{[&](const std::size_t begin, const std::size_t end, const bool normalized) {
+        std::vector<std::pair<Span, std::size_t>> found{};
+
+        const auto stretch{text.substr(0, end)};
+
+        for (auto at{begin}; at < end;)
+        {
+            std::optional<std::size_t> longest{};
+
+            for (std::size_t index{0}; index < tokens.size(); ++index)
+            {
+                const auto& spelling{tokens[index].spelling};
+
+                const auto longer{!longest || spelling.size() > tokens[*longest].spelling.size()};
+
+                if (tokens[index].normalized == normalized && stretch.substr(at).starts_with(spelling) && longer)
+                {
+                    longest = index;
+                }
+            }
+
+            if (!longest)
+            {
+                ++at;
+
+                continue;
+            }
+
+            const auto length{tokens[*longest].spelling.size()};
+
+            found.push_back({{.begin = at, .end = at + length}, *longest});
+
+            at += length;
+        }
+
+        return found;
+    }};
+
+    std::vector<std::pair<Span, std::size_t>> found{};
+
+    std::size_t begin{0};
+
+    for (const auto& occurrence : pass(0, text.size(), false))
+    {
+        const auto inner{pass(begin, occurrence.first.begin, true)};
+
+        found.insert(found.end(), inner.begin(), inner.end());
+
+        found.push_back(occurrence);
+
+        begin = occurrence.first.end;
+    }
+
+    const auto last{pass(begin, text.size(), true)};
+
+    found.insert(found.end(), last.begin(), last.end());
+
+    return found;
+}
+
+/**
+ * @brief Returns the ids of a text by brute force: the tokens cut out as cut_spans() cuts them, each emitting its id,
+ *        and each stretch between them segmented and merged with no cache.
+ * @param definition The definition.
+ * @param tokens The tokens cut out, the allowed special tokens and the added ones.
+ * @param text The text.
+ * @return The ids.
+ */
+std::vector<Token_id_t> reference_ids(
+        const Definition& definition, const std::vector<Special_token>& tokens, const std::string_view text)
+{
+    std::vector<Token_id_t> ids{};
+
+    std::size_t start{0};
+
+    const auto append_stretch{[&](const std::size_t end) {
+        const auto stretch{uncached_ids(definition, text.substr(start, end - start))};
+
+        ids.insert(ids.end(), stretch.begin(), stretch.end());
+    }};
+
+    for (const auto& [span, token] : cut_spans(text, tokens))
+    {
+        append_stretch(span.begin);
+
+        ids.push_back(tokens[token].id);
+
+        start = span.end;
+    }
+
+    append_stretch(text.size());
+
+    return ids;
+}
+
+/**
+ * @brief Expects a stream to give a text's ids, pushed in two parts at every byte and then a byte at a time, every id
+ *        returned a prefix of them after each push.
+ * @param encoder The encoder.
+ * @param text The text.
+ * @param expected The ids.
+ */
+void expect_streamed(const Encoder& encoder, const std::string_view text, const std::vector<Token_id_t>& expected)
+{
+    const auto streamed_in{[&](const std::vector<std::string_view>& parts) {
+        Stream_encoder stream{encoder};
+
+        std::vector<Token_id_t> streamed{};
+
+        for (const auto part : parts)
+        {
+            const auto ids{stream.push(part)};
+
+            streamed.insert(streamed.end(), ids.begin(), ids.end());
+
+            const auto final_so_far{std::ranges::mismatch(streamed, expected).in1 == streamed.end()};
+
+            EXPECT_TRUE(final_so_far) << text << " after a part " << part;
+        }
+
+        const auto rest{stream.finish()};
+
+        streamed.insert(streamed.end(), rest.begin(), rest.end());
+
+        return streamed;
+    }};
+
+    for (std::size_t split{0}; split <= text.size(); ++split)
+    {
+        const auto streamed{streamed_in({text.substr(0, split), text.substr(split)})};
+
+        EXPECT_EQ(streamed, expected) << text << " split at " << split;
+    }
+
+    std::vector<std::string_view> bytes{};
+
+    for (std::size_t at{0}; at < text.size(); ++at)
+    {
+        bytes.push_back(text.substr(at, 1));
+    }
+
+    EXPECT_EQ(streamed_in(bytes), expected) << text << " a byte at a time";
+}
+
+/**
  * @brief Returns the stretches of a text between its special tokens.
  * @param text The text.
  * @param spans The occurrences of the allowed special tokens.
@@ -999,6 +1156,164 @@ TEST(Encoder_test, Special_tokens_marked_normalized_are_cut_out_of_the_stretches
             ASSERT_EQ(streamed, expected) << text << " in pushes of " << push;
         }
     }
+}
+
+TEST(Encoder_test, Added_tokens_are_cut_out_whatever_is_allowed_as_two_passes_by_brute_force_cut_them_however_encoded)
+{
+    // Spellings over a few letters, marks, a space and a code point of two bytes, so that they overlap, one begins
+    // another and one ends inside another's, and the stretches between them hold pieces the pattern segments.
+    constexpr std::array<std::string_view, 7> pieces{"a", "b", "<", ">", " ", "é", "!"};
+
+    std::mt19937 random{53};
+
+    std::uniform_int_distribution<std::size_t> piece{0, pieces.size() - 1};
+
+    std::uniform_int_distribution<std::size_t> length{1, 3};
+
+    std::bernoulli_distribution marked{0.5};
+
+    std::size_t compared{0};
+
+    for (std::size_t model{0}; model < 40; ++model)
+    {
+        auto definition{test_definition()};
+
+        definition.specials.clear();
+
+        auto next{static_cast<Token_id_t>(definition.spellings.size())};
+
+        std::set<std::string> spelled{};
+
+        const auto token_count{2 + model % 5};
+
+        for (std::size_t drawn{0}; drawn < token_count; ++drawn)
+        {
+            std::string spelling{};
+
+            for (auto left{length(random)}; left > 0; --left)
+            {
+                spelling += pieces[piece(random)];
+            }
+
+            if (!spelled.insert(spelling).second)
+            {
+                continue;
+            }
+
+            const Special_token token{.spelling = spelling, .id = next++, .normalized = marked(random)};
+
+            auto& kind{drawn % 2 == 0 ? definition.added : definition.specials};
+
+            kind.push_back(token);
+        }
+
+        std::vector<std::string> texts{};
+
+        for (std::size_t count{0}; count < 30; ++count)
+        {
+            std::string text{};
+
+            for (auto left{length(random) + length(random)}; left > 0; --left)
+            {
+                const auto fragment{piece(random)};
+
+                const auto& tokens{fragment % 2 == 0 ? definition.added : definition.specials};
+
+                const auto spelled_token{fragment < 4 && !tokens.empty()};
+
+                text += spelled_token ? tokens[fragment % tokens.size()].spelling : std::string{pieces[fragment]};
+            }
+
+            texts.push_back(std::move(text));
+        }
+
+        // Every subset of the special tokens allowed.
+        for (std::size_t subset{0}; subset < (1UZ << definition.specials.size()); ++subset)
+        {
+            std::vector<std::string> allowed{};
+
+            std::vector<Special_token> cut{};
+
+            for (const auto [index, special] : std::views::enumerate(definition.specials))
+            {
+                if ((subset >> index & 1U) != 0)
+                {
+                    allowed.push_back(special.spelling);
+
+                    cut.push_back(special);
+                }
+            }
+
+            cut.insert(cut.end(), definition.added.begin(), definition.added.end());
+
+            const auto encoder{encoder_of(definition, allowed)};
+
+            for (const auto& text : texts)
+            {
+                const auto expected{reference_ids(definition, cut, text)};
+
+                ASSERT_EQ(encoder.encode(text), expected) << text;
+                ASSERT_EQ(encoder.decode(expected), text);
+
+                for (const std::size_t chunks : {2UZ, 3UZ, text.size() + 1})
+                {
+                    ASSERT_EQ(encoder.encode_parallel(text, chunks), expected) << text << " in " << chunks;
+                }
+
+                expect_streamed(encoder, text, expected);
+
+                ++compared;
+            }
+        }
+    }
+
+    EXPECT_GE(compared, 3000U);
+}
+
+TEST(Encoder_test, An_added_token_is_refused_when_empty_not_utf_8_listed_twice_or_at_an_ordinary_token_s_id)
+{
+    const auto next{test_definition().specials.back().id + 1};
+
+    const auto end{test_definition().specials.front().id};
+
+    const std::vector<std::pair<std::vector<Special_token>, std::string>> refusals{
+            {{{.spelling = "", .id = next}}, std::format("the added token at id {} has an empty spelling", next)},
+            {{{.spelling = "\xA9X", .id = next}}, R"(the added token "\xA9X" is not UTF-8)"},
+            {{{.spelling = "<|end|>", .id = next}},
+             std::format(R"(the added token "<|end|>" is listed twice, with the ids {} and {})", end, next)},
+            {{{.spelling = "<t>", .id = next}, {.spelling = "<t>", .id = next + 1}},
+             std::format(R"(the added token "<t>" is listed twice, with the ids {} and {})", next, next + 1)},
+            {{{.spelling = "<t>", .id = Token_id_t{'a'}}},
+             std::format(R"(the added token "<t>" has the id {} of an ordinary token)", Token_id_t{'a'})}};
+
+    for (const auto& [added, expected] : refusals)
+    {
+        auto definition{test_definition()};
+
+        definition.added = added;
+
+        try
+        {
+            std::ignore = encoder_of(definition, {"<|end|>"});
+
+            ADD_FAILURE() << "Encoder took the added token " << added.front().spelling;
+        }
+        catch (const std::invalid_argument& refusal)
+        {
+            const std::string_view message{refusal.what()};
+
+            EXPECT_TRUE(message.contains(expected)) << message;
+        }
+    }
+
+    auto definition{test_definition()};
+
+    definition.added = {{.spelling = "<t>", .id = next}};
+
+    const auto encoder{encoder_of(definition)};
+
+    EXPECT_EQ(encoder.encode("a<t>"), (std::vector<Token_id_t>{Token_id_t{'a'}, next}));
+    EXPECT_EQ(encoder.decode(std::vector<Token_id_t>{next}), "<t>");
 }
 
 TEST(Encoder_test, Decode_refuses_an_id_that_is_neither_an_ordinary_nor_a_special_token_naming_it_and_its_index)

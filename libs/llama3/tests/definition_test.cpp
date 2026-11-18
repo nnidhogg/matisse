@@ -333,7 +333,7 @@ TEST(Definition_test, The_pinned_llama3_tokenizer_json_reads_as_the_rank_file_wi
     EXPECT_EQ(matisse::common::sha256(contents(*path)), llama3_tokenizer_json_digest);
     EXPECT_EQ(tokenizer_json_spelling(*path), matisse::llama3::spelling());
 
-    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials]{
+    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added]{
             read_tokenizer_json(*path, matisse::llama3::spelling())};
 
     // Llama 3's model sets ignore_merges, so a piece that is a token is that token, as tiktoken looks it up.
@@ -368,7 +368,7 @@ TEST(Definition_test, The_pinned_cl100k_tokenizer_json_reads_under_llama3_s_spel
 
     const auto cl100k{read_tiktoken(*ranks, {})};
 
-    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials]{
+    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added]{
             read_tokenizer_json(*path, matisse::llama3::spelling())};
 
     EXPECT_EQ(merge_rule, Merge_rule::pairs);

@@ -33,12 +33,12 @@ tables, and the runtime with its token ids, normalizers and special-token cuts.
 The version is 2.0.0, and matisse depends on munch 3.2.0, the release its submodule is pinned to. It loads GPT-2's
 encoder.json and vocab.bpe, tiktoken rank files and Hugging Face tokenizer.json files, and it encodes text under GPT-2,
 cl100k_base, o200k_base and Llama 3 sequentially, in parallel at certified cuts and as a stream, with the vendors'
-special tokens cut out where they are allowed, and decodes ids back to bytes; validate decides each pattern's certified
-windows and those of a byte-level merge table without a pre-tokenizer, and `matisse-validate` reports them for a rank
-file or a tokenizer.json. The ids are held to the vendors' on pinned vocabularies, fixtures and corpora, with the
-classes of code points pinned to Unicode 16.0.0, tiktoken's version. How the libraries fit together and the decisions
-behind them are in [docs/design.md](docs/design.md), how each is called is in [docs/usage.md](docs/usage.md), and what
-every call guarantees is in [docs/limits.md](docs/limits.md).
+special tokens cut out where they are allowed and a tokenizer.json's other added tokens cut out always, and decodes ids
+back to bytes; validate decides each pattern's certified windows and those of a byte-level merge table without a
+pre-tokenizer, and `matisse-validate` reports them for a rank file or a tokenizer.json. The ids are held to the vendors'
+on pinned vocabularies, fixtures and corpora, with the classes of code points pinned to Unicode 16.0.0, tiktoken's
+version. How the libraries fit together and the decisions behind them are in [docs/design.md](docs/design.md), how each
+is called is in [docs/usage.md](docs/usage.md), and what every call guarantees is in [docs/limits.md](docs/limits.md).
 
 ## **Libraries**
 
@@ -243,14 +243,14 @@ as munch puts `munch-audit` on its surface. The class tables are pinned to Unico
 whose class differs between the two versions, so the pin moves only in a major release.
 
 The classes the encoders are built from, `Merger`, `Backtracker`, `Join_table`, `Spelling_table`, `Token_trie`,
-`Window_index`, `Verifier_table` and `Live_runs`, and pretok's `automata` kit, which builds the verifier, are installed
-only because every header of a library lives under include, as munch keeps none under src; they serve the pipeline and
-may change in minor releases. So may the five accessors through which an `Encoder` serves the streaming encoder,
-`merger()`, `class_table()`, `verifier()`, `spellings_sorted()` and `unformed_sorted()`, the `serves()`, `find()` and
-`store()` through which a `Piece_cache` serves the encoders, validate's `json_string()` and `plural()`, which serve the
-renderings, and its `serialize()` and `deserialize()`, which serve the Python package. The corpus probe and the bench
-under `tools/probes` and the prose in `docs/` carry no compatibility promise, and performance numbers are measurements,
-not contracts.
+`Window_index`, `Verifier_table`, `Live_runs`, `Spelling_finder` and `Cut_finder`, and pretok's `automata` kit, which
+builds the verifier, are installed only because every header of a library lives under include, as munch keeps none under
+src; they serve the pipeline and may change in minor releases. So may the six accessors through which an `Encoder`
+serves the streaming encoder, `merger()`, `cuts()`, `class_table()`, `verifier()`, `spellings_sorted()` and
+`unformed_sorted()`, the `serves()`, `find()` and `store()` through which a `Piece_cache` serves the encoders,
+validate's `json_string()` and `plural()`, which serve the renderings, and its `serialize()` and `deserialize()`, which
+serve the Python package. The corpus probe and the bench under `tools/probes` and the prose in `docs/` carry no
+compatibility promise, and performance numbers are measurements, not contracts.
 
 **Targets and headers.** The surface includes how a consumer reaches it: the CMake targets `matisse::load`,
 `matisse::pretok`, `matisse::validate`, `matisse::encode`, `matisse::gpt2`, `matisse::cl100k`, `matisse::o200k`,
@@ -274,8 +274,8 @@ one is defined.
 
 **Errors.** A function refuses content it cannot take with `std::invalid_argument`, the message naming what it refuses,
 among them ill-formed UTF-8 at its byte offset, a definition the merge cannot take, a special token the definition does
-not hold, whose spelling is empty or whose id is an ordinary token's, two special tokens that share a spelling, a
-special token whose spelling is not UTF-8, a pattern that is not total and a piece cache made for another encoder.
+not hold, a special or added token whose spelling is empty or whose id is an ordinary token's, two of them that share a
+spelling, one whose spelling is not UTF-8, a pattern that is not total and a piece cache made for another encoder.
 `decode()` refuses an id that names no token with `std::out_of_range`, naming the id and its index, as munch's
 `Mode_lexer` refuses an index that names no mode. A file that cannot be read is refused with `std::runtime_error`, and a
 piece of 2^32 bytes or longer with `std::length_error` naming its length, a stream counting only the bytes of a piece

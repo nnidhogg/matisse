@@ -7,6 +7,7 @@
 #include <string_view>
 #include <tuple>
 #include <utility>
+#include <vector>
 
 #include "matisse/load/definition.hpp"
 #include "matisse/tools/fuzz/harness.hpp"
@@ -66,14 +67,20 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* const data, const std:
             require(inserted);
         }
 
-        require(std::ranges::is_sorted(definition.specials, {}, &Special_token::id));
+        const auto require_past_ordinary{[&definition](const std::vector<Special_token>& tokens) {
+            require(std::ranges::is_sorted(tokens, {}, &Special_token::id));
 
-        for (const auto& [text, id, normalized] : definition.specials)
-        {
-            require(!text.empty());
+            for (const auto& [text, id, normalized] : tokens)
+            {
+                require(!text.empty());
 
-            require(id >= definition.spellings.size());
-        }
+                require(id >= definition.spellings.size());
+            }
+        }};
+
+        require_past_ordinary(definition.specials);
+
+        require_past_ordinary(definition.added);
     }
     catch (const std::invalid_argument&)
     {}

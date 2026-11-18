@@ -61,6 +61,22 @@ using Member_t = std::optional<std::reference_wrapper<const hopper::json::Value>
 using Entries_t = std::vector<std::pair<std::string, Token_id_t>>;
 
 /**
+ * @brief The added tokens of a tokenizer.json as read: those marked special and the others, each by id ascending.
+ */
+struct Added_tokens
+{
+    /**
+     * @brief The added tokens marked special.
+     */
+    std::vector<Special_token> specials{};
+
+    /**
+     * @brief The added tokens that are not special.
+     */
+    std::vector<Special_token> added{};
+};
+
+/**
  * @brief The pre-tokenizer of a tokenizer.json as recognized: the published spelling of the pattern it runs, the member
  *        that spells it and what that member holds, as a refusal describes it.
  */
@@ -209,15 +225,15 @@ private:
     [[nodiscard]] const hopper::json::Object& vocabulary(const hopper::json::Object& model) const;
 
     /**
-     * @brief Returns the special tokens, the `added_tokens` all marked special, by id ascending, each with its
+     * @brief Returns the `added_tokens`, those marked special and the others, each by id ascending with its
      *        `normalized`, false when absent.
      * @param vocab The vocabulary's object.
-     * @return The special tokens.
-     * @throws std::invalid_argument If an added token is not special, strips white space, matches single words, is
-     *         empty, is not an object of a content and an id, has a `normalized` that is no boolean, or has another id
-     *         than Hugging Face gives it.
+     * @return The added tokens.
+     * @throws std::invalid_argument If an added token strips white space, matches single words, is empty, is not an
+     *         object of a content and an id, has a `normalized` that is no boolean or has another id than Hugging Face
+     *         gives it, or one that is not special overlaps a special token of its pass.
      */
-    [[nodiscard]] std::vector<Special_token> special_tokens(const hopper::json::Object& vocab) const;
+    [[nodiscard]] Added_tokens added_tokens(const hopper::json::Object& vocab) const;
 
     /**
      * @brief Refuses the file at a member that is not an id.
@@ -228,35 +244,48 @@ private:
     [[noreturn]] void refuse_id(std::string_view member, const Member_t& value) const;
 
     /**
-     * @brief Requires every special token to have the id Hugging Face gives an added token, which reads no added
-     *        token's own id: a token whose spelling is in the vocabulary gets its id there, and any other the
-     *        vocabulary's size and the number of such tokens before it, in the file's order.
-     * @param listed The special tokens in the file's order.
+     * @brief Requires every added token to have the id Hugging Face gives it, which reads no added token's own id: a
+     *        token whose spelling is in the vocabulary gets its id there, and any other the vocabulary's size and the
+     *        number of such tokens before it, in the file's order, special or not.
+     * @param listed The added tokens in the file's order.
      * @param vocab The vocabulary's object.
      * @throws std::invalid_argument If a token's id is another; the message names it and the id Hugging Face gives.
      */
     void require_assigned_ids(std::span<const Special_token> listed, const hopper::json::Object& vocab) const;
 
     /**
-     * @brief Requires no entry of the vocabulary to have a special token's id, for a model that looks a whole piece
-     *        up: Hugging Face looks a piece up in the whole vocabulary, so that a piece spelling such an entry is the
-     *        special token's id, where the definition looks up ordinary tokens alone.
-     * @param vocab The vocabulary's object.
-     * @param specials The special tokens, by id ascending.
-     * @throws std::invalid_argument If an entry has a special token's id; the message names the entry.
+     * @brief Requires no added token that is not special to overlap a special token of its pass, one spelling holding
+     *        the other or a proper suffix of one being a proper prefix of the other.
+     *
+     * Hugging Face finds a special token it reads as text and skips it only once its scan has passed the occurrence, so
+     * that an added token overlapping it is not found there, where matisse reads such a special token as text that the
+     * search does not hold. The two agree when no occurrence of one can share a byte with an occurrence of the other,
+     * which is when no such pair overlaps.
+     * @param tokens The added tokens.
+     * @throws std::invalid_argument If such a pair overlaps; the message names both.
      */
-    void require_ordinary_lookup(const hopper::json::Object& vocab, std::span<const Special_token> specials) const;
+    void require_apart(const Added_tokens& tokens) const;
 
     /**
-     * @brief Returns the ordinary tokens, the vocabulary's entries but the special tokens', placed by id.
+     * @brief Requires no entry of the vocabulary to have an added token's id, for a model that looks a whole piece up:
+     *        Hugging Face looks a piece up in the whole vocabulary, so that a piece spelling such an entry is the added
+     *        token's id, where the definition looks up ordinary tokens alone.
      * @param vocab The vocabulary's object.
-     * @param specials The special tokens, by id ascending.
+     * @param added_ids The added tokens' ids, ascending.
+     * @throws std::invalid_argument If an entry has an added token's id; the message names the entry.
+     */
+    void require_ordinary_lookup(const hopper::json::Object& vocab, std::span<const Token_id_t> added_ids) const;
+
+    /**
+     * @brief Returns the ordinary tokens, the vocabulary's entries but the added tokens', placed by id.
+     * @param vocab The vocabulary's object.
+     * @param added_ids The added tokens' ids, ascending.
      * @return The bytes of every ordinary token, by id.
      * @throws std::invalid_argument If a spelling is empty or holds a character the byte map does not carry, an id is
      *         no id, the ids are not dense from zero, or two tokens have one spelling.
      */
     [[nodiscard]] std::vector<std::string> ordinary(
-            const hopper::json::Object& vocab, std::span<const Special_token> specials) const;
+            const hopper::json::Object& vocab, std::span<const Token_id_t> added_ids) const;
 
     /**
      * @brief Refuses the file at a member that holds what the reader cannot read.
@@ -762,6 +791,59 @@ constexpr Byte_map_t byte_map{byte_map_of()};
     return bytes;
 }
 
+/**
+ * @brief Returns whether two spellings overlap: one holds the other, or a nonempty proper suffix of one is a prefix of
+ *        the other, so that an occurrence of each can share a byte.
+ * @param first The one spelling.
+ * @param second The other.
+ * @return True when they overlap.
+ */
+[[nodiscard]] bool overlap(const std::string_view first, const std::string_view second) noexcept
+{
+    if (first.contains(second) || second.contains(first))
+    {
+        return true;
+    }
+
+    const auto shorter{std::min(first.size(), second.size())};
+
+    for (std::size_t length{1}; length < shorter; ++length)
+    {
+        if (first.ends_with(second.substr(0, length)) || second.ends_with(first.substr(0, length)))
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/**
+ * @brief Returns the ids of the added tokens, special or not.
+ * @param specials The added tokens marked special.
+ * @param added The others.
+ * @return The ids, ascending.
+ */
+[[nodiscard]] std::vector<Token_id_t> ids_of(
+        const std::span<const Special_token> specials, const std::span<const Special_token> added)
+{
+    std::vector<Token_id_t> ids{};
+
+    for (const auto& token : specials)
+    {
+        ids.push_back(token.id);
+    }
+
+    for (const auto& token : added)
+    {
+        ids.push_back(token.id);
+    }
+
+    std::ranges::sort(ids);
+
+    return ids;
+}
+
 Tokenizer_json::Tokenizer_json(const std::filesystem::path& path) : name_{path.string()}, root_{parsed(path, name_)}
 {
     if (!is_object(root_))
@@ -822,14 +904,16 @@ Definition Tokenizer_json::definition(const std::string_view published) const
 
     const auto& vocab{vocabulary(bpe)};
 
-    auto specials{special_tokens(vocab)};
+    auto [specials, added]{added_tokens(vocab)};
+
+    const auto added_ids{ids_of(specials, added)};
 
     if (lookup)
     {
-        require_ordinary_lookup(vocab, specials);
+        require_ordinary_lookup(vocab, added_ids);
     }
 
-    auto spellings{ordinary(vocab, specials)};
+    auto spellings{ordinary(vocab, added_ids)};
 
     auto table{merges(bpe)};
 
@@ -837,7 +921,8 @@ Definition Tokenizer_json::definition(const std::string_view published) const
             .whole_piece_lookup = lookup,
             .spellings = std::move(spellings),
             .merges = std::move(table),
-            .specials = std::move(specials)};
+            .specials = std::move(specials),
+            .added = std::move(added)};
 }
 
 const hopper::json::Object& Tokenizer_json::root() const noexcept
@@ -1199,25 +1284,27 @@ const hopper::json::Object& Tokenizer_json::vocabulary(const hopper::json::Objec
     return vocab->get().as_object();
 }
 
-std::vector<Special_token> Tokenizer_json::special_tokens(const hopper::json::Object& vocab) const
+Added_tokens Tokenizer_json::added_tokens(const hopper::json::Object& vocab) const
 {
-    const auto added{member_of(root(), "added_tokens")};
+    const auto listed_tokens{member_of(root(), "added_tokens")};
 
-    if (is_null(added))
+    if (is_null(listed_tokens))
     {
         return {};
     }
 
-    if (!is_array(*added))
+    if (!is_array(*listed_tokens))
     {
-        refuse("added_tokens", described(added), "an array of added tokens");
+        refuse("added_tokens", described(listed_tokens), "an array of added tokens");
     }
 
     constexpr std::array<std::string_view, 3> flags{"lstrip", "rstrip", "single_word"};
 
-    std::vector<Special_token> specials{};
+    std::vector<Special_token> listed{};
 
-    for (const auto& [index, token] : std::views::enumerate(added->get().as_array().elements))
+    Added_tokens tokens{};
+
+    for (const auto& [index, token] : std::views::enumerate(listed_tokens->get().as_array().elements))
     {
         const auto member{std::format("added_tokens[{}]", index)};
 
@@ -1245,15 +1332,6 @@ std::vector<Special_token> Tokenizer_json::special_tokens(const hopper::json::Ob
         }
 
         const auto special{member_of(fields, "special")};
-
-        if (is_unset(special))
-        {
-            const auto found{std::format("{}, which is not special", quoted_text(spelling))};
-
-            refuse(member, found,
-                   "special added tokens alone, since Hugging Face matches every added token in the text before its "
-                   "pre-tokenizer");
-        }
 
         for (const auto flag : flags)
         {
@@ -1288,14 +1366,24 @@ std::vector<Special_token> Tokenizer_json::special_tokens(const hopper::json::Ob
             refuse_id(std::format("{}.id", member), id);
         }
 
-        specials.push_back({.spelling = spelling, .id = *token_id, .normalized = marked});
+        const Special_token read{.spelling = spelling, .id = *token_id, .normalized = marked};
+
+        listed.push_back(read);
+
+        auto& kind{is_unset(special) ? tokens.added : tokens.specials};
+
+        kind.push_back(read);
     }
 
-    require_assigned_ids(specials, vocab);
+    require_assigned_ids(listed, vocab);
 
-    std::ranges::stable_sort(specials, {}, &Special_token::id);
+    require_apart(tokens);
 
-    return specials;
+    std::ranges::stable_sort(tokens.specials, {}, &Special_token::id);
+
+    std::ranges::stable_sort(tokens.added, {}, &Special_token::id);
+
+    return tokens;
 }
 
 void Tokenizer_json::refuse_id(const std::string_view member, const Member_t& value) const
@@ -1342,9 +1430,9 @@ void Tokenizer_json::require_assigned_ids(
     // The id past the vocabulary that the next token outside it is given.
     auto next{vocab.members.size()};
 
-    for (const auto& [index, special] : std::views::enumerate(listed))
+    for (const auto& [index, token] : std::views::enumerate(listed))
     {
-        const auto& [spelling, id, normalized]{special};
+        const auto& [spelling, id, normalized]{token};
 
         const auto vocabulary_id{in_vocabulary.at(spelling)};
 
@@ -1363,26 +1451,56 @@ void Tokenizer_json::require_assigned_ids(
     }
 }
 
+void Tokenizer_json::require_apart(const Added_tokens& tokens) const
+{
+    const auto& [specials, added]{tokens};
+
+    for (const auto& [spelling, id, normalized] : added)
+    {
+        const auto overlapping{[&](const Special_token& special) {
+            return special.normalized == normalized && overlap(spelling, special.spelling);
+        }};
+
+        const auto found{std::ranges::find_if(specials, overlapping)};
+
+        if (found == specials.end())
+        {
+            continue;
+        }
+
+        const auto pass{normalized ? "with" : "without"};
+
+        const auto found_pair{std::format(
+                "the added token {}, which is not special, and the special token {}, both {} the mark normalized, "
+                "which overlap",
+                quoted_text(spelling), quoted_text(found->spelling), pass)};
+
+        refuse("added_tokens", found_pair,
+               "no such pair, since Hugging Face skips a special token it reads as text only once its scan has passed "
+               "the occurrence");
+    }
+}
+
 void Tokenizer_json::require_ordinary_lookup(
-        const hopper::json::Object& vocab, const std::span<const Special_token> specials) const
+        const hopper::json::Object& vocab, const std::span<const Token_id_t> added_ids) const
 {
     for (const auto& [characters, value] : vocab.members)
     {
         const auto id{id_of(value)};
 
-        if (!id || !std::ranges::binary_search(specials, *id, {}, &Special_token::id))
+        if (!id || !std::ranges::binary_search(added_ids, *id))
         {
             continue;
         }
 
-        refuse(std::format("model.vocab[{}]", quoted_text(characters)), std::format("{}, a special token's id", *id),
+        refuse(std::format("model.vocab[{}]", quoted_text(characters)), std::format("{}, an added token's id", *id),
                "an ordinary token's id while model.ignore_merges is true, since Hugging Face looks a whole piece up "
-               "in the vocabulary, a special token's entry among them");
+               "in the vocabulary, an added token's entry among them");
     }
 }
 
 std::vector<std::string> Tokenizer_json::ordinary(
-        const hopper::json::Object& vocab, const std::span<const Special_token> specials) const
+        const hopper::json::Object& vocab, const std::span<const Token_id_t> added_ids) const
 {
     Entries_t entries{};
 
@@ -1402,7 +1520,7 @@ std::vector<std::string> Tokenizer_json::ordinary(
             refuse_id(member(), std::cref(value));
         }
 
-        if (std::ranges::binary_search(specials, *id, {}, &Special_token::id))
+        if (std::ranges::binary_search(added_ids, *id))
         {
             continue;
         }

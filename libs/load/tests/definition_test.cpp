@@ -285,7 +285,7 @@ TEST(Definition_test, Read_gpt2_undoes_the_byte_map_in_the_spellings_and_the_mer
     const auto encoder{written("encoder.json", R"({"a": 0, "Ġ": 1, "Ġa": 2, "\"": 3, "Ã©": 4})")};
     const auto vocab{written("vocab.bpe", "#version: 0.2\nĠ a\nÃ ©\n")};
 
-    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials]{read_gpt2(encoder, vocab)};
+    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added]{read_gpt2(encoder, vocab)};
 
     EXPECT_EQ(merge_rule, Merge_rule::pairs);
     EXPECT_FALSE(whole_piece_lookup);
@@ -590,7 +590,7 @@ TEST(Definition_test, Read_tiktoken_reads_the_ranks_as_ids_and_attaches_the_spec
 
     const std::vector<Special_token> given{{.spelling = "<|endoftext|>", .id = 3}, {.spelling = "<|end|>", .id = 4}};
 
-    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials]{read_tiktoken(path, given)};
+    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added]{read_tiktoken(path, given)};
 
     EXPECT_EQ(merge_rule, Merge_rule::ranks);
     EXPECT_TRUE(whole_piece_lookup);
@@ -658,7 +658,8 @@ TEST(Definition_test, Read_tokenizer_json_reads_gpt2_s_byte_level_pre_tokenizer_
 {
     const auto path{written("tokenizer.json", text_of({}))};
 
-    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials]{read_tokenizer_json(path, gpt2_spelling)};
+    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added]{
+            read_tokenizer_json(path, gpt2_spelling)};
 
     EXPECT_EQ(merge_rule, Merge_rule::pairs);
     EXPECT_FALSE(whole_piece_lookup);
@@ -703,7 +704,7 @@ TEST(Definition_test, Read_tokenizer_json_reads_a_byte_level_without_its_regex_a
 
     const auto path{written("tokenizer.json", text_of(parts))};
 
-    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials]{read_tokenizer_json(path, "")};
+    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added]{read_tokenizer_json(path, "")};
 
     EXPECT_EQ(spellings.size(), 6U);
     EXPECT_EQ(tokenizer_json_spelling(path), "");
@@ -723,7 +724,8 @@ TEST(Definition_test, Read_tokenizer_json_orders_the_special_tokens_by_id_and_ta
 
     const auto path{written("tokenizer.json", text_of(parts))};
 
-    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials]{read_tokenizer_json(path, gpt2_spelling)};
+    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added]{
+            read_tokenizer_json(path, gpt2_spelling)};
 
     EXPECT_EQ(spellings, (std::vector<std::string>{"a", "b", "ab"}));
     ASSERT_EQ(specials.size(), 4U);
@@ -745,7 +747,8 @@ TEST(Definition_test, Read_tokenizer_json_reads_each_special_token_s_normalized_
 
     const auto path{written("tokenizer.json", text_of(parts))};
 
-    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials]{read_tokenizer_json(path, gpt2_spelling)};
+    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added]{
+            read_tokenizer_json(path, gpt2_spelling)};
 
     ASSERT_EQ(specials.size(), 3U);
     EXPECT_TRUE(specials[0].normalized);
@@ -773,7 +776,8 @@ TEST(Definition_test, Read_tokenizer_json_gives_a_token_outside_the_vocabulary_t
 
     const auto path{written("tokenizer.json", text_of(parts))};
 
-    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials]{read_tokenizer_json(path, gpt2_spelling)};
+    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added]{
+            read_tokenizer_json(path, gpt2_spelling)};
 
     ASSERT_EQ(specials.size(), 3U);
     EXPECT_EQ(specials[0].spelling, "<|a|>");
@@ -788,11 +792,11 @@ TEST(Definition_test, Read_tokenizer_json_gives_a_token_outside_the_vocabulary_t
     EXPECT_TRUE(refusal.contains("is 10, where the reader takes 7, the id Hugging Face gives the token")) << refusal;
 }
 
-TEST(Definition_test, Read_tokenizer_json_refuses_a_whole_piece_lookup_over_a_special_token_s_entry)
+TEST(Definition_test, Read_tokenizer_json_refuses_a_whole_piece_lookup_over_an_added_token_s_entry_special_or_not)
 {
     Tokenizer_json_parts parts{};
 
-    // Hugging Face looks a piece up in the whole vocabulary, so the piece <|end|> read as text is the special token.
+    // Hugging Face looks a piece up in the whole vocabulary, so the piece <|end|> read as text is the added token.
     parts.model = R"({"ignore_merges": true,
                       "vocab": {"a": 0, "b": 1, "Ġ": 2, "ab": 3, "Ġab": 4, "Ã©": 5, "<|end|>": 6},
                       "merges": ["a b", "Ġ ab"]})";
@@ -801,15 +805,108 @@ TEST(Definition_test, Read_tokenizer_json_refuses_a_whole_piece_lookup_over_a_sp
 
     EXPECT_TRUE(refusal.contains(R"(model.vocab["<|end|>"] of)")) << refusal;
     EXPECT_TRUE(
-            refusal.contains("is 6, a special token's id, where the reader takes an ordinary token's id while "
+            refusal.contains("is 6, an added token's id, where the reader takes an ordinary token's id while "
                              "model.ignore_merges is true"))
             << refusal;
+
+    parts.added_tokens = R"([{"id": 6, "content": "<|end|>", "special": false}])";
+
+    const auto not_special{tokenizer_json_refusal(text_of(parts))};
+
+    EXPECT_TRUE(not_special.contains("is 6, an added token's id")) << not_special;
 
     parts.added_tokens = R"([{"id": 7, "content": "<|a|>", "special": true}])";
     parts.model = R"({"ignore_merges": true, "vocab": {"a": 0, "b": 1, "Ġ": 2, "ab": 3, "Ġab": 4, "Ã©": 5, "<": 6},
                       "merges": ["a b", "Ġ ab"]})";
 
     EXPECT_TRUE(tokenizer_json_refusal(text_of(parts)).empty());
+}
+
+TEST(Definition_test, Read_tokenizer_json_reads_the_added_tokens_that_are_not_special_beside_the_special_tokens)
+{
+    Tokenizer_json_parts parts{};
+
+    // Hugging Face gives ids to every added token in the file's order, special or not, and cuts every one of them out.
+    parts.added_tokens = R"([{"id": 7, "content": "  ", "special": false, "normalized": true},
+                            {"id": 6, "content": "<|end|>", "special": true},
+                            {"id": 8, "content": "<t>", "special": false},
+                            {"id": 9, "content": "<|a|>", "special": true, "normalized": true}])";
+
+    const auto path{written("tokenizer.json", text_of(parts))};
+
+    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added]{
+            read_tokenizer_json(path, gpt2_spelling)};
+
+    EXPECT_EQ(spellings.size(), 6U);
+    ASSERT_EQ(specials.size(), 2U);
+    EXPECT_EQ(specials[0].spelling, "<|end|>");
+    EXPECT_EQ(specials[1].spelling, "<|a|>");
+    ASSERT_EQ(added.size(), 2U);
+    EXPECT_EQ(added[0].spelling, "  ");
+    EXPECT_EQ(added[0].id, 7U);
+    EXPECT_TRUE(added[0].normalized);
+    EXPECT_EQ(added[1].spelling, "<t>");
+    EXPECT_EQ(added[1].id, 8U);
+    EXPECT_FALSE(added[1].normalized);
+
+    parts.added_tokens = R"([{"id": 8, "content": "<t>", "special": false}, {"id": 6, "content": "<|end|>",
+                             "special": true}])";
+
+    const auto refusal{tokenizer_json_refusal(text_of(parts))};
+
+    EXPECT_TRUE(refusal.contains("added_tokens[0].id of")) << refusal;
+    EXPECT_TRUE(refusal.contains("is 8, where the reader takes 7, the id Hugging Face gives the token")) << refusal;
+}
+
+TEST(Definition_test, Read_tokenizer_json_refuses_an_added_token_that_overlaps_a_special_token_of_its_pass_naming_both)
+{
+    const auto added_of{[](const std::string_view token, const bool token_marked, const std::string_view special,
+                           const bool special_marked) {
+        return std::format(
+                R"([{{"id": 6, "content": "<|end|>", "special": true}},
+                    {{"id": 7, "content": "{}", "special": false, "normalized": {}}},
+                    {{"id": 8, "content": "{}", "special": true, "normalized": {}}}])",
+                token, token_marked, special, special_marked);
+    }};
+
+    // One holding the other, and a proper suffix of one a proper prefix of the other, in either order.
+    const std::vector<std::pair<std::string_view, std::string_view>> overlapping{
+            {"<s>x", "<s>"},
+            {"s", "<s>"},
+            {"xy", "yz"},
+            {"yz", "xy"},
+            {"<x", "x>"}};
+
+    for (const auto& [token, special] : overlapping)
+    {
+        for (const auto marked : {false, true})
+        {
+            Tokenizer_json_parts parts{};
+
+            parts.added_tokens = added_of(token, marked, special, marked);
+
+            const auto refusal{tokenizer_json_refusal(text_of(parts))};
+
+            const auto named{std::format(
+                    R"(the added token "{}", which is not special, and the special token "{}", both {} the mark)",
+                    token, special, marked ? "with" : "without")};
+
+            EXPECT_TRUE(refusal.contains(named)) << token << " " << special << ": " << refusal;
+
+            parts.added_tokens = added_of(token, marked, special, !marked);
+
+            EXPECT_TRUE(tokenizer_json_refusal(text_of(parts)).empty()) << token << " " << special;
+        }
+    }
+
+    for (const auto& [token, special] : {std::pair{"xq", "cd"}, std::pair{"<t>", "<|x|>"}, std::pair{"xbc", "bd"}})
+    {
+        Tokenizer_json_parts parts{};
+
+        parts.added_tokens = added_of(token, false, special, false);
+
+        EXPECT_TRUE(tokenizer_json_refusal(text_of(parts)).empty()) << token << " " << special;
+    }
 }
 
 TEST(Definition_test, Read_tokenizer_json_refuses_a_special_token_whose_id_is_not_the_one_hugging_face_gives_it)
@@ -1046,11 +1143,9 @@ TEST(Definition_test, Read_tokenizer_json_refuses_a_model_that_is_not_bpe_as_the
             tokenizer_json_refusal(text_of(word_piece)).contains(R"(is "WordPiece", where the reader takes "BPE")"));
 }
 
-TEST(Definition_test, Read_tokenizer_json_refuses_an_added_token_that_is_not_special_or_strips_or_matches_words)
+TEST(Definition_test, Read_tokenizer_json_refuses_an_added_token_that_strips_or_matches_words)
 {
     const std::vector<std::pair<std::string_view, std::string_view>> refusals{
-            {R"([{"id": 5, "content": "<|end|>", "special": false}])", R"(added_tokens[0] of)"},
-            {R"([{"id": 5, "content": "<|end|>"}])", R"(is "<|end|>", which is not special)"},
             {R"([{"id": 5, "content": "<|end|>", "special": true, "lstrip": true}])", "added_tokens[0].lstrip of"},
             {R"([{"id": 5, "content": "<|end|>", "special": true, "rstrip": true}])", "added_tokens[0].rstrip of"},
             {R"([{"id": 5, "content": "<|end|>", "special": true, "single_word": true}])",
@@ -1120,7 +1215,8 @@ TEST(Definition_test, Read_tokenizer_json_reads_a_merge_whose_part_a_later_merge
 
     const auto path{written("tokenizer.json", text_of(parts))};
 
-    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials]{read_tokenizer_json(path, gpt2_spelling)};
+    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added]{
+            read_tokenizer_json(path, gpt2_spelling)};
 
     EXPECT_EQ(merges.size(), 2U);
 }
