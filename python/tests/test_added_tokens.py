@@ -2,7 +2,8 @@
 vocabulary does, by explicit passes over the text: every added token, special or not, cut out before the pre-tokenizer
 reads the text, those without normalized out of the whole text and those with it out of each stretch left, the earliest
 first and the longest of those that begin at one place; the tokens that are not special whatever a call allows, the
-special ones where it allows them. Seeded small models are written as tokenizer.json files by the tests and read
+special ones where it allows them; and the vocabulary read whole, an added token's entry the ordinary token at its id
+and one outside the byte map a hole. Seeded small models are written as tokenizer.json files by the tests and read
 through every call that encodes, a stream pushed in two parts at every place among them; the stretches between the
 tokens are held to the encoding of the same file without its added tokens."""
 
@@ -50,6 +51,24 @@ class Added:
     """Whether it is cut out of the stretches the others leave."""
 
 
+@dataclasses.dataclass(frozen=True)
+class Model:
+    """A small byte-level model as the tests write it."""
+
+    merges: list[tuple[str, str]]
+    """The merges, each two parts of text, their products the vocabulary's entries after the 256 bytes."""
+
+    added: list[Added]
+    """The added tokens, in the file's order."""
+
+    ignore_merges: bool
+    """Whether a piece that is a token is looked up whole."""
+
+    raw: list[str]
+    """The added tokens' contents given an entry of their own spelled as the content, outside the byte map, after the
+    merges' products."""
+
+
 @functools.cache
 def byte_map() -> dict[int, str]:
     """Returns GPT-2's byte-to-character map, under which a ByteLevel tokenizer.json spells its bytes.
@@ -89,17 +108,22 @@ def model_vocabulary(merges: list[tuple[str, str]]) -> dict[str, int]:
     return vocab
 
 
-def written(directory: pathlib.Path, merges: list[tuple[str, str]], added: list[Added]) -> pathlib.Path:
-    """Writes a tokenizer.json of a byte-level BPE model under GPT-2's ByteLevel pre-tokenizer with its added tokens.
+def written(directory: pathlib.Path, model: Model, with_added: bool = True) -> pathlib.Path:
+    """Writes a tokenizer.json of a byte-level BPE model under GPT-2's ByteLevel pre-tokenizer, with its added tokens
+    and their entries outside the byte map or without either.
 
     Args:
         directory: The directory.
-        merges: The merges, each two parts of text.
-        added: The added tokens, in the file's order.
+        model: The model.
+        with_added: Whether the added tokens and their entries outside the byte map are written.
 
     Returns:
         The file's path.
     """
+    added = model.added if with_added else []
+    vocab = model_vocabulary(model.merges)
+    for content in model.raw if with_added else []:
+        vocab[content] = len(vocab)
     document = {
         "version": "1.0",
         "truncation": None,
@@ -128,9 +152,9 @@ def written(directory: pathlib.Path, merges: list[tuple[str, str]], added: list[
             "end_of_word_suffix": "",
             "fuse_unk": False,
             "byte_fallback": False,
-            "ignore_merges": False,
-            "vocab": model_vocabulary(merges),
-            "merges": [[mapped(left), mapped(right)] for left, right in merges],
+            "ignore_merges": model.ignore_merges,
+            "vocab": vocab,
+            "merges": [[mapped(left), mapped(right)] for left, right in model.merges],
         },
     }
     path = directory / f"tokenizer-{len(list(directory.iterdir()))}.json"
@@ -138,16 +162,17 @@ def written(directory: pathlib.Path, merges: list[tuple[str, str]], added: list[
     return path
 
 
-def generated_model(seed: int) -> tuple[list[tuple[str, str]], list[Added]]:
-    """Returns a seeded small model: a few merges over the letters and the space, and two to six added tokens over the
-    pieces, each special or not and normalized or not, none spelled as a vocabulary entry, at the ids Hugging Face
-    gives them past the vocabulary.
+def generated_model(seed: int) -> Model:
+    """Returns a seeded small model: a few merges over the letters and the space, the whole-piece lookup on or off, and
+    two to six added tokens over the pieces, each special or not and normalized or not, at the ids Hugging Face gives
+    them: a content that is a vocabulary entry, as a letter or a merge's product is, at the entry's id, a content with
+    a space at an entry of its own outside the byte map, a hole, or past the vocabulary.
 
     Args:
         seed: The seed.
 
     Returns:
-        The merges and the added tokens.
+        The model.
     """
     seeded = random.Random(seed)
     parts = list(LETTERS) + [" "]
@@ -160,14 +185,21 @@ def generated_model(seed: int) -> tuple[list[tuple[str, str]], list[Added]]:
     vocab = model_vocabulary(merges)
     contents: list[str] = []
     for _ in range(seeded.randint(2, 6)):
-        content = "".join(seeded.choice(PIECES) for _ in range(seeded.randint(1, 3)))
-        if content not in contents and mapped(content) not in vocab:
+        content = "".join(seeded.choice(PIECES + parts[len(LETTERS) + 1 :]) for _ in range(seeded.randint(1, 3)))
+        if content not in contents:
             contents.append(content)
-    added = [
-        Added(content, len(vocab) + index, seeded.random() < 0.5, seeded.random() < 0.5)
-        for index, content in enumerate(contents)
-    ]
-    return merges, added
+    raw = [content for content in contents if " " in content and content not in vocab and seeded.random() < 0.5]
+    for content in raw:
+        vocab[content] = len(vocab)
+    added = []
+    after = len(vocab)
+    for content in contents:
+        given = vocab.get(content)
+        if given is None:
+            given = after
+            after += 1
+        added.append(Added(content, given, seeded.random() < 0.5, seeded.random() < 0.5))
+    return Model(merges, added, seeded.random() < 0.5, raw)
 
 
 def generated_texts(seed: int, added: list[Added]) -> list[str]:
@@ -261,19 +293,21 @@ def streamed(encoding: matisse_tokenizer.Encoding, parts: list[str]) -> list[int
 
 
 def test_added_tokens_are_cut_out_as_hugging_face_s_passes_cut_them_by_every_call_and_every_two_part_stream(tmp_path):
-    accepted = not_special = 0
+    accepted = not_special = shared = holes = 0
 
     for seed in range(MODELS):
-        merges, added = generated_model(seed)
-        path = written(tmp_path, merges, added)
+        model = generated_model(seed)
+        added = model.added
         try:
-            ours = matisse_tokenizer.load_tokenizer_json(path)
+            ours = matisse_tokenizer.load_tokenizer_json(written(tmp_path, model))
         except ValueError:
             # Two special tokens one of which begins the other, or a token that is not special overlapping a special
             # one of its pass, both refused.
             continue
-        plain = matisse_tokenizer.load_tokenizer_json(written(tmp_path, merges, []))
+        plain = matisse_tokenizer.load_tokenizer_json(written(tmp_path, model, with_added=False))
         accepted += 1
+        shared += any(token.id < plain.n_vocab for token in added)
+        holes += bool(model.raw)
         specials = [token for token in added if token.special]
         others = [token for token in added if not token.special]
         not_special += bool(others)
@@ -282,6 +316,7 @@ def test_added_tokens_are_cut_out_as_hugging_face_s_passes_cut_them_by_every_cal
         assert ours.max_token_value == max([plain.max_token_value] + [token.id for token in added])
 
         texts = generated_texts(seed, added)
+        assert ours.decode_single_token_bytes(added[0].id) == added[0].content.encode("utf-8")
         for subset in itertools.chain.from_iterable(
             itertools.combinations(specials, size) for size in range(len(specials) + 1)
         ):
@@ -305,12 +340,14 @@ def test_added_tokens_are_cut_out_as_hugging_face_s_passes_cut_them_by_every_cal
 
     assert accepted >= MODELS // 3
     assert not_special >= MODELS // 4
+    assert shared >= 4
+    assert holes >= 4
 
 
 def test_an_added_token_that_is_not_special_decodes_to_its_content_and_is_no_special_token(tmp_path):
     vocab = model_vocabulary([])
     added = [Added("<think>", len(vocab), False, False), Added("<|end|>", len(vocab) + 1, True, False)]
-    ours = matisse_tokenizer.load_tokenizer_json(written(tmp_path, [], added))
+    ours = matisse_tokenizer.load_tokenizer_json(written(tmp_path, Model([], added, False, [])))
     think = len(vocab)
 
     assert ours.encode_ordinary("a<think>b") == [ord("a"), think, ord("b")]
@@ -330,6 +367,21 @@ def test_an_added_token_overlapping_a_special_token_of_its_pass_is_refused_namin
     apart = [Added("<t", len(vocab), False, True), Added("t>", len(vocab) + 1, True, False)]
 
     with pytest.raises(ValueError, match='the added token "<t", which is not special, and the special token "t>"'):
-        matisse_tokenizer.load_tokenizer_json(written(tmp_path, [], overlapping))
-    ours = matisse_tokenizer.load_tokenizer_json(written(tmp_path, [], apart))
+        matisse_tokenizer.load_tokenizer_json(written(tmp_path, Model([], overlapping, False, [])))
+    ours = matisse_tokenizer.load_tokenizer_json(written(tmp_path, Model([], apart, False, [])))
     assert ours.encode("<t>", allowed_special="all") == [ord("<"), len(vocab) + 1]
+
+
+def test_a_special_token_s_own_entry_is_an_ordinary_token_and_an_entry_outside_the_byte_map_a_hole(tmp_path):
+    vocab = model_vocabulary([("a", "b")])
+    added = [Added("ab", vocab["ab"], True, False), Added("a b", len(vocab), False, False)]
+    ours = matisse_tokenizer.load_tokenizer_json(written(tmp_path, Model([("a", "b")], added, True, ["a b"])))
+    ab, hole = vocab["ab"], len(vocab)
+
+    assert ours.encode("ab", allowed_special="all") == [ab]
+    assert ours.encode_ordinary("ab") == [ab]
+    assert ours.encode_ordinary("ba b") == [ord("b"), hole]
+    assert b"ab" in ours.token_byte_values() and b"" not in ours.token_byte_values()
+    assert ours.decode_single_token_bytes(hole) == b"a b"
+    assert ours.encode_single_token("ab") == ab
+    assert ours.n_vocab == hole + 1

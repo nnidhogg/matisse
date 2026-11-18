@@ -267,25 +267,22 @@ private:
     void require_apart(const Added_tokens& tokens) const;
 
     /**
-     * @brief Requires no entry of the vocabulary to have an added token's id, for a model that looks a whole piece up:
-     *        Hugging Face looks a piece up in the whole vocabulary, so that a piece spelling such an entry is the added
-     *        token's id, where the definition looks up ordinary tokens alone.
+     * @brief Returns the ordinary tokens, the vocabulary read whole as Hugging Face's BPE model reads it, each entry
+     *        placed by id, an added token's entry among them.
+     *
+     * An entry whose key the byte map carries is the ordinary token at its id. One whose key it does not carry is
+     * spelled by no piece, since the ByteLevel maps every byte into the map, so at an added token's id it is a hole,
+     * the empty string, which the added token takes alone; so is an id below the greatest that no entry holds.
      * @param vocab The vocabulary's object.
-     * @param added_ids The added tokens' ids, ascending.
-     * @throws std::invalid_argument If an entry has an added token's id; the message names the entry.
-     */
-    void require_ordinary_lookup(const hopper::json::Object& vocab, std::span<const Token_id_t> added_ids) const;
-
-    /**
-     * @brief Returns the ordinary tokens, the vocabulary's entries but the added tokens', placed by id.
-     * @param vocab The vocabulary's object.
-     * @param added_ids The added tokens' ids, ascending.
-     * @return The bytes of every ordinary token, by id.
-     * @throws std::invalid_argument If a spelling is empty or holds a character the byte map does not carry, an id is
-     *         no id, the ids are not dense from zero, or two tokens have one spelling.
+     * @param tokens The added tokens.
+     * @return The bytes of every ordinary token by id, a hole empty.
+     * @throws std::invalid_argument If a key is empty or, at an id that is no added token's, holds a character the byte
+     *         map does not carry, an entry at an added token's id spells other bytes than the token, an id is no id or
+     *         repeats, an id up to the greatest of an entry that is no added token's is neither an entry's nor an added
+     *         token's, or two tokens have one spelling.
      */
     [[nodiscard]] std::vector<std::string> ordinary(
-            const hopper::json::Object& vocab, std::span<const Token_id_t> added_ids) const;
+            const hopper::json::Object& vocab, const Added_tokens& tokens) const;
 
     /**
      * @brief Refuses the file at a member that holds what the reader cannot read.
@@ -818,32 +815,6 @@ constexpr Byte_map_t byte_map{byte_map_of()};
     return false;
 }
 
-/**
- * @brief Returns the ids of the added tokens, special or not.
- * @param specials The added tokens marked special.
- * @param added The others.
- * @return The ids, ascending.
- */
-[[nodiscard]] std::vector<Token_id_t> ids_of(
-        const std::span<const Special_token> specials, const std::span<const Special_token> added)
-{
-    std::vector<Token_id_t> ids{};
-
-    for (const auto& token : specials)
-    {
-        ids.push_back(token.id);
-    }
-
-    for (const auto& token : added)
-    {
-        ids.push_back(token.id);
-    }
-
-    std::ranges::sort(ids);
-
-    return ids;
-}
-
 Tokenizer_json::Tokenizer_json(const std::filesystem::path& path) : name_{path.string()}, root_{parsed(path, name_)}
 {
     if (!is_object(root_))
@@ -904,16 +875,9 @@ Definition Tokenizer_json::definition(const std::string_view published) const
 
     const auto& vocab{vocabulary(bpe)};
 
-    auto [specials, added]{added_tokens(vocab)};
+    auto tokens{added_tokens(vocab)};
 
-    const auto added_ids{ids_of(specials, added)};
-
-    if (lookup)
-    {
-        require_ordinary_lookup(vocab, added_ids);
-    }
-
-    auto spellings{ordinary(vocab, added_ids)};
+    auto spellings{ordinary(vocab, tokens)};
 
     auto table{merges(bpe)};
 
@@ -921,8 +885,8 @@ Definition Tokenizer_json::definition(const std::string_view published) const
             .whole_piece_lookup = lookup,
             .spellings = std::move(spellings),
             .merges = std::move(table),
-            .specials = std::move(specials),
-            .added = std::move(added)};
+            .specials = std::move(tokens.specials),
+            .added = std::move(tokens.added)};
 }
 
 const hopper::json::Object& Tokenizer_json::root() const noexcept
@@ -1481,27 +1445,23 @@ void Tokenizer_json::require_apart(const Added_tokens& tokens) const
     }
 }
 
-void Tokenizer_json::require_ordinary_lookup(
-        const hopper::json::Object& vocab, const std::span<const Token_id_t> added_ids) const
+std::vector<std::string> Tokenizer_json::ordinary(const hopper::json::Object& vocab, const Added_tokens& tokens) const
 {
-    for (const auto& [characters, value] : vocab.members)
+    const auto& [specials, added]{tokens};
+
+    // The spelling of every added token, special or not, by its id.
+    std::map<Token_id_t, std::string_view> added_spellings{};
+
+    for (const auto& token : specials)
     {
-        const auto id{id_of(value)};
-
-        if (!id || !std::ranges::binary_search(added_ids, *id))
-        {
-            continue;
-        }
-
-        refuse(std::format("model.vocab[{}]", quoted_text(characters)), std::format("{}, an added token's id", *id),
-               "an ordinary token's id while model.ignore_merges is true, since Hugging Face looks a whole piece up "
-               "in the vocabulary, an added token's entry among them");
+        added_spellings.emplace(token.id, token.spelling);
     }
-}
 
-std::vector<std::string> Tokenizer_json::ordinary(
-        const hopper::json::Object& vocab, const std::span<const Token_id_t> added_ids) const
-{
+    for (const auto& token : added)
+    {
+        added_spellings.emplace(token.id, token.spelling);
+    }
+
     Entries_t entries{};
 
     for (const auto& [characters, value] : vocab.members)
@@ -1520,33 +1480,52 @@ std::vector<std::string> Tokenizer_json::ordinary(
             refuse_id(member(), std::cref(value));
         }
 
-        if (std::ranges::binary_search(added_ids, *id))
-        {
-            continue;
-        }
+        const auto token{added_spellings.find(*id)};
+
+        const auto shared{token != added_spellings.end()};
 
         auto bytes{unmapped(characters)};
+
+        // No piece spells a key outside the byte map, so at an added token's id the entry is a hole the token takes.
+        if (!bytes && shared)
+        {
+            entries.emplace_back(std::string{}, *id);
+
+            continue;
+        }
 
         if (!bytes)
         {
             refuse_holding(member(), bytes.error());
         }
 
+        if (shared && *bytes != token->second)
+        {
+            const auto found{std::format(
+                    "{}, the id of the added token {}, whose bytes the entry does not spell", *id,
+                    quoted_text(token->second))};
+
+            refuse(member(), found, "an entry that spells its added token, since the id would decode two ways");
+        }
+
         entries.emplace_back(std::move(*bytes), *id);
     }
 
-    std::vector<std::string> spellings(entries.size());
+    const auto entry_ids{entries | std::views::elements<1>};
 
-    std::vector<bool> placed(entries.size());
+    const auto size{entries.empty() ? 0UZ : std::size_t{std::ranges::max(entry_ids)} + 1};
+
+    std::vector<std::string> spellings(size);
+
+    std::vector<bool> placed(size);
 
     for (auto& [bytes, token] : entries)
     {
-        if (token >= entries.size() || placed[token])
+        if (placed[token])
         {
             throw std::invalid_argument{std::format(
-                    "read_tokenizer_json: the ordinary ids of {} are not dense from zero: {} tokens, and the id {} is "
-                    "beyond them or repeats",
-                    name_, entries.size(), token)};
+                    "read_tokenizer_json: the ordinary ids of {} are not dense from zero: the id {} repeats", name_,
+                    token)};
         }
 
         placed[token] = true;
@@ -1554,11 +1533,43 @@ std::vector<std::string> Tokenizer_json::ordinary(
         spellings[token] = std::move(bytes);
     }
 
-    // The ids are dense, so each spelling is seen once with the id it is placed at.
+    const auto is_added{[&added_spellings](const Token_id_t id) { return added_spellings.contains(id); }};
+
+    // One past the greatest id of an entry that is no added token's, below which every id is an entry's or an added
+    // token's.
+    std::size_t dense_end{0};
+
+    for (const auto token : entry_ids)
+    {
+        if (!is_added(token))
+        {
+            dense_end = std::max(dense_end, std::size_t{token} + 1);
+        }
+    }
+
+    for (std::size_t id{0}; id < dense_end; ++id)
+    {
+        const auto token_id{static_cast<Token_id_t>(id)};
+
+        if (!placed[id] && !is_added(token_id))
+        {
+            throw std::invalid_argument{std::format(
+                    "read_tokenizer_json: the ordinary ids of {} are not dense from zero: the id {}, below the entry "
+                    "at {}, is neither an entry's nor an added token's",
+                    name_, id, dense_end - 1)};
+        }
+    }
+
+    // Each spelling is seen once with the id it is placed at, a hole holding none.
     std::map<std::string_view, std::size_t> ids{};
 
     for (const auto& [id, spelling] : std::views::enumerate(spellings))
     {
+        if (spelling.empty())
+        {
+            continue;
+        }
+
         const auto [listed, inserted]{ids.try_emplace(spelling, id)};
 
         if (!inserted)

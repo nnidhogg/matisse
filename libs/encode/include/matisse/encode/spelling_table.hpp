@@ -22,10 +22,10 @@
  * free slot of its walk from its home, the hash modulo the number of slots, the next slot after each; the slots that
  * placement passed over were full then and no slot is ever emptied, so a lookup meets every spelling the table holds
  * before a free slot and stops at a free slot for any other, and it compares bytes only in a slot of the same hash and
- * length. A spelling met twice keeps its first id. The slots are the least power of two at least twice the spellings,
- * 262,144 on cl100k's file. Spelling_table is the merge's own and is not part of matisse's stable surface. The header
- * is installed only because every header of the library lives under include, as munch keeps none under src, and it may
- * change in minor releases.
+ * length. A spelling met twice keeps its first id, and a hole, the empty spelling, is not placed. The slots are the
+ * least power of two at least twice the spellings, 262,144 on cl100k's file. Spelling_table is the merge's own and is
+ * not part of matisse's stable surface. The header is installed only because every header of the library lives under
+ * include, as munch keeps none under src, and it may change in minor releases.
  */
 namespace matisse::encode
 {
@@ -36,8 +36,8 @@ class Spelling_table
 {
 public:
     /**
-     * @brief Places every spelling in the table with its id, its index.
-     * @param spellings The bytes of every ordinary token, by id, fewer than 2^32 of them.
+     * @brief Places every spelling in the table with its id, its index, but the holes.
+     * @param spellings The bytes of every ordinary token, by id, a hole empty, fewer than 2^32 of them.
      */
     explicit Spelling_table(std::span<const std::string> spellings);
 

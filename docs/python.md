@@ -183,22 +183,22 @@ are the places where matisse-tokenizer does something else:
 - **Other patterns and special tokens.** The constructor refuses with `ValueError` a pattern that is not one of the four
   as spelled, since matisse encodes only under a pattern it has a verified description of. It refuses ranks that are not
   dense from zero or that spell one token twice, as matisse's loader does, and ranks that do not hold each of the 256
-  bytes as a token, as matisse's encoder does. It refuses a special token whose spelling is empty or whose id is an
-  ordinary token's, as matisse's encoder refuses them, and a special token whose spelling begins another's, such as
-  `<|a|>` and `<|a|>b`. tiktoken chooses between two such spellings at one place by the order of its table and steps
-  past a disallowed one by a byte, so its ids there follow no rule matisse could hold to. It refuses two special tokens
-  that share an id in any table but tiktoken's own of o200k_harmony, in whatever order: tiktoken decodes a shared id as
-  one of its spellings by the hash order of its table, whichever order they are given in, and only o200k_harmony's has
-  been checked against it.
+  bytes as a token, as matisse's encoder does. It refuses a special token whose spelling is empty or whose id is that of
+  an ordinary token spelled otherwise, as matisse's encoder refuses them, and a special token whose spelling begins
+  another's, such as `<|a|>` and `<|a|>b`. tiktoken chooses between two such spellings at one place by the order of its
+  table and steps past a disallowed one by a byte, so its ids there follow no rule matisse could hold to. It refuses two
+  special tokens that share an id in any table but tiktoken's own of o200k_harmony, in whatever order: tiktoken decodes
+  a shared id as one of its spellings by the hash order of its table, whichever order they are given in, and only
+  o200k_harmony's has been checked against it.
 - **tokenizer.json.** `load_tokenizer_json()` refuses with `ValueError`, with matisse's loader's message, which names
   the member of the file by its path from the root and what it holds, whatever the loader refuses: a model other than
   BPE, a normalizer, truncation or padding, a pre-tokenizer whose pattern is none of the four, a post-processor that
   adds tokens otherwise than under `add_special_tokens` or whose template does not hold a single text once, an added
-  token that is not special or that stands at another id than the one Hugging Face gives it, a vocabulary entry with a
-  special token's id under `ignore_merges`, and ordinary ids that are not dense from zero, among the others
-  [design.md](https://github.com/nnidhogg/matisse/blob/master/docs/design.md) lists. A file it cannot read is refused
-  with `RuntimeError`. Its special tokens are refused as the constructor's are, an empty one, one with an ordinary
-  token's id and one whose spelling begins another's among them.
+  token that stands at another id than the one Hugging Face gives it or that is not special and overlaps a special token
+  of its pass, a vocabulary entry at an added token's id that spells other bytes, and ordinary ids that are not dense
+  from zero but for holes, among the others [design.md](https://github.com/nnidhogg/matisse/blob/master/docs/design.md)
+  lists. A file it cannot read is refused with `RuntimeError`. Its special tokens are refused as the constructor's are,
+  an empty one, one at the id of an ordinary token spelled otherwise and one whose spelling begins another's among them.
 - **Merge tables.** `validate_merges()` refuses with `ValueError`, with matisse's message, a file matisse's loader
   refuses under the empty spelling, a pre-tokenizer that splits a text among them, a model whose `ignore_merges` is
   true, which would look a whole text up, a vocabulary that does not hold every byte, naming the first it lacks, a table
@@ -633,16 +633,19 @@ without them.
   reader takes, at least half, with the whole-piece lookup on and off and up to four special added tokens, each
   normalized or not, on 200 seeded texts each, special tokens cut out and as text; on an added token under every
   combination of its five flags, cut out as Hugging Face cuts it or refused naming the flag or the special token it
-  overlaps; and the encoding's name, special tokens, report and pickling, a file of the bytes alone, and the refusals,
-  each the loader's message, a template that repeats a text and a looked-up entry of an added token among them.
+  overlaps; an added token's own entry, the ordinary token at its id, with the whole-piece lookup on and off; and the
+  encoding's name, special tokens, report and pickling, a file of the bytes alone, and the refusals, each the loader's
+  message, a template that repeats a text and an added token's entry spelled otherwise among them.
 - **test_added_tokens.py** holds `load_tokenizer_json()` on added tokens, which needs no Hugging Face package, to a
   reference that cuts them by explicit passes over the text as Hugging Face's added vocabulary does, the stretches
   between them held to the encoding of the same file without its added tokens: on the models among 48 seeded small ones
   the tests write that the reader takes, at least a third, with two to six added tokens over letters, marks, the space
   and a code point of two bytes, each special or not and normalized or not, on 40 seeded texts each, through every
   encoding call with every subset of the special tokens allowed, `encode_ordinary()` and a stream pushed in two parts at
-  every place; an added token's id decoded and read as no special token; and the refusal of one that overlaps a special
-  token of its pass.
+  every place, the whole-piece lookup on or off and each content that is a vocabulary entry at the entry's id or given
+  an entry outside the byte map, a hole; an added token's id decoded and read as no special token; a special token's own
+  entry read as the ordinary token at its id and an entry outside the byte map as a hole; and the refusal of an added
+  token that overlaps a special token of its pass.
 - **test_merges.py** holds `validate_merges()` to Hugging Face tokenizers: on six written tables over three letters at
   every window of up to three bytes, each verdict to the covering tokens Hugging Face gives every string up to the
   length past which no refutation is needed and each refutation to Hugging Face's tokens of it, and on GPT-2's pinned

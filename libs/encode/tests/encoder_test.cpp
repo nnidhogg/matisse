@@ -1316,6 +1316,73 @@ TEST(Encoder_test, An_added_token_is_refused_when_empty_not_utf_8_listed_twice_o
     EXPECT_EQ(encoder.decode(std::vector<Token_id_t>{next}), "<t>");
 }
 
+TEST(Encoder_test, A_token_at_its_own_entry_or_at_a_hole_is_cut_out_looked_up_whole_and_decoded_however_encoded)
+{
+    // GPT-2's tokenizer.json holds <|endoftext|> as an ordinary token and the special token at one id, and DeepSeek's
+    // gives an added token an id whose entry no piece spells, a hole.
+    auto definition{test_definition({"abcab", "<>"})};
+
+    definition.specials.clear();
+
+    const auto own{static_cast<Token_id_t>(definition.spellings.size() - 1)};
+
+    const auto hole{static_cast<Token_id_t>(definition.spellings.size())};
+
+    definition.spellings.emplace_back();
+
+    definition.spellings.emplace_back("ba ");
+
+    definition.specials.push_back({.spelling = "<>", .id = own});
+
+    definition.added.push_back({.spelling = "c c", .id = hole});
+
+    std::vector<Special_token> cut{definition.specials.back(), definition.added.back()};
+
+    for (const auto& allowed : {std::vector<std::string>{}, std::vector<std::string>{"<>"}})
+    {
+        const auto encoder{encoder_of(definition, allowed)};
+
+        const auto tokens{allowed.empty() ? std::vector{cut.back()} : cut};
+
+        for (const std::string_view text : {"<>", "a<>c c", "c cc c<>", "abcab<>ba ", "<<>>", "ba c c", "c<>c"})
+        {
+            const auto expected{reference_ids(definition, tokens, text)};
+
+            EXPECT_EQ(encoder.encode(text), expected) << text;
+            EXPECT_EQ(encoder.decode(expected), text) << text;
+
+            for (const std::size_t chunks : {2UZ, 3UZ, text.size() + 1})
+            {
+                EXPECT_EQ(encoder.encode_parallel(text, chunks), expected) << text << " in " << chunks;
+            }
+
+            expect_streamed(encoder, text, expected);
+        }
+
+        // As text <> is a piece the pattern leaves whole, which the whole-piece lookup reads as the token at its id.
+        EXPECT_EQ(encoder.encode("<>"), (std::vector<Token_id_t>{own})) << allowed.size();
+    }
+
+    EXPECT_EQ(encoder_of(definition).decode(std::vector<Token_id_t>{hole}), "c c");
+
+    definition.specials.back().spelling = "<u>";
+
+    try
+    {
+        std::ignore = encoder_of(definition, {"<u>"});
+
+        ADD_FAILURE() << "Encoder took a special token at the id of an ordinary token spelled otherwise";
+    }
+    catch (const std::invalid_argument& refusal)
+    {
+        const std::string_view message{refusal.what()};
+
+        EXPECT_TRUE(message.contains(std::format(
+                R"(the allowed special token "<u>" has the id {} of an ordinary token spelled otherwise)", own)))
+                << message;
+    }
+}
+
 TEST(Encoder_test, Decode_refuses_an_id_that_is_neither_an_ordinary_nor_a_special_token_naming_it_and_its_index)
 {
     const auto definition{test_definition()};

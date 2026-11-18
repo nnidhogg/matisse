@@ -64,10 +64,10 @@ public:
      *        encodes to the id, and decode() spells it as the first listed.
      * @throws std::invalid_argument If two of the definition's special tokens share a spelling or one is spelled by
      *         bytes that are not UTF-8, allowed or not, an allowed spelling is not one of the definition's special
-     *         tokens, is empty or is a special token whose id is an ordinary token's, an added token is empty, is
-     *         spelled by bytes that are not UTF-8, shares its spelling with another special or added token or has an
-     *         ordinary token's id, or the definition cannot be merged, as Merger refuses it; the message names the
-     *         spellings, the token's ids, the byte or the merge.
+     *         tokens, is empty or is a special token whose id is that of an ordinary token spelled otherwise, an added
+     *         token is empty, is spelled by bytes that are not UTF-8, shares its spelling with another special or added
+     *         token or has the id of an ordinary token spelled otherwise, or the definition cannot be merged, as Merger
+     *         refuses it; the message names the spellings, the token's ids, the byte or the merge.
      */
     Encoder(load::Definition definition, const validate::Report& report, validate::Inventory inventory,
             std::span<const std::string> allowed);
@@ -172,11 +172,12 @@ public:
      * @brief Returns the bytes a run of ids spells: each ordinary token's bytes and each special or added token's
      *        spelling.
      *
-     * The bytes are raw, not checked to be UTF-8: a token can begin or end inside a code point's sequence, so a run of
-     * ids other than those of a whole text, a prefix of them among others, can spell bytes that are not well-formed
-     * UTF-8. A special token's id is spelled as the first special token of the definition with that id, and an added
-     * token's as its spelling, so decode() of the ids encode() returns is the text, except that where two special
-     * tokens share an id the second's spelling decodes as the first's.
+     * An id below the ordinary ids that is a hole, which no ordinary token holds, is read as the special or added token
+     * at it. The bytes are raw, not checked to be UTF-8: a token can begin or end inside a code point's sequence, so a
+     * run of ids other than those of a whole text, a prefix of them among others, can spell bytes that are not
+     * well-formed UTF-8. A special token's id is spelled as the first special token of the definition with that id, and
+     * an added token's as its spelling, so decode() of the ids encode() returns is the text, except that where two
+     * special tokens share an id the second's spelling decodes as the first's.
      * @param ids The ids.
      * @return The bytes.
      * @throws std::out_of_range If an id is neither an ordinary, a special nor an added token of the definition; the
@@ -256,11 +257,12 @@ private:
      * @return The allowed special tokens.
      * @throws std::invalid_argument If two of the special tokens share a spelling, allowed or not, which encode() would
      *         cut out as the first of them, the message naming the spelling and both ids, if one is spelled by bytes
-     * that are not UTF-8, allowed or not, which no vendor's special token is and which a stream would hold back from
-     * inside a code point's sequence, the message naming the spelling, or if an allowed spelling is not one of the
-     * special tokens, the message naming it, is empty, the message naming the special token's id, or is a special token
-     * whose id is an ordinary token's, which decode() would read as that token, the message naming the spelling and the
-     * id.
+     *         that are not UTF-8, allowed or not, which no vendor's special token is and which a stream would hold back
+     *         from inside a code point's sequence, the message naming the spelling, or if an allowed spelling is not
+     *         one of the special tokens, the message naming it, is empty, the message naming the special token's id, or
+     *         is a special token whose id is that of an ordinary token spelled otherwise, which decode() would read as
+     *         that token, the message naming the spelling and the id; a token's own entry, as GPT-2's tokenizer.json
+     *         holds `<|endoftext|>`, decodes alike either way.
      */
     [[nodiscard]] static std::vector<load::Special_token> allowed_of(
             const load::Definition& definition, std::span<const std::string> allowed);
@@ -272,8 +274,8 @@ private:
      * @return The tokens.
      * @throws std::invalid_argument If an added token is empty, the message naming its id, is spelled by bytes that are
      *         not UTF-8, the message naming the spelling, shares its spelling with a special token or another added
-     *         token, the message naming the spelling and both ids, or has the id of an ordinary token, which decode()
-     *         would read as that token, the message naming the spelling and the id.
+     *         token, the message naming the spelling and both ids, or has the id of an ordinary token spelled
+     *         otherwise, which decode() would read as that token, the message naming the spelling and the id.
      */
     [[nodiscard]] static std::vector<load::Special_token> cut_tokens_of(
             const load::Definition& definition, std::span<const load::Special_token> allowed);

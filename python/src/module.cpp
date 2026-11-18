@@ -745,13 +745,13 @@ NB_MODULE(_core, module)
             .def_prop_ro(
                     "ordinary_count",
                     [](const matisse::load::Definition& definition) { return definition.spellings.size(); },
-                    "The number of ordinary tokens, whose ids are dense from zero.")
+                    "One past the greatest ordinary id, a tokenizer.json's holes among the ids counted.")
             .def_prop_ro("specials", &specials_of, "The special tokens, each a spelling and an id.")
             .def_prop_ro("added", &added_of, "The added tokens that are not special, each a spelling and an id.")
             .def_prop_ro(
                     "normalized", &normalized_of,
                     "The spellings of the special and added tokens cut out of a text after the others.")
-            .def("spellings", &spellings_of, "The bytes of every ordinary token, by id.");
+            .def("spellings", &spellings_of, "The bytes of every ordinary token, by id, a hole empty.");
 
     nb::class_<matisse::validate::Report>(module, "Report", "The windows of a pattern that certify a cut.")
             .def_prop_ro(

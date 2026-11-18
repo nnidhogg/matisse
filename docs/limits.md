@@ -94,12 +94,13 @@ added token's spelling overlaps a special token's spelling of the same pass, and
 in which one does, naming both.
 
 The encoder's constructor refuses an allowed spelling that is not one of the definition's special tokens, one that is
-empty, since an empty spelling would occur at every byte, and one whose id is an ordinary token's, which `decode()`
-would read as that token. It also refuses, allowed or not, two special tokens that share a spelling, which `encode()`
-would cut out as the first of them, and one whose spelling is not UTF-8, which no vendor's special token is and which a
-stream would hold back from inside a code point's sequence. It refuses an added token for the same reasons: an empty
-one, one that is not UTF-8, one whose spelling is a special token's or another added token's, and one whose id is an
-ordinary token's.
+empty, since an empty spelling would occur at every byte, and one whose id is that of an ordinary token spelled
+otherwise, which `decode()` would read as that token; a token's own entry, as GPT-2's tokenizer.json holds
+`<|endoftext|>` at 50256, is the same bytes either way. It also refuses, allowed or not, two special tokens that share a
+spelling, which `encode()` would cut out as the first of them, and one whose spelling is not UTF-8, which no vendor's
+special token is and which a stream would hold back from inside a code point's sequence. It refuses an added token for
+the same reasons: an empty one, one that is not UTF-8, one whose spelling is a special token's or another added token's,
+and one whose id is that of an ordinary token spelled otherwise.
 
 Two special tokens may share an id, as o200k_harmony's `<|endofprompt|>` and `<|reserved_200018|>` share 200018 in
 tiktoken's table. `encode()` finds a special token by its spelling, so each spelling allowed is cut out and emits the
@@ -331,7 +332,9 @@ to classes does, and with it the ids of a text holding a code point whose class 
 
 ## **Hard Bounds**
 
-- Token ids are `load::Token_id_t`, 32 bits, because ids are what a model reads and every vocabulary in scope fits.
+- Token ids are `load::Token_id_t`, 32 bits, because ids are what a model reads and every vocabulary in scope fits. A
+  tokenizer.json's ordinary ids run to its vocabulary's greatest id, every id no ordinary token holds a hole, an empty
+  string, so that greatest id, and not the number of entries, sizes the definition's spellings.
 - The merge holds every offset in 32 bits, so it merges a piece shorter than 2^32 bytes, and `Merger::merged()` refuses
   a longer one with `std::length_error` naming its length, which `encode()` and `encode_parallel()` pass on. A
   `Stream_encoder` merges only the bytes of a piece after the ids it has returned, when the piece closes and at the end

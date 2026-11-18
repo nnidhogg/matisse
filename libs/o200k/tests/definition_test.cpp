@@ -1,5 +1,6 @@
 #include "matisse/load/definition.hpp"
 
+#include <algorithm>
 #include <charconv>
 #include <cstddef>
 #include <filesystem>
@@ -320,9 +321,14 @@ TEST(Definition_test, The_pinned_o200k_tokenizer_json_reads_as_the_rank_file_wit
     const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added]{
             read_tokenizer_json(*path, matisse::o200k::spelling())};
 
+    // The vocabulary is read whole: above o200k's tokens stand the two special tokens' entries, and the ids no entry
+    // holds are holes.
+    const auto ordinary{spellings | std::views::take(o200k->spellings.size())};
+
     EXPECT_EQ(merge_rule, Merge_rule::pairs);
     EXPECT_FALSE(whole_piece_lookup);
-    EXPECT_EQ(spellings, o200k->spellings);
+    EXPECT_EQ(spellings.size(), 200019U);
+    EXPECT_TRUE(std::ranges::equal(ordinary, o200k->spellings));
     EXPECT_EQ(merges.size(), 199742U);
     ASSERT_EQ(specials.size(), o200k->specials.size());
 
@@ -330,5 +336,10 @@ TEST(Definition_test, The_pinned_o200k_tokenizer_json_reads_as_the_rank_file_wit
     {
         EXPECT_EQ(special.spelling, vendor.spelling);
         EXPECT_EQ(special.id, vendor.id);
+        EXPECT_EQ(spellings[special.id], special.spelling);
     }
+
+    const auto holes{std::ranges::count(spellings | std::views::drop(o200k->spellings.size()), std::string{})};
+
+    EXPECT_EQ(holes, 200019 - 199998 - 2);
 }

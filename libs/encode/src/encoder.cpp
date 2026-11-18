@@ -7,7 +7,6 @@
 #include <functional>
 #include <iterator>
 #include <mutex>
-#include <numeric>
 #include <optional>
 #include <ranges>
 #include <span>
@@ -261,6 +260,28 @@ private:
     return out;
 }
 
+/**
+ * @brief Returns whether an id is an ordinary token's that spells other bytes than a spelling, so that decode() would
+ *        read a special or added token at it as that token: an ordinary id that is no hole and whose bytes are not
+ *        the spelling.
+ * @param spellings The bytes of every ordinary token, by id, a hole empty.
+ * @param id The id.
+ * @param spelling The spelling.
+ * @return True when the ordinary token at the id is spelled otherwise.
+ */
+[[nodiscard]] bool spelled_otherwise(
+        const std::span<const std::string> spellings, const load::Token_id_t id, const std::string_view spelling)
+{
+    if (id >= spellings.size())
+    {
+        return false;
+    }
+
+    const std::string_view ordinary{spellings[id]};
+
+    return !ordinary.empty() && ordinary != spelling;
+}
+
 } // namespace
 
 Encoder::Encoder(
@@ -322,11 +343,11 @@ std::vector<load::Special_token> Encoder::allowed_of(
                     std::format("Encoder: the allowed special token at id {} has an empty spelling", found->id)};
         }
 
-        if (found->id < definition.spellings.size())
+        if (spelled_otherwise(definition.spellings, found->id, spelling))
         {
             throw std::invalid_argument{std::format(
-                    R"(Encoder: the allowed special token "{}" has the id {} of an ordinary token)", spelling,
-                    found->id)};
+                    R"(Encoder: the allowed special token "{}" has the id {} of an ordinary token spelled otherwise)",
+                    spelling, found->id)};
         }
 
         chosen.push_back(*found);
@@ -372,10 +393,11 @@ std::vector<load::Special_token> Encoder::cut_tokens_of(
                     other, id)};
         }
 
-        if (id < spellings.size())
+        if (spelled_otherwise(spellings, id, spelling))
         {
             throw std::invalid_argument{std::format(
-                    "Encoder: the added token {} has the id {} of an ordinary token", quoted_spelling(spelling), id)};
+                    "Encoder: the added token {} has the id {} of an ordinary token spelled otherwise",
+                    quoted_spelling(spelling), id)};
         }
 
         tokens.push_back(token);
@@ -386,9 +408,15 @@ std::vector<load::Special_token> Encoder::cut_tokens_of(
 
 std::vector<load::Token_id_t> Encoder::sorted_of(const std::span<const std::string> spellings)
 {
-    std::vector<load::Token_id_t> sorted(spellings.size());
+    std::vector<load::Token_id_t> sorted{};
 
-    std::iota(sorted.begin(), sorted.end(), load::Token_id_t{0});
+    for (const auto [id, spelling] : std::views::enumerate(spellings))
+    {
+        if (!spelling.empty())
+        {
+            sorted.push_back(static_cast<load::Token_id_t>(id));
+        }
+    }
 
     const auto spelling_of{[spellings](const load::Token_id_t id) { return std::string_view{spellings[id]}; }};
 
@@ -700,7 +728,7 @@ std::string Encoder::decode(const std::span<const load::Token_id_t> ids) const
 
     for (const auto [index, id] : std::views::enumerate(ids))
     {
-        if (id < spellings.size())
+        if (id < spellings.size() && !spellings[id].empty())
         {
             text += spellings[id];
 

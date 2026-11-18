@@ -327,7 +327,7 @@ TEST(Definition_test, The_ids_of_every_known_answer_of_the_fixture_spell_its_tex
     EXPECT_EQ(check.counts.corpora, 3U);
 }
 
-TEST(Definition_test, The_pinned_gpt2_tokenizer_json_reads_as_gpt2_s_files_with_its_end_of_text_a_special_token)
+TEST(Definition_test, The_pinned_gpt2_tokenizer_json_reads_as_gpt2_s_files_with_its_end_of_text_also_a_special_token)
 {
     const auto gpt2{pinned_gpt2()};
     const auto path{pinned("gpt2-tokenizer.json")};
@@ -343,13 +343,12 @@ TEST(Definition_test, The_pinned_gpt2_tokenizer_json_reads_as_gpt2_s_files_with_
     const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added]{
             read_tokenizer_json(*path, matisse::gpt2::spelling())};
 
-    // The file's added token <|endoftext|> is special, so its id 50256 leaves the ordinary tokens encoder.json lists.
-    const auto ordinary{gpt2->spellings | std::views::take(50256)};
-
+    // The vocabulary is read whole, so <|endoftext|> is the ordinary token at 50256, as encoder.json lists it, and the
+    // special token there as well.
     EXPECT_EQ(merge_rule, Merge_rule::pairs);
     EXPECT_FALSE(whole_piece_lookup);
-    EXPECT_EQ(spellings.size(), 50256U);
-    EXPECT_TRUE(std::ranges::equal(spellings, ordinary));
+    EXPECT_EQ(spellings.size(), 50257U);
+    EXPECT_EQ(spellings, gpt2->spellings);
     EXPECT_TRUE(same_merges(merges, gpt2->merges));
     ASSERT_EQ(specials.size(), 1U);
     EXPECT_EQ(specials[0].spelling, "<|endoftext|>");

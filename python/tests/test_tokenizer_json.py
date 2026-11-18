@@ -325,7 +325,7 @@ def test_generated_models_encode_as_hugging_face_encodes_them_special_tokens_cut
         try:
             ours = matisse_tokenizer.load_tokenizer_json(path)
         except ValueError:
-            # A model whose added token is a vocabulary entry the reader does not take, or begins another.
+            # A model whose added token begins another, or whose entry spells other bytes than the token.
             continue
         document = json.loads(path.read_text(encoding="utf-8"))
         accepted += 1
@@ -398,7 +398,7 @@ def test_an_added_token_that_is_not_normalized_is_cut_out_before_a_normalized_on
     assert inner.encode("<tag>", allowed_special={"<tag>"}, disallowed_special=()) == [256]
 
 
-def test_a_template_that_repeats_a_text_and_a_looked_up_entry_of_a_special_token_are_refused(tmp_path):
+def test_a_template_that_repeats_a_text_and_an_added_token_s_entry_spelled_otherwise_are_refused(tmp_path):
     repeating = byte_model()
     repeating.post_processor = tokenizers.processors.TemplateProcessing(single="$A $A", pair="$A $B", special_tokens=[])
     path = saved(repeating, tmp_path)
@@ -407,10 +407,26 @@ def test_a_template_that_repeats_a_text_and_a_looked_up_entry_of_a_special_token
     with pytest.raises(ValueError, match="post_processor.single of .* is a template that holds the sequence A 2 times"):
         matisse_tokenizer.load_tokenizer_json(path)
 
+    # The added token's content is the entry's key, ĠPAD, whose bytes are those of " PAD" and not of the content.
     padded = byte_model(tokens=[" PAD"], ignore_merges=True)
     padded.add_tokens([tokenizers.AddedToken(mapped(" PAD"), special=True, normalized=False)])
     path = saved(padded, tmp_path)
 
     assert padded.encode(" PAD", add_special_tokens=False).ids == [256]
-    with pytest.raises(ValueError, match="is 256, an added token's id, where the reader takes an ordinary token's id"):
+    with pytest.raises(ValueError, match="is 256, the id of the added token .*, whose bytes the entry does not spell"):
         matisse_tokenizer.load_tokenizer_json(path)
+
+
+@pytest.mark.parametrize("ignore_merges", [False, True])
+def test_an_added_token_s_own_entry_is_the_ordinary_token_at_its_id_looked_up_as_hugging_face_looks_it_up(
+    tmp_path, ignore_merges
+):
+    shared = byte_model(merges=[("P", "A"), ("PA", "D")], ignore_merges=ignore_merges)
+    shared.add_tokens([tokenizers.AddedToken("PAD", special=True, normalized=False)])
+    path = saved(shared, tmp_path)
+    theirs = tokenizers.Tokenizer.from_file(str(path))
+    ours = matisse_tokenizer.load_tokenizer_json(path)
+
+    for text in ("PAD", " PAD", "PADPAD", "aPADb", "PA D", "<PAD>"):
+        assert ours.encode(text, allowed_special="all") == hugging_face_ids(theirs, text, specials=True), text
+        assert ours.encode_ordinary(text) == hugging_face_ids(theirs, text, specials=False), text

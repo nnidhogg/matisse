@@ -1,6 +1,8 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <iterator>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -56,7 +58,12 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* const data, const std:
 
         require(definition.merge_rule == Merge_rule::pairs);
 
-        require_spelled_apart(definition.spellings);
+        // A hole, the empty spelling, holds no token.
+        std::vector<std::string> held{};
+
+        std::ranges::copy_if(definition.spellings, std::back_inserter(held), std::not_fn(&std::string::empty));
+
+        require_spelled_apart(held);
 
         std::set<std::pair<std::string_view, std::string_view>> pairs{};
 
@@ -67,20 +74,23 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* const data, const std:
             require(inserted);
         }
 
-        const auto require_past_ordinary{[&definition](const std::vector<Special_token>& tokens) {
-            require(std::ranges::is_sorted(tokens, {}, &Special_token::id));
+        // An added token stands past the ordinary ids, at a hole or at its own entry.
+        const auto require_at_own_id{[&definition](const std::vector<Special_token>& added) {
+            require(std::ranges::is_sorted(added, {}, &Special_token::id));
 
-            for (const auto& [text, id, normalized] : tokens)
+            for (const auto& [text, id, normalized] : added)
             {
                 require(!text.empty());
 
-                require(id >= definition.spellings.size());
+                const auto past{id >= definition.spellings.size()};
+
+                require(past || definition.spellings[id].empty() || definition.spellings[id] == text);
             }
         }};
 
-        require_past_ordinary(definition.specials);
+        require_at_own_id(definition.specials);
 
-        require_past_ordinary(definition.added);
+        require_at_own_id(definition.added);
     }
     catch (const std::invalid_argument&)
     {}

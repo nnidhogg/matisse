@@ -1,5 +1,6 @@
 #include "matisse/load/definition.hpp"
 
+#include <algorithm>
 #include <charconv>
 #include <cstddef>
 #include <filesystem>
@@ -371,9 +372,14 @@ TEST(Definition_test, The_pinned_cl100k_tokenizer_json_reads_under_llama3_s_spel
     const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added]{
             read_tokenizer_json(*path, matisse::llama3::spelling())};
 
+    // The vocabulary is read whole: above cl100k's tokens stand the special tokens' entries, and the ids no entry holds
+    // are holes.
+    const auto ordinary{spellings | std::views::take(cl100k.spellings.size())};
+
     EXPECT_EQ(merge_rule, Merge_rule::pairs);
     EXPECT_FALSE(whole_piece_lookup);
-    EXPECT_EQ(spellings, cl100k.spellings);
+    EXPECT_EQ(spellings.size(), 100277U);
+    EXPECT_TRUE(std::ranges::equal(ordinary, cl100k.spellings));
     EXPECT_EQ(merges.size(), 100000U);
 
     std::vector<std::pair<std::string, Token_id_t>> named{};
@@ -392,4 +398,13 @@ TEST(Definition_test, The_pinned_cl100k_tokenizer_json_reads_under_llama3_s_spel
                            {"<|im_start|>", 100264},
                            {"<|im_end|>", 100265},
                            {"<|endofprompt|>", 100276}}));
+
+    for (const auto& [spelling, id] : named)
+    {
+        EXPECT_EQ(spellings[id], spelling);
+    }
+
+    const auto holes{std::ranges::count(spellings | std::views::drop(cl100k.spellings.size()), std::string{})};
+
+    EXPECT_EQ(holes, 100277 - 100256 - 7);
 }

@@ -40,11 +40,11 @@ std::string random_string(std::mt19937& random, const std::string_view alphabet,
 
 } // namespace
 
-TEST(Spelling_table_test, A_table_finds_the_first_id_of_every_spelling_it_holds_and_no_other_string)
+TEST(Spelling_table_test, A_table_finds_the_first_id_of_every_spelling_it_holds_and_no_other_string_nor_a_hole)
 {
     // 20,000 random spellings of up to twelve symbols over three, so that the short ones repeat and many share homes,
-    // held to a map that keeps the first id of each; then 20,000 further random strings of up to fourteen are looked
-    // up.
+    // held to a map that keeps the first id of each but a hole's, the empty spelling; then 20,000 further random
+    // strings of up to fourteen are looked up.
     constexpr std::string_view alphabet{"ab\xFF"};
 
     std::mt19937 random{1};
@@ -57,7 +57,10 @@ TEST(Spelling_table_test, A_table_finds_the_first_id_of_every_spelling_it_holds_
     {
         auto spelling{random_string(random, alphabet, 12)};
 
-        first_ids.emplace(spelling, static_cast<Token_id_t>(id));
+        if (!spelling.empty())
+        {
+            first_ids.emplace(spelling, static_cast<Token_id_t>(id));
+        }
 
         spellings.push_back(std::move(spelling));
     }

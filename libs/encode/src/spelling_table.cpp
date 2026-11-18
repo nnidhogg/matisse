@@ -21,6 +21,12 @@ Spelling_table::Spelling_table(const std::span<const std::string> spellings)
     {
         const std::string_view spelling{spellings[id]};
 
+        // A hole, the empty spelling, is no token.
+        if (spelling.empty())
+        {
+            continue;
+        }
+
         const auto hash{std::hash<std::string_view>{}(spelling)};
 
         auto& slot{slots_[slot_of(spelling, hash)]};

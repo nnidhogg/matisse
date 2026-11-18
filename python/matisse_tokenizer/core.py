@@ -264,11 +264,13 @@ class Encoding:
         by_id = sorted(self._special_tokens.items(), key=lambda item: item[1])
 
         ordinary = self._definition.ordinary_count
+        spellings = self._definition.spellings() if any(token < ordinary for _, token in by_id) else []
         for spelling, token in by_id:
-            if not spelling or token < ordinary:
+            spelled_otherwise = token < ordinary and spellings[token] not in (b"", spelling.encode("utf-8"))
+            if not spelling or spelled_otherwise:
                 raise ValueError(
-                    f"the special token {spelling!r} with the id {token} is empty or has an ordinary token's id, which "
-                    f"matisse's encoder refuses"
+                    f"the special token {spelling!r} with the id {token} is empty or has the id of an ordinary token "
+                    f"spelled otherwise, which matisse's encoder refuses"
                 )
         # In sorted order a spelling that begins another is directly followed by one it begins.
         spellings = sorted(self._special_tokens)
@@ -708,12 +710,12 @@ class Encoding:
     # ====================
 
     def token_byte_values(self) -> list[bytes]:
-        """Returns the bytes of every ordinary token, ascending bytewise.
+        """Returns the bytes of every ordinary token, ascending bytewise, a tokenizer.json's holes left out.
 
         Returns:
             The bytes.
         """
-        return sorted(self._definition.spellings())
+        return sorted(spelling for spelling in self._definition.spellings() if spelling)
 
     @property
     def eot_token(self) -> int:
@@ -748,9 +750,11 @@ class Encoding:
 
     @property
     def _mergeable_ranks(self) -> dict[bytes, int]:
-        """The bytes of every ordinary token with its id, as tiktoken's Encoding holds them, built on first use."""
+        """The bytes of every ordinary token with its id, as tiktoken's Encoding holds them, built on first use, a
+        tokenizer.json's holes left out."""
         if self._ranks is None:
-            self._ranks = {spelling: token for token, spelling in enumerate(self._definition.spellings())}
+            spellings = enumerate(self._definition.spellings())
+            self._ranks = {spelling: token for token, spelling in spellings if spelling}
         return self._ranks
 
     def __getstate__(self) -> object:

@@ -423,19 +423,30 @@ fixture that Hugging Face ran on, its ids of Xenova's file are tiktoken's cl100k
 
 The vocabulary's spellings and the merges' parts are read with GPT-2's byte map undone, as the ByteLevel maps a text's
 bytes before the model reads them. The `added_tokens` marked special become the special tokens, by id ascending, the
-others the added tokens of `Definition::added`, by id ascending too, and the ordinary tokens are the vocabulary's
-entries but those of an added token, their ids dense from zero: GPT-2's `<|endoftext|>` stands in its vocabulary at
-50256 and leaves the ordinary tokens as a special token, the special tokens of Xenova's conversions stand in their
-vocabularies above the ordinary ids, and Llama 3's stand in its added tokens alone. Hugging Face reads no added token's
-own id but gives it one, in the file's order, special or not: its id in the vocabulary when its spelling is there, and
-otherwise the vocabulary's size and the number of such tokens before it. The reader refuses an added token whose id is
-another, naming the id Hugging Face gives it, so that every added token stands at Hugging Face's id. The ids are those
-Hugging Face's `encode()` gives with `add_special_tokens` false. A post-processor is taken when it adds tokens only
-under `add_special_tokens`: ByteLevel, which moves offsets alone, a TemplateProcessing whose template of a single text
-holds the text once, as Llama 3's file adds its `<|begin_of_text|>` with one, or a Sequence of the two, and a caller
-that wants such a token adds its id, as [limits.md](limits.md) says of every beginning-of-sequence token. Hugging Face
-writes a text's ids once for every sequence of the template, special tokens added or not, so that a template `$A $A`
-writes them twice, and the reader refuses a template that holds the sequence A more than once or not at all.
+others the added tokens of `Definition::added`, by id ascending too, and the vocabulary is read whole, as Hugging Face's
+BPE model reads it. Every entry whose key is in GPT-2's byte map is the ordinary token at its id, an added token's entry
+among them when its bytes are the token's spelling, which makes the whole-piece lookup of a piece that spells it and any
+merge that forms it give Hugging Face's id: GPT-2's `<|endoftext|>` stands in its vocabulary at 50256 and is the
+ordinary token there as well as the special token, as the special tokens of Xenova's conversions are above the ordinary
+ids, and Llama 3's stand in its added tokens alone. An entry whose key is outside the byte map at an added token's id,
+as DeepSeek's `<｜begin▁of▁sentence｜>` or OLMo's added runs of spaces written as raw spaces are, is spelled by no piece,
+since the ByteLevel maps every byte into the map, so its id is a hole, the empty string, which the added token takes
+alone; so is an id below the greatest entry's that no entry holds, as 100256 is in Xenova's cl100k conversion. An added
+token's entry whose key is in the map but whose bytes are not the token's spelling is refused, naming both, since the id
+would decode two ways. The ordinary ids are dense from zero up to the last entry that is no added token's, every id
+below it an entry's or an added token's. No table built from the spellings holds a hole, the `Encoder` refuses an
+allowed special token or an added token at an ordinary id only where the ordinary token spells other bytes, which
+allowing GPT-2's `<|endoftext|>` on its own tokenizer.json needs, and `decode()` reads a hole's id as the token at it.
+Hugging Face reads no added token's own id but gives it one, in the file's order, special or not: its id in the
+vocabulary when its spelling is there, and otherwise the vocabulary's size and the number of such tokens before it. The
+reader refuses an added token whose id is another, naming the id Hugging Face gives it, so that every added token stands
+at Hugging Face's id. The ids are those Hugging Face's `encode()` gives with `add_special_tokens` false. A
+post-processor is taken when it adds tokens only under `add_special_tokens`: ByteLevel, which moves offsets alone, a
+TemplateProcessing whose template of a single text holds the text once, as Llama 3's file adds its `<|begin_of_text|>`
+with one, or a Sequence of the two, and a caller that wants such a token adds its id, as [limits.md](limits.md) says of
+every beginning-of-sequence token. Hugging Face writes a text's ids once for every sequence of the template, special
+tokens added or not, so that a template `$A $A` writes them twice, and the reader refuses a template that holds the
+sequence A more than once or not at all.
 
 Hugging Face cuts its added tokens out of a text before the pre-tokenizer reads it, special or not, in two passes
 whatever the normalizer: first those whose `normalized` is false, the earliest occurrence first and the longest of those
@@ -450,30 +461,31 @@ finds it and skips it once its scan has passed the occurrence, so that an added 
 The two agree when no added token's spelling overlaps a special token's of the same pass, one holding the other or a
 proper suffix of one being a proper prefix of the other, since an occurrence of one then never shares a byte with an
 occurrence of the other, and the reader refuses a file in which a pair overlaps, naming both. With `ignore_merges` true
-Hugging Face looks a piece up in the whole vocabulary, where the definition looks up the ordinary tokens alone, so a
-piece that spells an added token's entry would be that token's id even as ordinary text, as the piece ` PAD` is under an
-entry `ĠPAD` that is also an added token. The reader therefore refuses a vocabulary entry with an added token's id when
-`ignore_merges` is true. Without it no piece reaches such an entry but by a merge that forms it, which the encoder
-refuses, naming the merge.
+Hugging Face looks a piece up in the whole vocabulary, an added token's entry among them, so that the piece `PAD` is the
+added token's id even as ordinary text under an entry `PAD` that is also an added token, and the definition, which holds
+that entry as an ordinary token, looks it up alike. An added token whose content is the key `ĠPAD`, the entry of the
+bytes ` PAD`, is refused, since its id would decode as the entry's bytes and not as its content.
 
 The reader refuses, naming the member by its path from the root, such as `pre_tokenizer.pretokenizers[1].use_regex`,
 what it holds and what the reader takes there: a model other than BPE, dropout, a continuing-subword prefix, an
 end-of-word suffix or byte fallback; a normalizer, truncation or padding other than null; any other pre-tokenizer or
 pattern, the empty pattern among them, which splits a text into its characters, and any other post-processor; an added
 token that strips white space or matches single words, whose `normalized` is no boolean, or that is not special and
-overlaps a special token of its pass; ordinary ids that are not dense from zero, an empty token, two tokens with one
-spelling, a character the byte map does not carry, a merge that is not two parts, and a pair listed twice. The model's
-`unk_token` is not read: Hugging Face reads it only for a character its vocabulary does not hold, which it drops when
-the model names none, and the encoder and `validate_merges()` refuse a definition in which a byte is no token.
-`tokenizer_json_spelling(path)` returns the spelling a file's pre-tokenizer runs, by the same recognition, for a caller
-that finds the tokenizer library by the file, as `matisse-validate` does through lookup.
+overlaps a special token of its pass; an added token's entry that spells other bytes; ordinary ids that are not dense
+from zero but for holes, an empty token, two tokens with one spelling, a character the byte map does not carry at an id
+that is no added token's, a merge that is not two parts, and a pair listed twice. The model's `unk_token` is not read:
+Hugging Face reads it only for a character its vocabulary does not hold, which it drops when the model names none, and
+the encoder and `validate_merges()` refuse a definition in which a byte is no token. `tokenizer_json_spelling(path)`
+returns the spelling a file's pre-tokenizer runs, by the same recognition, for a caller that finds the tokenizer library
+by the file, as `matisse-validate` does through lookup.
 
 load's tests hold every recognition and refusal on small files the tests write. The tokenizer libraries' tests read the
-pinned tokenizer.json files: GPT-2's under `gpt2::spelling()` holds encoder.json's tokens but `<|endoftext|>`,
-vocab.bpe's merges and the special token; o200k's and Llama 3's hold their rank files' tokens and the vendor's special
-tokens; Xenova/gpt-4's holds cl100k_base.tiktoken's tokens under `llama3::spelling()` and is refused under
-`cl100k::spelling()`, naming the pattern it carries. The encoder tests of gpt2, o200k and llama3 hold the ids of the
-definitions read, Xenova/gpt-4's among them under Llama 3's pattern, to the vendor fixture's Hugging Face ids on the
+pinned tokenizer.json files: GPT-2's under `gpt2::spelling()` holds encoder.json's tokens, `<|endoftext|>` among them,
+vocab.bpe's merges and the special token; o200k's and Llama 3's hold their rank files' tokens, Xenova's o200k file with
+its two special tokens' entries above them and holes between, and the vendor's special tokens; Xenova/gpt-4's holds
+cl100k_base.tiktoken's tokens and its seven special tokens' entries above them under `llama3::spelling()` and is refused
+under `cl100k::spelling()`, naming the pattern it carries. The encoder tests of gpt2, o200k and llama3 hold the ids of
+the definitions read, Xenova/gpt-4's among them under Llama 3's pattern, to the vendor fixture's Hugging Face ids on the
 three corpora of the test strategy, and `matisse_tokenizer_json_fuzzer` feeds the reader arbitrary bytes.
 
 ## **A merge table without a pre-tokenizer**
@@ -1077,9 +1089,9 @@ corpus holds inputs of one format. `matisse_tiktoken_fuzzer` writes arbitrary by
 reads, `matisse_gpt2_fuzzer` to the encoder.json and the vocab.bpe `read_gpt2()` reads, the input cut at its first NUL
 byte, which no encoder.json holds, and `matisse_tokenizer_json_fuzzer` to the tokenizer.json `read_tokenizer_json()`
 reads under the spelling `tokenizer_json_spelling()` finds. A `std::invalid_argument` is the answer, and a definition
-read is held to what its reader promises: the merge rule and the lookup, tokens none empty and none spelled twice, under
-GPT-2 and a tokenizer.json no pair listed twice, and a tokenizer.json's special and added tokens past every ordinary id
-and refused under any other spelling.
+read is held to what its reader promises: the merge rule and the lookup, tokens none empty and none spelled twice, a
+tokenizer.json's holes apart, under GPT-2 and a tokenizer.json no pair listed twice, and a tokenizer.json's special and
+added tokens each past every ordinary id, at a hole or at its own entry, and refused under any other spelling.
 
 `matisse_encoder_fuzzer` feeds arbitrary well-formed UTF-8 to the encoder, each maximal ill-formed subpart of the input
 replaced by U+FFFD. It asserts that `encode_parallel()` equals `encode()` at a chunk count drawn from the input, from
