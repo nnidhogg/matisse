@@ -15,7 +15,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install clang-format
         run: |
@@ -34,7 +34,7 @@ jobs:
 
     steps:
       - name: Checkout code with submodules
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           submodules: recursive
 
@@ -74,7 +74,7 @@ jobs:
 
     steps:
       - name: Checkout code with submodules
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           submodules: recursive
 
@@ -115,7 +115,7 @@ jobs:
 
     steps:
       - name: Checkout code with submodules
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           submodules: recursive
 
@@ -163,7 +163,7 @@ jobs:
 
     steps:
       - name: Checkout code with submodules
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           submodules: recursive
 
@@ -205,7 +205,7 @@ jobs:
           lsb_release -a
 
       - name: Checkout code with submodules
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           submodules: recursive
 
@@ -224,7 +224,7 @@ jobs:
         # The seven public files the tests pin are kept in the Actions cache under their digests, so the vendors' hosts
         # are read on the first run and after the cache expires, and never on a hit.
         id: vocab
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/vocab
           key: vocab-196139668be6-1ce1664773c5-223921b76ee9-446a9538cb6c-8414cab924d8-239eb2359f79-43a3ad4618a6
@@ -303,7 +303,7 @@ jobs:
           gcovr --root .. --gcov-executable gcov --txt-metric branch --print-summary "${EXCLUDES[@]}"
 
       - name: Upload coverage reports to Codecov
-        uses: codecov/codecov-action@v5
+        uses: codecov/codecov-action@v7
         with:
           files: build/coverage.xml
           flags: unittests
@@ -318,7 +318,7 @@ jobs:
 
     steps:
       - name: Checkout code with submodules
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           submodules: recursive
 
@@ -381,7 +381,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # The version tiktoken's regex engine reads, which the four tokenizers' class tables are pinned to.
       - name: Fetch the pinned Unicode database
@@ -433,7 +433,7 @@ jobs:
 
       - name: Restore the pinned vocabulary files
         id: vocab
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/vocab
           key: vocab-196139668be63f3b-1ce1664773c50f3e-223921b76ee99bde-446a9538cb6c348e
@@ -468,7 +468,7 @@ jobs:
 
     steps:
       - name: Checkout code with submodules
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           submodules: recursive
 
