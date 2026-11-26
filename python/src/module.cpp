@@ -18,6 +18,7 @@
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/string_view.h>
 #include <nanobind/stl/vector.h>
+#include <ranges>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -468,6 +469,72 @@ template <typename Work>
 }
 
 /**
+ * @brief Returns the byte at which a code point of a UTF-8 text begins, counted as Python counts a string's characters,
+ *        or the text's size for the code point after the last.
+ * @param text The text, well-formed UTF-8.
+ * @param point The code point's index, at most the number of code points.
+ * @return The byte.
+ */
+[[nodiscard]] std::size_t byte_of_point(const std::string_view text, const std::size_t point) noexcept
+{
+    std::size_t points{0};
+
+    for (const auto [at, byte] : std::views::enumerate(text))
+    {
+        // A code point begins at every byte that does not continue one.
+        if ((static_cast<unsigned char>(byte) & 0xC0U) == 0x80U)
+        {
+            continue;
+        }
+
+        if (points == point)
+        {
+            return static_cast<std::size_t>(at);
+        }
+
+        ++points;
+    }
+
+    return text.size();
+}
+
+/**
+ * @brief Returns how many of a text's ids every text agreeing with it before a character begins with, and the character
+ *        they spell up to, each offset counted in the text's code points, with the interpreter lock released.
+ * @param encoder The encoder.
+ * @param text The text.
+ * @param tokens The ids encode() returns of the text, a sequence of integers.
+ * @param changed The first character at which a new text may differ, at most the text's length.
+ * @return The number of ids kept and the character they spell up to.
+ * @throws nb::builtin_exception A TypeError if the text is not a string or the ids are a string or not a sequence.
+ * @throws nb::python_error If the text holds a lone surrogate.
+ * @throws std::overflow_error If an id is negative or does not fit 32 bits.
+ * @throws std::invalid_argument If the encoder refuses the definition or the text, as Encoder::kept_prefix() refuses
+ *         them.
+ */
+[[nodiscard]] std::pair<std::size_t, std::size_t> kept_prefix(
+        const matisse::encode::Encoder& encoder, const nb::handle text, const nb::handle tokens,
+        const std::size_t changed)
+{
+    const auto view{utf8_of(text)};
+
+    const auto ids{ids_of(tokens)};
+
+    return released([&] {
+        const auto changed_byte{byte_of_point(view, changed)};
+
+        const auto [kept, bytes]{encoder.kept_prefix(view, ids, changed_byte)};
+
+        const auto spelled{view.substr(0, bytes)};
+
+        const auto points{std::ranges::count_if(
+                spelled, [](const char byte) { return (static_cast<unsigned char>(byte) & 0xC0U) != 0x80U; })};
+
+        return std::pair{kept, static_cast<std::size_t>(points)};
+    });
+}
+
+/**
  * @brief Constructs a piece cache in place for an encoder, holding as many pieces as the encoder's own caches.
  * @param cache Where the cache is constructed.
  * @param encoder The encoder, which the Python object keeps alive for as long as the cache.
@@ -792,7 +859,9 @@ NB_MODULE(_core, module)
                  "The ids of every text, encoded by a pool of threads.")
             .def("encode_batch_to_numpy", &encode_batch_arrays, nb::arg("texts"), nb::arg("threads"),
                  "The ids of every text, encoded by a pool of threads, as arrays.")
-            .def("decode_bytes", &decode_bytes, nb::arg("tokens"), "The bytes a run of ids spells.");
+            .def("decode_bytes", &decode_bytes, nb::arg("tokens"), "The bytes a run of ids spells.")
+            .def("kept_prefix", &kept_prefix, nb::arg("text").none(), nb::arg("tokens"), nb::arg("changed"),
+                 "The ids every text agreeing before a character begins with, and the character they end at.");
 
     nb::class_<matisse::encode::Piece_cache>(module, "Piece_cache", "A piece cache one thread keeps across its calls.")
             .def("__init__", &construct_cache, nb::arg("encoder"), nb::keep_alive<1, 2>());

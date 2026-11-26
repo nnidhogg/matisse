@@ -566,6 +566,82 @@ class Encoding:
         """
         return Stream(self._encoder)
 
+    def kept_prefix(
+        self,
+        text: str,
+        tokens: Sequence[int],
+        changed: int,
+        *,
+        allowed_special: Literal["all"] | Set[str] = frozenset(),
+    ) -> tuple[int, int]:
+        """Returns how many of a text's tokens every text that agrees with it before a character begins with, and the
+        character they spell up to, so that such a text encodes as those tokens followed by the encoding of its
+        characters from there on.
+
+        This call is matisse's and not tiktoken's. The tokens kept end at a cut matisse's certified windows place before
+        the change, or at the end of a special or added token that no completion of the characters before the change can
+        move, and the character returned is at most changed, so that every new text begins with the characters the kept
+        tokens spell. The text and the tokens are not encoded or compared: the call converts the text from the last
+        token cut out before the change, and the tokens from there on, to the encoder's UTF-8 and ids, a pass at memory
+        speed, and with special tokens allowed cuts the text at their spellings, as encode() cuts it; the encoder then
+        reads only the text near the change and the ids after the cut. The guarantee is for the tokens encode() returns
+        with the same allowed_special and the disallowed check off, `disallowed_special=()`: the splice encodes the
+        characters from the cut alone, which do not show a disallowed special token whose spelling begins before the
+        cut, so a caller that relies on that refusal checks the new text itself. A text holding a lone surrogate is
+        refused, as encode_to_numpy() refuses it: tiktoken's repair of a lone surrogate reads a string that ends in one
+        otherwise than the same string continued by its pair, and a pair written as two characters is one code point. A
+        new text may hold one from the character returned on, which encode() repairs there as it would in the whole
+        text. An encoding whose tokenizer.json has a normalizer or a token marked lstrip or rstrip that the call cuts
+        out, or a vocabulary without a byte well-formed UTF-8 holds, is refused, since its tokens do not spell the text;
+        one marked single_word, which is matched by the characters beside it too, load_tokenizer_json() already refuses.
+
+        Args:
+            text: The text.
+            tokens: The tokens encode() returns of the text with the same allowed_special; they are not checked, and
+                the result for others is meaningless.
+            changed: The first character at which a new text may differ, at most len(text), which is an append.
+            allowed_special: The special tokens the tokens were encoded with, as encode() takes them.
+
+        Returns:
+            The number of tokens kept and the character they spell up to.
+
+        Raises:
+            TypeError: If the text is not a string, the tokens are a string or not a sequence of integers, changed is
+                not an integer, or allowed_special is neither "all" nor a set of strings.
+            ValueError: If changed is not from 0 to len(text), or the encoding's definition has a normalizer, a token
+                marked lstrip or rstrip that the call cuts out, or a byte that well-formed UTF-8 holds and that is no
+                token.
+            OverflowError: If a token is negative or does not fit 32 bits.
+            UnicodeEncodeError: If the text or a spelling of allowed_special holds a lone surrogate.
+        """
+        _core.check_text(text)
+        allowed = self._allowed(allowed_special)
+        if not 0 <= changed <= len(text):
+            raise ValueError(f"changed must be from 0 to the text's length {len(text)}, not {changed}")
+        stripping = sorted(allowed.union(self._added) & (self._lstrip | self._rstrip))
+        if stripping:
+            raise ValueError(
+                f"the token {stripping[0]!r} is marked lstrip or rstrip, so that its occurrence takes white space its "
+                f"id does not spell"
+            )
+        first, second, found = self._cut_here(text, allowed)
+        held = _held_from(text, changed, 0, first)
+        first_end = max((end for begin, end, spelling in found if begin < held and spelling in first), default=0)
+        if second and first_end < held:
+            held = _held_from(text, held, first_end, second)
+        settled = [occurrence for occurrence in found if occurrence[0] < held]
+        start = settled[-1][1] if settled else 0
+        # Each token cut out here is one id among the tokens, so the stretch from the last settled one on is the
+        # encoder's, and the encoder keeps a prefix of its ids by its own tokens and windows.
+        index = 0
+        for _, _, spelling in settled:
+            index = tokens.index(self._cut_tokens[spelling], index) + 1
+        later = found[len(settled) : len(settled) + 1]
+        stop = tokens.index(self._cut_tokens[later[0][2]], index) if later else len(tokens)
+        stretch_end = later[0][0] if later else len(text)
+        kept, at = self._encoder.kept_prefix(text[start:stretch_end], tokens[index:stop], max(0, held - start))
+        return index + kept, start + at
+
     def encode_with_unstable(self, text: str, **kwargs: object) -> NoReturn:
         """Refuses: matisse has no list of the completions a text's last piece can take.
 
@@ -1056,6 +1132,38 @@ class Encoding:
         stretches.append(text[start:])
         return stretches, specials
 
+    def _cut_here(
+        self, text: str, allowed: frozenset[str]
+    ) -> tuple[frozenset[str], frozenset[str], list[tuple[int, int, str]]]:
+        """Returns the tokens a call allowing special tokens cuts out of a text here, as _split() cuts them: the
+        spellings of the first pass, those of the second, which is cut here only where an allowed token is marked
+        normalized, and the occurrences of both, in the text's order. With none allowed the encoder cuts the added
+        tokens out of the whole text, and the second pass otherwise out of each stretch, under its own holds.
+
+        Args:
+            text: The text.
+            allowed: The spellings allowed, special tokens of the encoding.
+
+        Returns:
+            The first pass's spellings, the second's, and each occurrence's first character, the character after it and
+            its spelling.
+        """
+        if not allowed:
+            return frozenset(), frozenset(), []
+        tokens = allowed.union(self._added)
+        marked = tokens & self._normalized
+        first = _spans(text, 0, len(text), tokens - marked)
+        if not allowed & marked:
+            return tokens - marked, frozenset(), first
+        found = []
+        begin = 0
+        for occurrence in first:
+            found += _spans(text, begin, occurrence[0], marked)
+            found.append(occurrence)
+            begin = occurrence[1]
+        found += _spans(text, begin, len(text), marked)
+        return tokens - marked, marked, found
+
     def _encode(self, text: str, allowed: frozenset[str]) -> list[int]:
         """Returns the ids of a text with special tokens allowed, a lone surrogate replaced by U+FFFD first, as tiktoken
         replaces it.
@@ -1381,6 +1489,64 @@ def _allowed_regex(tokens: frozenset[str]) -> re.Pattern[str]:
     """
     ordered = sorted(tokens, key=lambda token: (-len(token), token))
     return re.compile("|".join(re.escape(token) for token in ordered))
+
+
+def _spans(text: str, begin: int, end: int, tokens: frozenset[str]) -> list[tuple[int, int, str]]:
+    """Returns the occurrences of special or added tokens in a stretch of a text, as _cut() finds them: from the
+    stretch's start the earliest next one, the longest among those that begin at one character.
+
+    Args:
+        text: The text.
+        begin: The stretch's first character.
+        end: The character after the stretch.
+        tokens: The spellings.
+
+    Returns:
+        Each occurrence's first character, the character after it and its spelling.
+    """
+    if not tokens:
+        return []
+    pattern = _allowed_regex(tokens)
+    found = []
+    while match := pattern.search(text, begin, end):
+        found.append((match.start(), match.end(), match.group()))
+        begin = match.end()
+    return found
+
+
+def _held_from(text: str, end: int, floor: int, tokens: frozenset[str]) -> int:
+    """Returns the earliest character from a floor on from which the text before a character is a nonempty proper prefix
+    of a spelling, where a token can still begin that no completion of the text before it settles, as matisse's
+    Cut_finder::held_from() finds it in bytes.
+
+    Args:
+        text: The text.
+        end: The character the prefix ends at.
+        floor: The earliest character counted.
+        tokens: The spellings.
+
+    Returns:
+        The character, the end itself where no such prefix ends there.
+    """
+    prefixes, longest = _proper_prefixes(tokens)
+    for at in range(max(floor, end - longest + 1), end):
+        if text[at:end] in prefixes:
+            return at
+    return end
+
+
+@functools.lru_cache(maxsize=128)
+def _proper_prefixes(tokens: frozenset[str]) -> tuple[frozenset[str], int]:
+    """Returns the nonempty proper prefixes of a set of spellings and the length of the longest spelling.
+
+    Args:
+        tokens: The spellings.
+
+    Returns:
+        The prefixes and the length.
+    """
+    prefixes = frozenset(token[:length] for token in tokens for length in range(1, len(token)))
+    return prefixes, max(map(len, tokens), default=0)
 
 
 @functools.lru_cache(maxsize=128)

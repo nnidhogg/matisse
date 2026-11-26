@@ -525,3 +525,59 @@ def test_under_an_nfc_normalizer_each_stretch_the_unmarked_tokens_leave_is_norma
     path.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
     with pytest.raises(ValueError, match="is marked normalized under the file's normalizer"):
         matisse_tokenizer.load_tokenizer_json(path)
+
+
+def test_the_kept_prefix_holds_where_added_tokens_are_cut_out_and_refuses_those_that_strip_white_space(tmp_path):
+    seeded = random.Random(31)
+    kept_cases = refused = 0
+
+    for seed in range(MODELS):
+        model = generated_model(seed)
+        try:
+            ours = matisse_tokenizer.load_tokenizer_json(written(tmp_path, model))
+        except ValueError:
+            continue
+        specials = [token for token in model.added if token.special]
+        others = [token for token in model.added if not token.special]
+        texts = generated_texts(seed, model.added)
+        for allowed in ({token.content for token in subset} for subset in (specials[:0], specials[:1], specials)):
+            cut = [token for token in model.added if token.content in allowed] + others
+            for text in texts:
+                tokens = ours.encode(text, allowed_special=allowed, disallowed_special=())
+                changed = seeded.randint(0, len(text))
+                if any(token.lstrip or token.rstrip for token in cut):
+                    with pytest.raises(ValueError, match="is marked (lstrip|rstrip)"):
+                        ours.kept_prefix(text, tokens, changed, allowed_special=allowed)
+                    refused += 1
+                    continue
+                kept, start = ours.kept_prefix(text, tokens, changed, allowed_special=allowed)
+                assert start <= changed
+                head = text[:changed]
+                for new_text in [head, text] + [head + other for other in texts[:6]]:
+                    rest = ours.encode(new_text[start:], allowed_special=allowed, disallowed_special=())
+                    expected = ours.encode(new_text, allowed_special=allowed, disallowed_special=())
+                    assert tokens[:kept] + rest == expected, (seed, text, changed, new_text, sorted(allowed))
+                    kept_cases += 1
+
+    assert kept_cases >= 1000
+    assert refused >= 10
+
+
+def test_the_kept_prefix_refuses_a_normalizer_and_a_vocabulary_that_lacks_a_byte(tmp_path):
+    vocab = model_vocabulary([])
+    path = written(tmp_path, Model([], [Added("ae", len(vocab), False, False)], False, []))
+    document = json.loads(path.read_text(encoding="utf-8"))
+    document["normalizer"] = {"type": "NFC"}
+    path.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+    ours = matisse_tokenizer.load_tokenizer_json(path)
+    with pytest.raises(ValueError, match="has a normalizer"):
+        ours.kept_prefix("ab", ours.encode("ab"), 2)
+
+    path = written(tmp_path, Model([], [], False, []))
+    document = json.loads(path.read_text(encoding="utf-8"))
+    held = [byte for byte in range(256) if byte != 0xC3]
+    document["model"]["vocab"] = {byte_map()[byte]: index for index, byte in enumerate(held)}
+    path.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+    ours = matisse_tokenizer.load_tokenizer_json(path)
+    with pytest.raises(ValueError, match="is no token"):
+        ours.kept_prefix("ab", ours.encode("ab"), 2)

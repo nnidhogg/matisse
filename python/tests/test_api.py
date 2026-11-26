@@ -539,6 +539,12 @@ def test_o200k_harmony_is_tiktoken_s_its_shared_id_decoded_as_tiktoken_decodes_i
     for spelling in ("<|endofprompt|>", "<|reserved_200018|>", "<|call|>"):
         assert ours.encode_single_token(spelling) == theirs.encode_single_token(spelling)
     assert pickle.loads(pickle.dumps(ours)) is not None
+    # The kept prefix tells the two spellings of the shared id apart by the text.
+    text = "<|start|>user<|message|>x<|reserved_200018|>y<|endofprompt|>"
+    for changed in range(len(text) + 1):
+        new_text = text[:changed] + "<|end|>z"
+        expected = theirs.encode(new_text, allowed_special="all")
+        assert spliced(ours, text, new_text, changed, "all")[0] == expected, changed
 
 
 def test_tiktoken_s_own_o200k_harmony_table_builds_through_the_constructor_in_any_order(vocabulary):
@@ -616,6 +622,79 @@ def test_streams_on_threads_each_return_tiktoken_s_ids(pair):
     for thread in threads:
         thread.join()
     assert [results[index] for index in range(8)] == [theirs.encode_ordinary(text) for text in texts]
+
+
+def spliced(encoding: object, text: str, new_text: str, changed: int, allowed_special: object) -> tuple[list[int], int]:
+    """Returns a new text's tokens spliced from an old text's: the tokens kept_prefix() keeps followed by the encoding
+    of the new text's characters from the character it returns, with the disallowed check off.
+
+    Args:
+        encoding: The encoding.
+        text: The old text.
+        new_text: The new text, agreeing with the old one before the change.
+        changed: The first character at which the two may differ.
+        allowed_special: The special tokens allowed.
+
+    Returns:
+        The spliced tokens and the character returned.
+    """
+    tokens = encoding.encode(text, allowed_special=allowed_special, disallowed_special=())
+    kept, start = encoding.kept_prefix(text, tokens, changed, allowed_special=allowed_special)
+    rest = encoding.encode(new_text[start:], allowed_special=allowed_special, disallowed_special=())
+    return tokens[:kept] + rest, start
+
+
+def test_the_kept_tokens_followed_by_the_rest_s_encoding_are_tiktoken_s_encoding_of_every_edited_text(pair):
+    import random
+
+    from test_ids import adversarial_texts, random_texts
+
+    ours, theirs = pair
+    generator = random.Random(13)
+    texts = random_texts(250) + [text for text in adversarial_texts() if len(text) < 2000]
+    for text in texts:
+        changed = generator.randint(0, len(text))
+        inserted = generator.choice(texts)[: generator.randint(0, 12)]
+        dropped = generator.randint(1, 4)
+        head, tail = text[:changed], text[changed:]
+        # The truncation, the text itself, an append or the rest replaced, an insertion and a deletion.
+        for new_text in (head, text, head + inserted, head + inserted + tail, head + tail[dropped:]):
+            for allowed in (frozenset(), "all"):
+                tokens, start = spliced(ours, text, new_text, changed, allowed)
+                assert start <= changed
+                expected = theirs.encode(new_text, allowed_special=allowed, disallowed_special=())
+                assert tokens == expected, (text, changed, new_text, allowed)
+
+
+def test_the_counterexample_acquisitio_keeps_no_token_where_the_text_is_one_token_once_completed(pairs):
+    if "cl100k_base" not in pairs:
+        pytest.skip("the vocabulary does not hold cl100k_base")
+    ours, theirs = pairs["cl100k_base"]
+    tokens = theirs.encode(" acquisitio")
+    assert tokens == [1645, 9383, 275, 822]
+    assert theirs.encode(" acquisition") == [24279]
+    assert ours.kept_prefix(" acquisitio", tokens, 11) == (0, 0)
+    assert spliced(ours, " acquisitio", " acquisition", 11, frozenset())[0] == [24279]
+
+
+def test_the_kept_prefix_is_for_the_disallowed_check_off_and_refuses_a_lone_surrogate_and_a_change_off_the_text(pair):
+    ours, theirs = pair
+    spelling = sorted(theirs.special_tokens_set)[0]
+    text, new_text = "abc " + spelling[:-3], "abc " + spelling
+    # The splice reads the characters from the cut alone, which do not show a spelling that begins before it.
+    with pytest.raises(ValueError):
+        theirs.encode(new_text)
+    assert spliced(ours, text, new_text, len(text), frozenset())[0] == theirs.encode(new_text, disallowed_special=())
+    with pytest.raises(UnicodeEncodeError):
+        ours.kept_prefix("ab\ud83d", ours.encode("ab\ud83d"), 3)
+    for changed in (-1, 3):
+        with pytest.raises(ValueError, match="changed must be from 0 to the text's length 2"):
+            ours.kept_prefix("ab", ours.encode("ab"), changed)
+    with pytest.raises(TypeError):
+        ours.kept_prefix(b"ab", [], 0)
+    # A new text may hold a lone surrogate from the cut on, which encode() repairs as tiktoken's does.
+    assert spliced(ours, "ab", "ab\ud83d", 2, frozenset())[0] == theirs.encode("ab\ud83d")
+    assert spliced(ours, "ab \U0001F642", "ab \U0001F642x", 4, frozenset())[0] == theirs.encode("ab \U0001F642x")
 
 
 def test_r50k_base_is_gpt2_s_rank_file_pattern_and_special_token_under_tiktoken_s_name(pairs):
