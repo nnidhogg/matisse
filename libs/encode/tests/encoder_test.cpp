@@ -1860,7 +1860,7 @@ TEST(Encoder_test, Refuses_two_marked_tokens_spelled_alike_once_normalized_and_t
 TEST(Encoder_test, The_ids_are_those_of_no_cache_on_a_text_whose_distinct_pieces_fill_the_cache_past_its_bound)
 {
     // Twenty thousand words of eight to fourteen letters over a, b and c, almost all distinct and none a token, so
-    // every one is merged and the cache stops filling at its bound.
+    // every one is merged and a cache of 16,384 pieces stops filling at its bound.
     constexpr std::string_view letters{"abc"};
 
     std::mt19937 random{3};
@@ -1887,7 +1887,9 @@ TEST(Encoder_test, The_ids_are_those_of_no_cache_on_a_text_whose_distinct_pieces
         words.insert(std::move(word));
     }
 
-    ASSERT_GT(words.size(), piece_cache_capacity);
+    constexpr std::size_t bound{16384};
+
+    ASSERT_GT(words.size(), bound);
 
     const auto definition{test_definition()};
 
@@ -1897,8 +1899,8 @@ TEST(Encoder_test, The_ids_are_those_of_no_cache_on_a_text_whose_distinct_pieces
 
     EXPECT_EQ(encoder.encode(text), expected);
 
-    // A kept cache, full after the first call, gives the same ids on the second.
-    Piece_cache cache{encoder, piece_cache_capacity};
+    // A kept cache of that bound, full after the first call, gives the same ids on the second.
+    Piece_cache cache{encoder, bound};
 
     EXPECT_EQ(encoder.encode(text, cache), expected);
     EXPECT_EQ(encoder.encode(text, cache), expected);

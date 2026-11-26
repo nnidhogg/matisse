@@ -389,11 +389,21 @@ to classes does, and with it the ids of a text holding a code point whose class 
   backtracking gives way beside a token whose own merge does not join in order of rank. All three give the same ids, so
   the routing changes the speed and never an id. With the scan and the heap alone, the encoding of Chinese with no cache
   gains as the scan's threshold rises to 128 and no further.
-- The encoder's own piece caches hold `piece_cache_capacity` pieces, 16,384, each of at most `longest_cached_piece`
-  bytes, 255, and then stop filling, with no eviction, as Hugging Face's BPE model's cache stops. A longer piece, and
-  every piece past the bound, is merged each time it occurs. A cached piece's ids are a function of its bytes and the
-  definition alone, so the cache never changes an id, and on the three corpora of the test strategy the bound holds
-  every piece the merge makes.
+- The encoder's own piece caches hold `piece_cache_capacity` pieces, 1,048,576, each of at most `longest_cached_piece`
+  bytes, 255, and then stop filling, with no eviction, as Hugging Face's BPE model's cache stops. Of the pieces longer
+  than 15 bytes or with more than four ids a cache holds 16,384 at most, whatever its bound. A longer piece, and every
+  piece past a bound, is merged each time it occurs. A cached piece's ids are a function of its bytes and the definition
+  alone, so the cache never changes an id, and on enwik8 the two bounds leave fewer than one piece in a thousand to be
+  merged again.
+- A piece cache's memory is bounded by its bounds. Its short pieces are packed as a little-endian processor reads them,
+  and the library refuses to build for a processor of another byte order. A piece of at most 15 bytes with at most four
+  ids takes one slot of 32 bytes in a table kept at most half full and doubled as it fills, so a cache at
+  `piece_cache_capacity` holds 2,097,152 such slots, 64 MiB, and 96 MiB while the last doubling places its pieces again.
+  The other pieces, 16,384 at most, take 32,768 slots, 1 MiB, and their bytes and ids, at most 255 bytes and 255 ids
+  each, 20 MiB, in a string and a vector that reserve up to twice what they hold, 40 MiB. A cache takes memory as it
+  fills and none before its first piece: `encode(text)` makes one for the call and frees it, each worker of
+  `encode_parallel()` makes one for its chunk, so the workers' caches together are bounded by the worker count times
+  these figures, and a cache kept across calls or a `Stream_encoder`'s keeps what it has filled until it is destroyed.
 - A `pretok::Class_table` keeps one table per distinct block of 256 code points and refuses an alphabet with more
   distinct blocks than a byte indexes; GPT-2's, cl100k's, o200k's, Llama 3's, Tekken's and Qwen2's have 133, 134, 141,
   134, 141 and 134 blocks. Class symbols are bytes, as munch's verifier alphabet is, which holds every class alphabet in

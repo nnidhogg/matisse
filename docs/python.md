@@ -300,19 +300,22 @@ Llama 3's 256 among them.
 
 Every encoding call releases the interpreter lock while matisse encodes, so Python threads encode at once. Each thread
 keeps a piece cache of its own across its calls, which never changes an id, as
-[design.md](https://github.com/nnidhogg/matisse/blob/master/docs/design.md) argues. A batch is encoded in C++ by a pool
-of `num_threads` threads, the calling thread one of them, that take the next text from a shared counter, each with a
-cache of its own, as matisse's bench encodes a batch; `encode_parallel()` starts a thread per chunk beyond the last, as
-matisse's `encode_parallel()` does. Where a call returning lists is given a batch holding a lone surrogate, which it
-replaces, the batch is encoded text by text on the calling thread, each text as `encode()` encodes it, so that a later
-text that is not a string is refused as tiktoken's pool refuses it. The text's UTF-8 is read from the Python string,
-which CPython computes once and keeps beside the string, and an ASCII string needs no conversion. The ids are returned
-as a list of Python integers, or as a NumPy array that owns matisse's buffer with no copy, except where the stretches of
-a text around allowed special tokens are joined, which `numpy.concatenate` copies, as it copies every array of a batch
-with special tokens allowed, a text holding none included. On many threads the arrays are the calls to choose: a list
-holds one Python integer per id, made on the calling thread once the encoding is done, so a batch of lists scales with
-its threads only as far as that one thread can build them, while an array, which owns matisse's buffer, scales with the
-encoding itself, as the batch tables under Performance show.
+[design.md](https://github.com/nnidhogg/matisse/blob/master/docs/design.md) argues. The cache grows with the distinct
+pieces of the thread's texts up to 1,048,576 pieces, 64 MiB of slots and at most 41 MiB beside them, as
+[limits.md](https://github.com/nnidhogg/matisse/blob/master/docs/limits.md) counts them, and is freed with the thread or
+the tokenizer. A batch is encoded in C++ by a pool of `num_threads` threads, the calling thread one of them, that take
+the next text from a shared counter, each with a cache of its own, as matisse's bench encodes a batch;
+`encode_parallel()` starts a thread per chunk beyond the last, as matisse's `encode_parallel()` does. Where a call
+returning lists is given a batch holding a lone surrogate, which it replaces, the batch is encoded text by text on the
+calling thread, each text as `encode()` encodes it, so that a later text that is not a string is refused as tiktoken's
+pool refuses it. The text's UTF-8 is read from the Python string, which CPython computes once and keeps beside the
+string, and an ASCII string needs no conversion. The ids are returned as a list of Python integers, or as a NumPy array
+that owns matisse's buffer with no copy, except where the stretches of a text around allowed special tokens are joined,
+which `numpy.concatenate` copies, as it copies every array of a batch with special tokens allowed, a text holding none
+included. On many threads the arrays are the calls to choose: a list holds one Python integer per id, made on the
+calling thread once the encoding is done, so a batch of lists scales with its threads only as far as that one thread can
+build them, while an array, which owns matisse's buffer, scales with the encoding itself, as the batch tables under
+Performance show.
 
 ## **Performance**
 

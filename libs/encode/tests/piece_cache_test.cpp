@@ -127,6 +127,74 @@ TEST(Piece_cache_test, A_cache_filled_to_its_bound_stops_filling_and_keeps_what_
     EXPECT_FALSE(held(cache, "c").has_value());
 }
 
+TEST(Piece_cache_test, A_piece_no_slot_of_the_short_pieces_takes_is_found_with_its_ids_beside_those_one_takes)
+{
+    Piece_cache cache{test_encoder(), 8};
+
+    const std::string fifteen(15, 'a');
+
+    const std::string sixteen(16, 'a');
+
+    const std::vector<Token_id_t> five{1, 2, 3, 4, 5};
+
+    cache.store(fifteen, {1});
+    cache.store(sixteen, {2});
+    cache.store("abcde", five);
+    cache.store("abcd", {1, 2, 3, 4});
+    cache.store("", {});
+
+    EXPECT_EQ(held(cache, fifteen), std::vector<Token_id_t>{1});
+    EXPECT_EQ(held(cache, sixteen), std::vector<Token_id_t>{2});
+    EXPECT_EQ(held(cache, "abcde"), five);
+    EXPECT_EQ(held(cache, "abcd"), (std::vector<Token_id_t>{1, 2, 3, 4}));
+    EXPECT_EQ(held(cache, ""), std::vector<Token_id_t>{});
+    EXPECT_FALSE(held(cache, "abc").has_value());
+    EXPECT_FALSE(held(cache, std::string(17, 'a')).has_value());
+}
+
+TEST(Piece_cache_test, The_bound_counts_the_pieces_of_both_kinds_together)
+{
+    Piece_cache cache{test_encoder(), 3};
+
+    const std::string sixteen(16, 'a');
+
+    const std::string seventeen(17, 'a');
+
+    cache.store("a", {1});
+    cache.store(sixteen, {2});
+    cache.store("b", {3});
+    cache.store("c", {4});
+    cache.store(seventeen, {5});
+
+    EXPECT_EQ(held(cache, "a"), std::vector<Token_id_t>{1});
+    EXPECT_EQ(held(cache, sixteen), std::vector<Token_id_t>{2});
+    EXPECT_EQ(held(cache, "b"), std::vector<Token_id_t>{3});
+    EXPECT_FALSE(held(cache, "c").has_value());
+    EXPECT_FALSE(held(cache, seventeen).has_value());
+}
+
+TEST(Piece_cache_test, The_pieces_no_slot_takes_stop_filling_at_16384_while_the_short_ones_fill_on)
+{
+    constexpr std::size_t others{16384};
+
+    Piece_cache cache{test_encoder(), piece_cache_capacity};
+
+    // Pieces of sixteen bytes and more, each the index's digits after a run of a.
+    const auto other_piece{[](const std::size_t index) { return std::string(16, 'a') + std::to_string(index); }};
+
+    for (std::size_t index{0}; index <= others; ++index)
+    {
+        cache.store(other_piece(index), std::vector{static_cast<Token_id_t>(index)});
+    }
+
+    cache.store("short", {7});
+
+    EXPECT_EQ(held(cache, other_piece(0)), std::vector<Token_id_t>{0});
+    EXPECT_EQ(held(cache, other_piece(others - 1)), std::vector{static_cast<Token_id_t>(others - 1)});
+    EXPECT_FALSE(held(cache, other_piece(others)).has_value());
+    EXPECT_EQ(held(cache, "short"), std::vector<Token_id_t>{7});
+}
+
 TEST(Piece_cache_test, A_piece_longer_than_the_longest_cached_is_not_stored)
 {
     Piece_cache cache{test_encoder(), 4};

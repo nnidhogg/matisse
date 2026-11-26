@@ -1,6 +1,7 @@
 #include "matisse/encode/spelling_table.hpp"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cstddef>
 #include <cstdint>
@@ -13,8 +14,24 @@
 
 namespace matisse::encode
 {
+namespace
+{
+/**
+ * @brief Returns the number of spellings longer than a slot of the short pieces holds.
+ * @param spellings The bytes of every ordinary token.
+ * @return The number.
+ */
+[[nodiscard]] std::size_t longer_count(const std::span<const std::string> spellings) noexcept
+{
+    const auto longer{[](const std::string& spelling) { return spelling.size() > Short_pieces::longest_piece; }};
+
+    return static_cast<std::size_t>(std::ranges::count_if(spellings, longer));
+}
+
+} // namespace
+
 Spelling_table::Spelling_table(const std::span<const std::string> spellings)
-    : mask_{slot_count_of(spellings.size()) - 1}
+    : mask_{slot_count_of(longer_count(spellings)) - 1}
     , slots_(mask_ + 1, Slot{.hash = {}, .bytes_at = {}, .length = {}, .id = free_id})
 {
     for (std::size_t id{0}; id < spellings.size(); ++id)
@@ -24,6 +41,15 @@ Spelling_table::Spelling_table(const std::span<const std::string> spellings)
         // A hole, the empty spelling, is no token.
         if (spelling.empty())
         {
+            continue;
+        }
+
+        const std::array one{static_cast<load::Token_id_t>(id)};
+
+        if (Short_pieces::takes(spelling, one))
+        {
+            short_.store(spelling, one);
+
             continue;
         }
 
@@ -79,6 +105,18 @@ std::size_t Spelling_table::slot_of(const std::string_view spelling, const std::
 
 std::optional<load::Token_id_t> Spelling_table::find(const std::string_view spelling) const noexcept
 {
+    if (spelling.size() <= Short_pieces::longest_piece)
+    {
+        const auto ids{short_.find(spelling)};
+
+        if (!ids)
+        {
+            return std::nullopt;
+        }
+
+        return ids->front();
+    }
+
     const auto hash{std::hash<std::string_view>{}(spelling)};
 
     const auto& [slot_hash, bytes_at, length, id]{slots_[slot_of(spelling, hash)]};

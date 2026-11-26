@@ -21,6 +21,11 @@ bool Piece_cache::serves(const Encoder& encoder) const noexcept
 
 std::optional<std::span<const load::Token_id_t>> Piece_cache::find(const std::string_view piece) const
 {
+    if (const auto ids{short_.find(piece)})
+    {
+        return ids;
+    }
+
     if (slots_.empty())
     {
         return std::nullopt;
@@ -67,7 +72,19 @@ std::size_t Piece_cache::slot_of(const std::string_view piece, const std::size_t
 
 void Piece_cache::store(const std::string_view piece, std::vector<load::Token_id_t> ids)
 {
-    if (size_ == capacity_ || piece.size() > longest_cached_piece)
+    if (short_.size() + size_ == capacity_ || piece.size() > longest_cached_piece)
+    {
+        return;
+    }
+
+    if (Short_pieces::takes(piece, ids))
+    {
+        short_.store(piece, ids);
+
+        return;
+    }
+
+    if (size_ == other_piece_capacity)
     {
         return;
     }

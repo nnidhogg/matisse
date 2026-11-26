@@ -42,9 +42,10 @@ std::string random_string(std::mt19937& random, const std::string_view alphabet,
 
 TEST(Spelling_table_test, A_table_finds_the_first_id_of_every_spelling_it_holds_and_no_other_string_nor_a_hole)
 {
-    // 20,000 random spellings of up to twelve symbols over three, so that the short ones repeat and many share homes,
-    // held to a map that keeps the first id of each but a hole's, the empty spelling; then 20,000 further random
-    // strings of up to fourteen are looked up.
+    // 20,000 random spellings of up to twenty symbols over three, so that the short ones repeat and many share homes,
+    // those of up to fifteen held in the short pieces' slots and the longer in the table's own, held to a map that
+    // keeps the first id of each but a hole's, the empty spelling; then 20,000 further random strings of up to
+    // twenty-two are looked up.
     constexpr std::string_view alphabet{"ab\xFF"};
 
     std::mt19937 random{1};
@@ -55,7 +56,7 @@ TEST(Spelling_table_test, A_table_finds_the_first_id_of_every_spelling_it_holds_
 
     for (std::size_t id{0}; id < 20000; ++id)
     {
-        auto spelling{random_string(random, alphabet, 12)};
+        auto spelling{random_string(random, alphabet, 20)};
 
         if (!spelling.empty())
         {
@@ -69,7 +70,7 @@ TEST(Spelling_table_test, A_table_finds_the_first_id_of_every_spelling_it_holds_
 
     for (std::size_t count{0}; count < 20000; ++count)
     {
-        const auto text{random_string(random, alphabet, 14)};
+        const auto text{random_string(random, alphabet, 22)};
 
         const auto found{first_ids.find(text)};
 
@@ -104,6 +105,24 @@ TEST(Spelling_table_test, A_spelling_is_compared_whole_so_its_prefixes_and_exten
     EXPECT_FALSE(table.find("ab").has_value());
     EXPECT_FALSE(table.find("abcd").has_value());
     EXPECT_FALSE(table.find("").has_value());
+}
+
+TEST(Spelling_table_test, A_spelling_longer_than_fifteen_bytes_is_found_whole_and_one_met_twice_keeps_its_first_id)
+{
+    const std::string sixteen(16, 'a');
+
+    const std::string forty(40, 'a');
+
+    const std::vector<std::string> spellings{sixteen, "aaa", forty, sixteen, "aaa"};
+
+    const Spelling_table table{spellings};
+
+    EXPECT_EQ(table.find(sixteen), Token_id_t{0});
+    EXPECT_EQ(table.find("aaa"), Token_id_t{1});
+    EXPECT_EQ(table.find(forty), Token_id_t{2});
+    EXPECT_FALSE(table.find(std::string(15, 'a')).has_value());
+    EXPECT_FALSE(table.find(std::string(17, 'a')).has_value());
+    EXPECT_FALSE(table.find(std::string(39, 'a')).has_value());
 }
 
 TEST(Spelling_table_test, A_table_of_no_spellings_finds_nothing)

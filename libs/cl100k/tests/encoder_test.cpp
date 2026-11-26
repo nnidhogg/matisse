@@ -905,7 +905,7 @@ TEST(Encoder_test, The_ids_are_those_of_no_cache_on_a_text_whose_distinct_pieces
     }
 
     // Twenty thousand words of eight to fourteen letters, almost all distinct and few of them tokens, so that most are
-    // merged and the cache stops filling at its bound.
+    // merged and a cache of 16,384 pieces stops filling at its bound.
     constexpr std::string_view letters{"abcdefghijklmnopqrstuvwxyz"};
 
     std::mt19937 random{9};
@@ -937,11 +937,15 @@ TEST(Encoder_test, The_ids_are_those_of_no_cache_on_a_text_whose_distinct_pieces
         }
     }
 
-    ASSERT_GT(merged_words.size(), piece_cache_capacity);
+    constexpr std::size_t bound{16384};
+
+    ASSERT_GT(merged_words.size(), bound);
 
     const auto encoder{cl100k_encoder(*definition)};
 
-    EXPECT_EQ(encoder.encode(text), uncached_ids(merger, text));
+    Piece_cache cache{encoder, bound};
+
+    EXPECT_EQ(encoder.encode(text, cache), uncached_ids(merger, text));
 }
 
 TEST(Encoder_test, Encode_parallel_gives_encode_s_ids_under_both_inventories_and_every_anchor_ends_a_piece)

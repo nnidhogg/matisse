@@ -250,11 +250,11 @@ normalization tables to Unicode 9.0.0, as [docs/limits.md](docs/limits.md) descr
 ids of a text that holds a code point whose class or normalization differs between the two versions, so a pin moves only
 in a major release.
 
-The classes the encoders are built from, `Merger`, `Backtracker`, `Join_table`, `Spelling_table`, `Token_trie`,
-`Window_index`, `Verifier_table`, `Live_runs`, `Spelling_finder` and `Cut_finder`, and pretok's `automata` kit, which
-builds the verifier, are installed only because every header of a library lives under include, as munch keeps none under
-src; they serve the pipeline and may change in minor releases. So may the six accessors through which an `Encoder`
-serves the streaming encoder, `merger()`, `cuts()`, `class_table()`, `verifier()`, `spellings_sorted()` and
+The classes the encoders are built from, `Merger`, `Backtracker`, `Join_table`, `Spelling_table`, `Short_pieces`,
+`Token_trie`, `Window_index`, `Verifier_table`, `Live_runs`, `Spelling_finder` and `Cut_finder`, and pretok's `automata`
+kit, which builds the verifier, are installed only because every header of a library lives under include, as munch keeps
+none under src; they serve the pipeline and may change in minor releases. So may the six accessors through which an
+`Encoder` serves the streaming encoder, `merger()`, `cuts()`, `class_table()`, `verifier()`, `spellings_sorted()` and
 `unformed_sorted()`, the `serves()`, `find()` and `store()` through which a `Piece_cache` serves the encoders,
 validate's `json_string()` and `plural()`, which serve the renderings, and its `serialize()` and `deserialize()`, which
 serve the Python package. The corpus probe and the bench under `tools/probes` and the prose in `docs/` carry no

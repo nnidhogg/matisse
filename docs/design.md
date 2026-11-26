@@ -628,12 +628,15 @@ token, naming the merge, its rank and the spelling. `read_gpt2()` refuses an enc
 well-formed UTF-8 holds is no token itself, since encoder.py's `encode()` looks up a byte no merge joins and fails on
 one it does not hold.
 
-The id of every spelling is a `Spelling_table`, a flat table with open addressing over the spellings' bytes kept once in
-a string, each slot holding a spelling's hash, where its bytes stand, their length and its id, with the least power of
-two of slots at least twice the spellings. A lookup hashes the piece by `std::hash<std::string_view>` once and compares
-bytes only in a slot of the same hash and length. The whole-piece lookup reads it, which makes `encode()` on every
-corpus 1.08 to 1.28 times faster under cl100k. The tests hold it to a map keeping the first id of each spelling on
-20,000 seeded random spellings.
+The id of every spelling is a `Spelling_table`. A spelling of at most 15 bytes is held with its id in one slot of a
+`Short_pieces`, the table the piece cache holds its short pieces in, so the whole-piece lookup of a short piece probes
+those slots alone whether the piece is a token or not. The longer spellings are held in a flat table with open
+addressing over their bytes kept once in a string, each slot holding a spelling's hash, where its bytes stand, their
+length and its id, with the least power of two of slots at least twice those spellings, and a lookup there hashes the
+piece by `std::hash<std::string_view>` once and compares bytes only in a slot of the same hash and length. The
+whole-piece lookup reads the table, which as a flat table made `encode()` on every corpus 1.08 to 1.28 times faster
+under cl100k. The tests hold it to a map keeping the first id of each spelling on 20,000 seeded random spellings of both
+kinds.
 
 The merge keeps the parts of a piece as a doubly linked list over its bytes, as Hugging Face's `Word` keeps its symbols,
 and the candidate joins in a binary heap ordered by rank and then by where the left part starts. Each entry records that
@@ -796,21 +799,31 @@ changes an id.
 A cache serves one caller and has no lock. `encode(text)` makes one for the call, `encode(text, cache)` reads and fills
 one the caller keeps across its calls, one per thread, and every worker of `encode_parallel()` makes its own. A cache is
 made for the encoder it serves, which it borrows, and `encode(text, cache)` refuses one made for another encoder with
-`std::invalid_argument`, since its ids would be another definition's. It holds 16,384 pieces of up to 255 bytes and then
-stops filling, with no eviction, as Hugging Face's BPE model's cache stops. On the three corpora of the test strategy
-GPT-2's pattern makes 3,684 to 14,032 distinct pieces and cl100k's leaves 1,527 to 9,218 distinct pieces that are not
-looked up whole, so the bound holds every piece the merge makes on them.
+`std::invalid_argument`, since its ids would be another definition's. It holds 1,048,576 pieces of up to 255 bytes and
+then stops filling, with no eviction, as Hugging Face's BPE model's cache stops. On enwik8 GPT-2's pattern makes 546,423
+distinct pieces and cl100k's leaves 573,840 that are not looked up whole, so the bound holds every short piece the merge
+makes on it, where a bound of 16,384 left one piece in six to be merged again under GPT-2. The two bounds bound the
+memory as well, at 64 MiB of slots for the short pieces and at most 41 MiB reserved for the others, as
+[limits.md](limits.md) counts them.
 
-The cache is a flat table with open addressing over the bytes and the ids of its pieces, each kept once in a string and
-a vector of its own. A slot holds a piece's hash, where its bytes and ids stand and their lengths. The slots are a power
-of two in number from 64 on, doubled when the pieces fill half of them, so a call that stores nothing takes no memory,
-and a lookup hashes the piece once and compares its bytes only in a slot of the same hash and length. A piece's ids are
-valid until the next store.
+A piece of at most 15 bytes with at most four ids, which 99.1 to 99.8 percent of the pieces of gutenberg and enwik8 are
+under both patterns, is held in one slot of a `Short_pieces`, a flat table with open addressing whose slot of 32 bytes
+holds the piece's bytes padded with zeros, its length and its ids. A lookup packs the piece into two words, hashes them
+and compares them in the slots it probes from the piece's home, most often the one, with no byte compared elsewhere.
+Every other piece is held in a second flat table over the bytes and the ids of its pieces, each kept once in a string
+and a vector of their own, whose slot holds a piece's hash, where its bytes and ids stand and their lengths, and a
+lookup there hashes the piece once and compares its bytes only in a slot of the same hash and length. That table stops
+filling at 16,384 pieces, past which fewer than one piece in a thousand of enwik8 is merged again, so the long pieces,
+which cost the most memory, are bounded apart. The slots of both are a power of two in number from 64 on, doubled when
+the pieces fill half of them, so a call that stores nothing takes no memory. A piece's ids are valid until the next
+store.
 
-The tests hold `encode()` to the known answers and to every piece looked up or merged with no cache, on seeded random
-texts and on a text whose distinct pieces fill the cache past its bound, encoded twice more with one kept cache, and
-`decode()` of `encode()` to the text, special tokens allowed and not. They hold `encode()` with a cache kept across 500
-seeded texts, and on four threads each keeping a cache of its own, to `encode()` with a cache of its own.
+The tests hold a `Short_pieces` to a map on 20,000 seeded random pieces of every length a slot holds, a zero byte among
+their bytes, and the cache on pieces of both kinds to its two bounds. They hold `encode()` to the known answers and to
+every piece looked up or merged with no cache, on seeded random texts and on a text whose distinct pieces fill a cache
+of 16,384 pieces past its bound, encoded twice more with that cache kept, and `decode()` of `encode()` to the text,
+special tokens allowed and not. They hold `encode()` with a cache kept across 500 seeded texts, and on four threads each
+keeping a cache of its own, to `encode()` with a cache of its own.
 
 ## **Cut only where a cut is certified**
 
