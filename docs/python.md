@@ -85,7 +85,7 @@ and defaults:
 - pickling, by name for an encoding `get_encoding()` gives, by name and path for one `load_encoding()` read, and by its
   ranks and special tokens otherwise, as tiktoken pickles.
 
-Six calls are matisse's own, not tiktoken's: `load_tokenizer_json()` and `validate_merges()`, below, and four of an
+Seven calls are matisse's own, not tiktoken's: `load_tokenizer_json()` and `validate_merges()`, below, and five of an
 `Encoding`. `encode_parallel(text, chunks)` and `encode_parallel_to_numpy(text, chunks)` encode one text in up to that
 many chunks on as many threads, cut only at matisse's certified cuts, with the ids `encode()` returns and the same
 special-token arguments. `encode_batch_to_numpy()` takes `encode_batch()`'s arguments and returns each text's ids as a
@@ -97,6 +97,28 @@ the whole text and all of them are, so every special token's spelling is read as
 parts is what [limits.md](https://github.com/nnidhogg/matisse/blob/master/docs/limits.md) gives for matisse's
 `Stream_encoder`. A stream serves one thread at a time, its calls release the interpreter lock, and once it has refused
 a text, ill-formed UTF-8 or a text that ends inside a sequence, every further call is refused with `ValueError`.
+
+`kept_prefix(text, tokens, changed, allowed_special=...)` returns how many of a text's tokens every text that agrees
+with it before the character `changed` begins with, and the character they spell up to, which is at most `changed`, so
+that a new text's tokens are the kept ones followed by the encoding of its characters from there on:
+
+```python
+kept, start = encoding.kept_prefix(old_text, old_tokens, changed)
+new_tokens = old_tokens[:kept] + encoding.encode(new_text[start:], disallowed_special=())
+```
+
+The tokens are `encode()`'s of the text with the same `allowed_special`, and they are not checked. The guarantee is for
+`encode()` with the disallowed check off, `disallowed_special=()`, since the splice encodes the characters from the cut
+alone, which do not show a disallowed special token whose spelling begins before the cut, so a caller that relies on
+that refusal checks the new text itself. A text holding a lone surrogate is refused with `UnicodeEncodeError`, as
+`encode_to_numpy()` refuses it, since tiktoken's repair of one does not keep a prefix: a string that ends in a high
+surrogate is read as one that ends in U+FFFD, and the same string followed by its low surrogate as one that ends in the
+code point the two make. A new text may hold one from the character returned on, which `encode()` repairs there as it
+would in the whole text. With special tokens allowed, the call cuts their spellings out of the text as `encode()` does,
+a pass over the whole text, and the encoder reads only the stretch after the last one before the change. A
+tokenizer.json with a normalizer, Qwen2.5's and Qwen3's among them, or with a token marked lstrip or rstrip that the
+call cuts out, or a vocabulary that lacks a byte well-formed UTF-8 holds, is refused with `ValueError`, as the C++ call
+refuses them.
 
 The constructor `Encoding(name, pat_str=..., mergeable_ranks=..., special_tokens=...)` is tiktoken's, as Meta's
 tokenizer.py and tiktoken's README call it. It takes a pattern only when it is one of the four, spelled exactly as

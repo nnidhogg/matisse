@@ -33,13 +33,13 @@ tables, and the runtime with its token ids, normalizers and special-token cuts.
 The version is 2.0.0, and matisse depends on munch 3.2.0, the release its submodule is pinned to. It loads GPT-2's
 encoder.json and vocab.bpe, tiktoken rank files and Hugging Face tokenizer.json files, and it encodes text under GPT-2,
 cl100k_base, o200k_base, Llama 3, Tekken and Qwen2 sequentially, in parallel at certified cuts and as a stream, with the
-vendors' special tokens cut out where they are allowed and a tokenizer.json's other added tokens cut out always, and
-decodes ids back to bytes; validate decides each pattern's certified windows and those of a byte-level merge table
-without a pre-tokenizer, and `matisse-validate` reports them for a rank file or a tokenizer.json. The ids are held to
-the vendors' on pinned vocabularies, fixtures and corpora, with the classes of code points pinned to Unicode 16.0.0,
-tiktoken's version. How the libraries fit together and the decisions behind them are in
-[docs/design.md](docs/design.md), how each is called is in [docs/usage.md](docs/usage.md), and what every call
-guarantees is in [docs/limits.md](docs/limits.md).
+vendors' special tokens cut out where they are allowed and a tokenizer.json's other added tokens cut out always, keeps
+the ids that every change of a text from a byte on leaves in place, and decodes ids back to bytes; validate decides each
+pattern's certified windows and those of a byte-level merge table without a pre-tokenizer, and `matisse-validate`
+reports them for a rank file or a tokenizer.json. The ids are held to the vendors' on pinned vocabularies, fixtures and
+corpora, with the classes of code points pinned to Unicode 16.0.0, tiktoken's version. How the libraries fit together
+and the decisions behind them are in [docs/design.md](docs/design.md), how each is called is in
+[docs/usage.md](docs/usage.md), and what every call guarantees is in [docs/limits.md](docs/limits.md).
 
 ## **Libraries**
 
@@ -54,7 +54,7 @@ Four stage libraries hold nothing of a specific tokenizer and take its descripti
   many anchors they supply on an input; for a byte-level merge table without a pre-tokenizer, it decides which windows
   of the table the caller names certify a cut.
 - **encode** is the runtime, a sequential, a parallel and a streaming encoder, the parallel one's ids identical at every
-  chunk count, and the piece cache a caller keeps across its calls.
+  chunk count, the ids a changed text keeps, and the piece cache a caller keeps across its calls.
 
 Each tokenizer is a small library of its own beside them, holding its pattern description and the pattern's published
 spelling, its Unicode class tables, the vendor's special tokens and its tests, and a consumer that encodes under one

@@ -332,6 +332,46 @@ its open piece has left after the ids returned, and the tests of its boundaries 
 bytes not yet returned and not with how long the runs have been apart. Ill-formed UTF-8 is refused with
 `std::invalid_argument` by the push that classes it, and a text that ends inside a sequence by `finish()`.
 
+## **Kept Prefix: The Ids Every New Text Begins With**
+
+`Encoder::kept_prefix(text, ids, changed)` returns how many of a text's ids every well-formed text that agrees with it
+before the byte `changed` begins with, and the byte they spell up to, which is at most `changed`. Every such text
+encodes as the kept ids followed by `encode()` of its bytes from that byte on. The cut is one the window table certifies
+in the bytes from the last token cut out to the hold, the earliest byte from which the bytes before the change can still
+begin a token cut out, the last that the walk back from the hold finds, or the end of the last token cut out that no
+completion of the bytes before the change can move, so it needs no right context: no byte from the change on enters the
+cut. The claim is the kept prefix theorem of [design.md](design.md), and the tests hold it on the tests' pattern against
+brute force and seeded edits, and under cl100k_base, o200k_base and Llama 3 on the families and the corpora design.md
+names, special tokens allowed and not.
+
+No fixed back-off gives this. A back-off of one id fails under cl100k_base on " acquisitio" completed by "n", four ids
+to one, and the completions of the tables' tokens need back-offs of up to seven ids under cl100k_base, six under
+o200k_base and thirteen under Llama 3. Whether any fixed back-off is safe for them is open.
+
+The kept ids are a lower bound on the ids a stream returns after reading the text up to the change, which but for the
+stream's exceptions are the most any rule can keep of every new text, and fall short of them by the ids between the cut
+and the change, on text usually those of the piece the change lies in and of the piece whose window certifies the cut.
+After a long run of letters, or of white space alone between two pieces, no window certifies a cut, and the cut falls at
+the run's start. A caller that wants the exact count adds the ids a stream returns after reading the bytes from the cut
+to the change alone, at the cost of merging them.
+
+The call refuses three things with `std::invalid_argument`, each because the ids then do not spell the text: a
+definition with a normalizer, under which they spell it normalized and a change can compose with the code points before
+it, so that Qwen2.5's and Qwen3's files, which carry NFC, are refused; a token cut out marked `lstrip` or `rstrip`,
+whose occurrence takes white space its id does not spell; and a byte that well-formed UTF-8 holds and that is no token,
+which the merge drops from its piece. A token marked `single_word`, which is matched by the characters beside it too, is
+refused already by `read_tokenizer_json()`. Bytes the call classes that are not well-formed UTF-8 are refused as
+`classes_of()` refuses them. Two tokens cut out that share an id are read apart by the text where neither spelling ends
+the other, as on o200k_harmony's two; a definition whose shared spellings end one another, which no vendor's has, is not
+refused, and its kept prefix is not defined. Ids that are not `encode()`'s of the text are not detected, which would
+cost the encoding the call saves: the result for them is meaningless, and an id the definition does not hold is read
+past its spellings, where `decode()` refuses it.
+
+The call reads the spellings of the tokens cut out over the last bytes before the change, the bytes back from the change
+to the cut, a block of 256 bytes at a time, and the ids back from the text's end to the cut, and on to the last token
+cut out before the change where the encoder cuts any out. On a long text with tokens cut out, special or added, and none
+of them in it, the walk reads every id, one spelling length each.
+
 ## **Unicode: Classes at 16.0.0, NFC at 9.0.0**
 
 Text is UTF-8, and every cut an `Encoder` makes falls at a code point, though a window `validate_merges()` certifies can

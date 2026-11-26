@@ -882,7 +882,9 @@ its stretch's start as well, as the Python reference spaces its first cut from t
 token cut out begins or ends, a cut of its own. The spacing is the Python reference's, and it leaves out an anchor that
 stands closer than that to the previous boundary even when its occurrence begins after it. `Window_index` holds the
 table's windows by their class strings and finds the least anchor of a stretch at or after a byte, classing the text in
-blocks of 256 bytes from there, so that a walk reads the text near its target and no more.
+blocks of 256 bytes from there, so that a walk reads the text near its target and no more, and an anchor near a
+stretch's end, walking back from it in the same blocks, at which the kept prefix, in the section after the stream's,
+cuts.
 
 Under a normalizer the encoder reads a text as Hugging Face does: the tokens without the mark are cut out of the text as
 it stands, each stretch they leave is normalized apart, so that nothing composes across a token, and the tokens with the
@@ -1056,14 +1058,127 @@ to the segmentations of every continuation of up to five code points, the pieces
 the verifier table to munch's verifier, and streams on four threads over one encoder to `encode()`. The bench holds
 every streamed corpus to `encode()`'s ids.
 
+## **The ids a changed text keeps**
+
+`Encoder::kept_prefix()` answers what a prefix cache asks when a text it has encoded changes from a byte on: how many of
+the old ids every new text that agrees with the old one before that byte begins with. It takes the text, the ids
+`encode()` returned of it and `changed`, the first byte at which a new text may differ, and returns a `Kept_prefix`, the
+number `ids` of leading ids kept and the byte `bytes` they spell up to. Every well-formed text that agrees with the old
+one before `changed` encodes as the kept ids followed by `encode()` of its own bytes from `bytes` on, and `bytes` is at
+most `changed`, so a caller that keeps a session's text and ids has a new text's ids from the kept ones and the encoding
+of the rest. The text is not encoded and no id is compared: the call reads the spellings of the tokens cut out over the
+last bytes before the change, the ids back from the text's end to the cut, and on to the last token cut out before the
+hold where the encoder cuts any out, and the bytes back from the change to the cut, a block at a time, and it segments
+and merges nothing.
+
+A fixed back-off does not give this. Under cl100k_base, " acquisitio" encodes as the four ids 1645, 9383, 275 and 822,
+spelled " ac", "quis", "it" and "io", and " acquisition" as the one id 24279, so a one-byte append replaces four ids by
+one and a back-off of one id keeps three that the new text does not begin with. A stream returns no id after reading the
+old text, so no rule can keep any. o200k_base fails the same way, three ids to one, and Llama 3 gives cl100k's ids. The
+completion of a token can need a back-off of seven ids under cl100k_base, ".translatesAutoresizingMaskIntoConstrai"
+completed by "nts", six under o200k_base and thirteen under Llama 3, and the tests hold each of these. Whether any fixed
+back-off is safe for these vocabularies is open: inside one piece the right span radius of the report on the left ripple
+bounds it, and across pieces no bound is known.
+
+### **The cut**
+
+The cut is found from the change back. A change inside a code point is read from the code point's start, c', since a new
+text may complete the code point otherwise. The tokens cut out are then held as a stream holds them, in their two
+passes. The first pass's hold h₁ is the earliest byte from which the bytes before c' are a nonempty proper prefix of the
+spelling of a token without the mark `normalized`, which `Cut_finder::held_from()` finds over the last bytes the longest
+spelling reaches, and c' where there is none. The second pass's hold h is the earliest byte from which the bytes before
+h₁ are such a prefix of a token with the mark, counted only from f, the end of the last token of the first pass that
+begins before h₁, since the first pass cuts the stretches the second reads, and h₁ where there is none or f is not
+before h₁. Every token cut out that begins before h is then the same in every new text, and e is the end of the last of
+them. Where e is before h, the cut is an anchor of the bytes from e to h read as one stretch, the one
+`Window_index::last_anchor()` finds walking back from h in blocks of 256 bytes, as `first_anchor()` walks forward for
+the parallel encoding; where e is at or after h, or no window certifies a cut there, the cut is e. The kept ids are
+those that spell the bytes before the cut, counted back from the text's end.
+
+Each token cut out is one id among the ids, so the ids show where the tokens cut out stand. An id is read as the token
+cut out with that id whose spelling the text ends in where the id ends, `Cut_finder::token_of()`, and as an ordinary
+token otherwise, so the two special tokens o200k_harmony gives one id are told apart by the text. That holds where
+neither of two spellings that share an id ends the other, as neither of o200k_harmony's does; where one does, the ids do
+not say which the text holds, and the kept prefix of such a definition is not defined. The ids are walked back to the
+last token of the first pass that begins before h₁, the tokens of the second pass that begin before it on the way kept,
+and not at all where the encoder cuts out no token, as on a rank file with no special token allowed.
+
+The second hold is needed because the first pass cuts the stretches the second reads. With the marked tokens ab and abcd
+and the unmarked cdX, the text abcdX with the change at its fifth byte puts h₁ at the second byte, where cd may begin
+cdX, and h at the start, where ab may begin abcd. The new text abcdY has no cdX, so its second pass reads the stretch
+abcdY and takes abcd where abcdX took ab, and a rule holding the first pass alone would keep ab wrongly.
+
+### **Why the kept ids are every new text's**
+
+The claim is the kept prefix theorem, proved in three layers. In every new text the tokens cut out that begin before h
+are those of the old text, and none begins between e and h: a pass of Hugging Face's leftmost-longest scan is decided by
+its candidates before a byte, and a candidate that begins before h₁, or before h in the stretch from f, and does not lie
+before c' would make those bytes a proper prefix of its spelling, against the hold. Where a token of the first pass ends
+after h₁ the cut is its end, which no completion can move. The anchor is then a pre-token boundary of the stretch from e
+in the old text and in every new one, by the proposition of the report on pre-tokenizer certification that a certified
+cut is one, and the two stretches agree on every code point up to the one at the anchor, which the window's occurrence
+holds since every certified origin is less than the window's width. A shared boundary fixes the pieces before it, by the
+same report's lemma, so the pieces before the cut are the same in both, and each is merged alone. A new text's bytes
+from the cut on are encoded by the same scans restarted where no occurrence straddles, with the same stretch from the
+cut on, which a pattern with no assertion reading left of its match segments as the stretch's suffix: the suffix half of
+the report's context, which `encode_parallel()` rests on too.
+
+The proof uses four hypotheses beside the pattern's description: no normalizer moves the text's bytes, no token cut out
+is marked `lstrip` or `rstrip`, and every byte that well-formed UTF-8 holds is a token, so that the ids spell the text,
+and the call refuses a definition that fails one of these; and every token cut out is matched by its bytes alone, which
+`read_tokenizer_json()` gives by refusing a token marked `single_word`. Every spelling of a token cut out is well-formed
+UTF-8, which the encoder requires, so h₁, h and e are starts of code points and the stretch from e to h is well-formed.
+The cut needs no right context, the window's own last code point being the one at the cut, so cl100k's unbounded context
+at arbitrary boundaries does not enter, and the call keeps only ids before the change, those after it sitting at
+positions that change.
+
+The kept ids are at most the ids a `Stream_encoder` returns after reading the text up to the change, which but for the
+stream's exceptions are the most any rule can keep of every new text. They fall short of them by the ids between the cut
+and the change, on text usually those of the piece the change lies in and of the piece whose window certifies the cut,
+and by more after a long run of letters, or of white space alone between two pieces, in which no window certifies a cut,
+so that the cut falls at the run's start. The exact count is one step away, since every new text's ids are the kept ids
+followed by those of its bytes from the cut on: it is the kept ids and the ids a stream returns after reading the bytes
+from the cut to the change alone, at the cost of merging those bytes.
+
+### **Python**
+
+`Encoding.kept_prefix()` counts in characters, as tiktoken's calls do, and returns the number of tokens kept and the
+character they spell up to. Its encoder allows no special token, so with special tokens allowed it holds and cuts their
+spellings and the added tokens' itself, as `encode()` cuts them, and asks the encoder for the kept prefix of the stretch
+from the last token cut out before the hold. The guarantee is for the tokens `encode()` returns with the same
+`allowed_special` and the disallowed check off, since the splice encodes the characters from the cut alone. A text
+holding a lone surrogate is refused, as `encode_to_numpy()` refuses it: tiktoken's repair of a lone surrogate does not
+keep a prefix, a string that ends in a high surrogate being read as one that ends in U+FFFD and the same string with its
+low surrogate after it as one that ends in the code point they make, and a pair written as two characters is read as one
+code point. A new text may hold one from the cut on, which `encode()` repairs there as it would in the whole text.
+
+### **How the kept prefix is tested**
+
+On the tests' pattern the tests hold the kept prefix to seeded random edits of seeded texts, the truncation, an append,
+an insertion, a deletion and a replacement at a code point, and a change inside a code point that a nudge of its last
+byte makes, each new text encoding as the kept ids followed by `encode()` of its bytes from the cut on, with special
+tokens allowed and not, and the kept ids at most a stream's. They hold it to brute force over every continuation of up
+to three fragments of every text of up to three, at every change, and on the two passes' hold, the token cut out that a
+later spelling can begin inside, two special tokens that share an id, a change inside a code point and the refusals.
+Under cl100k's, o200k's and Llama 3's pinned files they hold it to the counterexample, the families of a newline and
+tabs and of a word and spaces followed by a letter, the largest completion of each table, every proper prefix of every
+101st token completed to the token, every proper prefix of every seventh special token completed, and seeded random
+edits of random texts and of excerpts of the corpora of the vendor fixture, special tokens allowed and not. In Python
+they hold the splice to tiktoken's ids on seeded edits under all four encodings, and to `encode()` on the seeded
+tokenizer.json models of the added tokens' tests. Rules that keep more, one with no hold, one that holds both passes as
+one, one whose window reads the code point at the change and one that cuts at the last id before the hold, each fail
+these tests.
+
 ## **How exactness is guaranteed**
 
-The encoder claims one thing: for every text the definition accepts, `encode_parallel()` returns the ids `encode()`
-returns, at every chunk count. That is the splice theorem of the report on pre-tokenizer certification, with the
-proposition that a certified cut transfers from class strings to the text and with the decided right context. It holds
-given the theorem's four hypotheses (N), (S), (P) and (B), which the loaders' refusals enforce, and given that the
-`Segmenter` is the engine's segmentation. The construction behind the verifier, the gate-sufficiency proposition, the
-transfer of a cut and the splice theorem are results of that report, which is not yet published.
+The encoder claims two things. The first is that for every text the definition accepts, `encode_parallel()` returns the
+ids `encode()` returns, at every chunk count. That is the splice theorem of the report on pre-tokenizer certification,
+with the proposition that a certified cut transfers from class strings to the text and with the decided right context.
+It holds given the theorem's four hypotheses (N), (S), (P) and (B), which the loaders' refusals enforce, and given that
+the `Segmenter` is the engine's segmentation. The second is the kept prefix theorem of the section before, which rests
+on the same report's results and hypotheses, the call refusing a definition under which its ids do not spell the text.
+The construction behind the verifier, the gate-sufficiency proposition, the transfer of a cut and the splice theorem are
+results of that report, which is not yet published.
 
 The rest of the chain is held in the code and its tests. The loaders refuse what they cannot take exactly. The segmenter
 is held to the engine's own segmentation of every short class string. The merge is exact on every table and piece by the
@@ -1222,12 +1337,12 @@ added tokens each past every ordinary id, at a hole or at its own entry, and ref
 
 `matisse_encoder_fuzzer` feeds arbitrary well-formed UTF-8 to the encoder, each maximal ill-formed subpart of the input
 replaced by U+FFFD. It asserts that `encode_parallel()` equals `encode()` at a chunk count drawn from the input, from
-zero to 255, and that `decode()` spells the text back, which turns the encoder's one claim into a fuzz property. Its
-sixteen encoders are GPT-2's, cl100k's, o200k's and Llama 3's patterns, each report decided to width three before the
-first input, under both inventories and a synthetic definition of each merge rule built in the harness. The synthetic
-definition holds the 256 bytes, every string of two and three bytes over a, b, the space, the line feed and the two
-bytes of é in a seeded order of rank, three tokens that only the whole-piece lookup gives, and the vendor's special
-tokens, all of them allowed. No harness reads a vocabulary file, so the fuzz job runs without one.
+zero to 255, and that `decode()` spells the text back, which turns the encoder's parallel claim into a fuzz property.
+Its sixteen encoders are GPT-2's, cl100k's, o200k's and Llama 3's patterns, each report decided to width three before
+the first input, under both inventories and a synthetic definition of each merge rule built in the harness. The
+synthetic definition holds the 256 bytes, every string of two and three bytes over a, b, the space, the line feed and
+the two bytes of é in a seeded order of rank, three tokens that only the whole-piece lookup gives, and the vendor's
+special tokens, all of them allowed. No harness reads a vocabulary file, so the fuzz job runs without one.
 
 ### **Continuous integration**
 
@@ -1306,12 +1421,18 @@ synthesis. Certification needs no table at all, since munch's lazy certification
 adjacency relation, which SentencePiece's own encoder supplies as a pair oracle, once munch takes that relation
 directly.
 
+**A fixed back-off.** Whether a fixed number of ids backed off from a change is safe for cl100k_base, o200k_base and
+Llama 3 is open. The completions of the tables' tokens give lower bounds of seven, six and thirteen ids, and the right
+span radius of the report on the left ripple bounds the back-off inside one piece; a bound across pieces needs an
+argument that joins the merge's radius with the pre-tokenizer's boundaries, which neither report makes. The kept prefix
+needs no such bound, since it reads its cut from the text.
+
 **Further tokenizers.** After GPT-2, cl100k, o200k, Llama 3, Tekken and Qwen2, the recommendation is WordPiece through
 munch's `trie_chain()` with bert-vocab.txt, which brings BERT's normalizer, the first beside NFC.
 
 **Python bindings.** The PyPI name matisse is taken, and the package is matisse-tokenizer, imported as
 `matisse_tokenizer`, which [python.md](python.md) describes: tiktoken's interface over the encoder, built from the
 libraries by scikit-build-core and nanobind, with the reports of the pinned tokenizers shipped, and the streaming
-encoder beside it, with no special token allowed, and `validate_merges()` over a tokenizer.json whose pre-tokenizer
-splits nothing. The policy inventory and other widths are not reached from Python yet, and neither munch nor hopper has
-bindings.
+encoder beside it, with no special token allowed, the kept prefix, and `validate_merges()` over a tokenizer.json whose
+pre-tokenizer splits nothing. The policy inventory and other widths are not reached from Python yet, and neither munch
+nor hopper has bindings.
