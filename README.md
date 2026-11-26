@@ -73,7 +73,8 @@ matisse::encode` for cl100k:
   numbers, under which load reads Mistral NeMo's tokenizer.json and those of the models built on its tokenizer; no rank
   file is published under it, so it supplies no special tokens.
 - **qwen2** describes Qwen2's pattern, Llama 3's with single numbers, over cl100k's classes, under which load reads
-  Qwen2.5's, Qwen3's and Hunyuan's tokenizer.json files; it supplies no special tokens either.
+  Qwen2.5's, Qwen3's and Hunyuan's tokenizer.json files, and StableLM 2's and Ling's, which spell the pattern otherwise;
+  it supplies no special tokens either.
 
 The **lookup** library finds the tokenizer libraries by name, for the command line and any choice made at run time.
 
@@ -242,13 +243,13 @@ with its constructor, `symbols()` and `classes()`, `classes_of()`, `Segmenter` w
 `supply_section()`, `Merge_window`, `validate_merges()`, `render_merges()` and `merges_json()`; encode's `Encoder` with
 its constructor, both `encode()`, `chunk_boundaries()`, `encode_parallel()`, `decode()`, `definition()` and `allowed()`,
 `Piece_cache` with its constructor, the bounds `piece_cache_capacity` and `longest_cached_piece`, and `Stream_encoder`
-with its constructor, `push()` and `finish()`; each tokenizer library's `pattern()`, `spelling()` and `specials()`;
-lookup's `Tokenizer`, `tokenizers()` and `tokenizer()`; the `matisse-validate` command line with its JSON document, as
-munch puts `munch-audit` on its surface; and normalize's `nfc()` and `last_boundary()`, load's `Normalization` and
-`Definition::normalizer`, and encode's `Encoder::normalized()`. The class tables are pinned to Unicode 16.0.0 and the
-normalization tables to Unicode 9.0.0, as [docs/limits.md](docs/limits.md) describes, and moving a pin can change the
-ids of a text that holds a code point whose class or normalization differs between the two versions, so a pin moves only
-in a major release.
+with its constructor, `push()` and `finish()`; each tokenizer library's `pattern()`, `spelling()` and `specials()`, and
+qwen2's `spellings()`; lookup's `Tokenizer`, `tokenizers()` and `tokenizer()`; the `matisse-validate` command line with
+its JSON document, as munch puts `munch-audit` on its surface; and normalize's `nfc()` and `last_boundary()`, load's
+`Normalization` and `Definition::normalizer`, and encode's `Encoder::normalized()`. The class tables are pinned to
+Unicode 16.0.0 and the normalization tables to Unicode 9.0.0, as [docs/limits.md](docs/limits.md) describes, and moving
+a pin can change the ids of a text that holds a code point whose class or normalization differs between the two
+versions, so a pin moves only in a major release.
 
 The classes the encoders are built from, `Merger`, `Backtracker`, `Join_table`, `Spelling_table`, `Short_pieces`,
 `Token_trie`, `Window_index`, `Verifier_table`, `Live_runs`, `Spelling_finder` and `Cut_finder`, and pretok's

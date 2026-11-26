@@ -10,7 +10,7 @@ TEST(Tokenizers_test, Every_tokenizer_is_listed_by_name_in_order)
 {
     std::vector<std::string_view> names{};
 
-    for (const auto& [name, pattern, specials, spelling] : tokenizers())
+    for (const auto& [name, pattern, specials, spelling, spellings] : tokenizers())
     {
         names.push_back(name);
     }
@@ -45,6 +45,16 @@ TEST(Tokenizers_test, A_name_finds_its_tokenizer_s_pattern_and_special_tokens)
     EXPECT_EQ(tekken->specials.size(), 0U);
     EXPECT_EQ(qwen2->pattern.alphabet.symbols, "\t\n\r !'0Adelmrstv");
     EXPECT_EQ(qwen2->specials.size(), 0U);
+}
+
+TEST(Tokenizers_test, Each_tokenizer_lists_its_published_spelling_first_and_qwen2_two_more)
+{
+    for (const auto& [name, pattern, specials, spelling, spellings] : tokenizers())
+    {
+        ASSERT_FALSE(spellings.empty()) << name;
+        EXPECT_EQ(spellings.front(), spelling) << name;
+        EXPECT_EQ(spellings.size(), name == "qwen2" ? 3U : 1U) << name;
+    }
 }
 
 TEST(Tokenizers_test, A_name_no_tokenizer_has_finds_none)

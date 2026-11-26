@@ -262,6 +262,20 @@ std::string_view spelling()
            R"(\s*[\r\n]+|\s+(?!\S)|\s+)";
 }
 
+std::vector<std::string_view> spellings()
+{
+    // A raw carriage return and line feed for each `\r` and `\n` of the published spelling.
+    constexpr std::string_view stablelm2{
+            "(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\\p{L}\\p{N}]?\\p{L}+|\\p{N}| ?[^\\s\\p{L}\\p{N}]+[\r\n]*|"
+            "\\s*[\r\n]+|\\s+(?!\\S)|\\s+"};
+
+    constexpr std::string_view ling{
+            R"('(?i:[sdmt]|ll|ve|re)|[^\r\n\p{L}\p{N}]?+\p{L}+|\p{N}| ?[^\s\p{L}\p{N}]++[\r\n]*|\s*[\r\n]|)"
+            R"(\s+(?!\S)|\s+)"};
+
+    return {spelling(), stablelm2, ling};
+}
+
 std::vector<load::Special_token> specials()
 {
     return {};

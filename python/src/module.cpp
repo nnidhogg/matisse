@@ -665,11 +665,11 @@ void check_text(const nb::handle text)
 
 /**
  * @brief Reads a Hugging Face tokenizer.json under the tokenizer whose pattern its pre-tokenizer runs, found by the
- *        pattern's published spelling, as matisse-validate finds it.
+ *        spelling the file carries among the spellings the tokenizer lists, as matisse-validate finds it.
  * @param path The file's path.
  * @return The tokenizer's name, as lookup::tokenizer() knows it, and the definition.
- * @throws std::invalid_argument If read_tokenizer_json() refuses the file, or no tokenizer matisse describes has the
- *         pattern its pre-tokenizer runs.
+ * @throws std::invalid_argument If read_tokenizer_json() refuses the file, or no tokenizer matisse describes lists the
+ *         spelling of the pattern its pre-tokenizer runs.
  * @throws std::runtime_error If the file cannot be read.
  */
 [[nodiscard]] std::pair<std::string, matisse::load::Definition> read_tokenizer_json(const std::string& path)
@@ -679,7 +679,11 @@ void check_text(const nb::handle text)
 
         auto described{matisse::lookup::tokenizers()};
 
-        const auto found{std::ranges::find(described, spelling, &matisse::lookup::Tokenizer::spelling)};
+        const auto reads{[&spelling](const matisse::lookup::Tokenizer& tokenizer) {
+            return std::ranges::contains(tokenizer.spellings, spelling);
+        }};
+
+        const auto found{std::ranges::find_if(described, reads)};
 
         if (found == described.end())
         {

@@ -50,6 +50,8 @@ The model excludes the following, some of it permanently and some only in this v
   [design.md](design.md) lists them. No tokenizer.json is read under cl100k's published pattern, since Oniguruma,
   Hugging Face's engine, reads its `\p{N}{1,3}+` as the interval repeated, so that Hugging Face would segment it
   otherwise than tiktoken; the cl100k conversions on the Hugging Face Hub carry Llama 3's pattern and are read under it.
+  A pattern is read under the spellings lookup gives it, its published one and, for Qwen2's, StableLM 2's and Ling's,
+  which segment as it does; another spelling is refused, even one that segments alike.
 - **Tokenizers beyond GPT-2, cl100k_base, o200k_base, Llama 3, Tekken and Qwen2.** Those six have pattern descriptions,
   in the gpt2, cl100k, o200k, llama3, tekken and qwen2 libraries, which lookup finds by name. A further tokenizer comes
   as a library of its own under `libs/`, named in the lookup's list, with no change to the stage libraries, once its

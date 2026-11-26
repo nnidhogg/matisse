@@ -352,12 +352,12 @@ struct Drawn
 
 /**
  * @brief Reads the definition: a rank file under the tokenizer `--tiktoken` names, or a tokenizer.json under the
- *        tokenizer whose pattern its pre-tokenizer runs, found by the pattern's published spelling, or under none when
- *        its pre-tokenizer splits nothing.
+ *        tokenizer whose pattern its pre-tokenizer runs, found by the spelling the file carries among the spellings the
+ *        tokenizer lists, or under none when its pre-tokenizer splits nothing.
  * @param options The command line.
  * @return The definition and its tokenizer.
- * @throws std::invalid_argument If the loader refuses the file, or no tokenizer matisse describes has the pattern a
- *         tokenizer.json's pre-tokenizer runs.
+ * @throws std::invalid_argument If the loader refuses the file, or no tokenizer matisse describes lists the spelling of
+ *         the pattern a tokenizer.json's pre-tokenizer runs.
  * @throws std::runtime_error If the file cannot be read.
  */
 [[nodiscard]] Read read_definition(const Options& options)
@@ -383,7 +383,11 @@ struct Drawn
 
     auto described{matisse::lookup::tokenizers()};
 
-    const auto found{std::ranges::find(described, spelling, &matisse::lookup::Tokenizer::spelling)};
+    const auto reads{[&spelling](const matisse::lookup::Tokenizer& tokenizer) {
+        return std::ranges::contains(tokenizer.spellings, spelling);
+    }};
+
+    const auto found{std::ranges::find_if(described, reads)};
 
     if (found == described.end())
     {

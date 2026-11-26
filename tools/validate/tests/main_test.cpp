@@ -58,6 +58,13 @@ constexpr std::string_view llama3_json_spelling{
         R"(\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+)"};
 
 /**
+ * @brief Ling's spelling of Qwen2's pattern as a JSON string spells it, each backslash doubled.
+ */
+constexpr std::string_view ling_json_spelling{
+        R"('(?i:[sdmt]|ll|ve|re)|[^\\r\\n\\p{L}\\p{N}]?+\\p{L}+|\\p{N}| ?[^\\s\\p{L}\\p{N}]++[\\r\\n]*|)"
+        R"(\\s*[\\r\\n]|\\s+(?!\\S)|\\s+)"};
+
+/**
  * @brief A merge of a tokenizer.json the tests write, its two parts of printable ASCII, which GPT-2's byte map spells
  *        as themselves.
  */
@@ -454,17 +461,20 @@ TEST(Command_line_test, A_tokenizer_json_is_read_under_the_tokenizer_whose_patte
 
     const auto gpt2_file{(dir / "gpt2.tokenizer.json").string()};
     const auto llama3_file{(dir / "llama3.tokenizer.json").string()};
+    const auto ling_file{(dir / "ling.tokenizer.json").string()};
 
     write_bytes_tokenizer_json(gpt2_file, R"({"type": "ByteLevel", "add_prefix_space": false})", "null");
 
-    write_bytes_tokenizer_json(
-            llama3_file,
-            std::format(
-                    R"({{"type": "Sequence", "pretokenizers": [
-                           {{"type": "Split", "pattern": {{"Regex": "{}"}}, "behavior": "Isolated", "invert": false}},
-                           {{"type": "ByteLevel", "add_prefix_space": false, "use_regex": false}}]}})",
-                    llama3_json_spelling),
-            "null");
+    const auto split_on{[](const std::string_view json_spelling) {
+        return std::format(
+                R"({{"type": "Sequence", "pretokenizers": [
+                       {{"type": "Split", "pattern": {{"Regex": "{}"}}, "behavior": "Isolated", "invert": false}},
+                       {{"type": "ByteLevel", "add_prefix_space": false, "use_regex": false}}]}})",
+                json_spelling);
+    }};
+
+    write_bytes_tokenizer_json(llama3_file, split_on(llama3_json_spelling), "null");
+    write_bytes_tokenizer_json(ling_file, split_on(ling_json_spelling), "null");
 
     const auto [gpt2_status, gpt2_out, gpt2_err]{run({gpt2_file, "--windows", "2"})};
     const auto [ranks_status, ranks_out, ranks_err]{run({"--tiktoken", "gpt2", data(bytes_file), "--windows", "2"})};
@@ -479,6 +489,12 @@ TEST(Command_line_test, A_tokenizer_json_is_read_under_the_tokenizer_whose_patte
     EXPECT_EQ(llama3_status, 0) << llama3_err;
     EXPECT_TRUE(llama3_out.contains(R"("tokenizer": "llama3",)")) << llama3_out;
     EXPECT_TRUE(llama3_out.contains(R"("tokens": 256,)")) << llama3_out;
+
+    // Ling's file spells Qwen2's pattern otherwise, a spelling qwen2 lists.
+    const auto [ling_status, ling_out, ling_err]{run({ling_file, "--windows", "2", "--json"})};
+
+    EXPECT_EQ(ling_status, 0) << ling_err;
+    EXPECT_TRUE(ling_out.contains(R"("tokenizer": "qwen2",)")) << ling_out;
 
     std::filesystem::remove_all(dir);
 }

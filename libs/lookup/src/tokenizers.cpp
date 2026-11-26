@@ -17,27 +17,36 @@ namespace matisse::lookup
 {
 std::vector<Tokenizer> tokenizers()
 {
-    return {{.name = "gpt2", .pattern = gpt2::pattern(), .specials = gpt2::specials(), .spelling = gpt2::spelling()},
+    return {{.name = "gpt2",
+             .pattern = gpt2::pattern(),
+             .specials = gpt2::specials(),
+             .spelling = gpt2::spelling(),
+             .spellings = {gpt2::spelling()}},
             {.name = "cl100k",
              .pattern = cl100k::pattern(),
              .specials = cl100k::specials(),
-             .spelling = cl100k::spelling()},
+             .spelling = cl100k::spelling(),
+             .spellings = {cl100k::spelling()}},
             {.name = "o200k",
              .pattern = o200k::pattern(),
              .specials = o200k::specials(),
-             .spelling = o200k::spelling()},
+             .spelling = o200k::spelling(),
+             .spellings = {o200k::spelling()}},
             {.name = "llama3",
              .pattern = llama3::pattern(),
              .specials = llama3::specials(),
-             .spelling = llama3::spelling()},
+             .spelling = llama3::spelling(),
+             .spellings = {llama3::spelling()}},
             {.name = "tekken",
              .pattern = tekken::pattern(),
              .specials = tekken::specials(),
-             .spelling = tekken::spelling()},
+             .spelling = tekken::spelling(),
+             .spellings = {tekken::spelling()}},
             {.name = "qwen2",
              .pattern = qwen2::pattern(),
              .specials = qwen2::specials(),
-             .spelling = qwen2::spelling()}};
+             .spelling = qwen2::spelling(),
+             .spellings = qwen2::spellings()}};
 }
 
 std::optional<Tokenizer> tokenizer(const std::string_view name)

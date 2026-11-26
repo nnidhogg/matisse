@@ -6,9 +6,9 @@ special ones where it allows them; and the vocabulary read whole, an added token
 and one outside the byte map or whose key is empty a hole. Seeded small models are written as tokenizer.json files by
 the tests and read through every call that encodes, a stream pushed in two parts at every place among them; the
 stretches between the tokens are held to the encoding of the same file without its added tokens. A file under Tekken's
-pattern, which no rank file is published under, reads as tekken, one under Qwen2's as qwen2, a byte a vocabulary lacks
-is dropped from its piece by every call, as Hugging Face's model drops it, and under an NFC normalizer each stretch the
-unmarked tokens leave is normalized alone."""
+pattern, which no rank file is published under, reads as tekken, one under Qwen2's as qwen2, as do those under StableLM
+2's and Ling's spellings of it, a byte a vocabulary lacks is dropped from its piece by every call, as Hugging Face's
+model drops it, and under an NFC normalizer each stretch the unmarked tokens leave is normalized alone."""
 
 from __future__ import annotations
 
@@ -26,6 +26,15 @@ from matisse_tokenizer.registry import QWEN2_PATTERN, TEKKEN_PATTERN
 
 LETTERS = "ab"
 """The letters the models merge."""
+
+STABLELM2_PATTERN = QWEN2_PATTERN.replace(r"\r", "\r").replace(r"\n", "\n")
+"""Qwen2's pattern as the tokenizer.json of stabilityai/stablelm-2-1_6b spells it, a raw carriage return and line feed
+for each escape."""
+
+LING_PATTERN = (
+    r"""'(?i:[sdmt]|ll|ve|re)|[^\r\n\p{L}\p{N}]?+\p{L}+|\p{N}| ?[^\s\p{L}\p{N}]++[\r\n]*|\s*[\r\n]|\s+(?!\S)|\s+"""
+)
+"""Qwen2's pattern as the tokenizer.json of inclusionAI/Ling-lite spells it."""
 
 PIECES = ["a", "b", "<", ">", " ", "é", "!", "\t", "\u3000"]
 """The characters added tokens are spelled with and texts drawn from: letters, marks, a code point of two bytes and
@@ -455,7 +464,10 @@ def test_tokens_marked_lstrip_and_rstrip_take_white_space_under_a_roberta_proces
         assert streamed(ours, ["<|r|>  y"[:split], "<|r|>  y"[split:]]) == [stripping, ord("y")]
 
 
-@pytest.mark.parametrize("name, pattern", [("tekken", TEKKEN_PATTERN), ("qwen2", QWEN2_PATTERN)])
+@pytest.mark.parametrize(
+    "name, pattern",
+    [("tekken", TEKKEN_PATTERN), ("qwen2", QWEN2_PATTERN), ("qwen2", STABLELM2_PATTERN), ("qwen2", LING_PATTERN)],
+)
 def test_a_file_under_a_pattern_without_a_rank_file_reads_by_its_name_which_get_encoding_does_not_know(
     tmp_path, name, pattern
 ):
@@ -468,7 +480,7 @@ def test_a_file_under_a_pattern_without_a_rank_file_reads_by_its_name_which_get_
     path.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
     ours = matisse_tokenizer.load_tokenizer_json(path)
 
-    # Both patterns read every number alone, where GPT-2's would take the space and both digits as one piece.
+    # Each pattern reads every number alone, where GPT-2's would take the space and both digits as one piece.
     assert ours.name == name
     assert ours.encode("[INST]ab 12", allowed_special="all") == [len(vocab), vocab["ab"], ord(" "), ord("1"), ord("2")]
     assert name not in matisse_tokenizer.list_encoding_names()

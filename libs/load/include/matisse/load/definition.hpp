@@ -87,8 +87,8 @@ struct Special_token
 
     /**
      * @brief Whether the token is cut out of a text after the special tokens without the mark, in the stretches they
-     *        leave, as Hugging Face matches an added token marked `normalized`; false for every special token of a
-     *        rank file, which are all cut out in one pass.
+     *        leave, as Hugging Face matches an added token marked `normalized`; false for every special token of a rank
+     *        file, which are all cut out in one pass.
      */
     bool normalized{};
 
@@ -152,7 +152,7 @@ struct Definition
     /**
      * @brief The normalizer's steps in order, each applied to each stretch the tokens without the mark `normalized`
      *        leave, as Hugging Face's normalizer runs on each stretch its first pass of added tokens leaves; none for
-     * the identity, a rank file's and GPT-2's files.
+     *        the identity, a rank file's and GPT-2's files.
      */
     std::vector<Normalization> normalizer{};
 };
@@ -177,8 +177,8 @@ struct Definition
  * @throws std::invalid_argument If encoder.json is not a flat object of spellings and ids, a spelling is empty, is not
  *         UTF-8 or holds a character the byte map does not carry, the ids are not dense from zero, two tokens have one
  *         spelling, a byte is no token, vocab.bpe is not UTF-8 throughout, a merge line is not two parts of such
- * characters, a pair is listed twice, or a part of a merge is formed by a merge of a later rank; the message names the
- * file and the byte offset, the token, both ids or the line, or the merge, its rank and its line.
+ *         characters, a pair is listed twice, or a part of a merge is formed by a merge of a later rank; the message
+ *         names the file and the byte offset, the token, both ids or the line, or the merge, its rank and its line.
  */
 [[nodiscard]] Definition read_gpt2(const std::filesystem::path& encoder, const std::filesystem::path& vocab);
 
@@ -203,7 +203,8 @@ struct Definition
 
 /**
  * @brief Reads a Hugging Face tokenizer.json with a BPE model, as Hugging Face's tokenizers encodes with it, its
- *        pre-tokenizer recognized only by the published spelling of the pattern the file is read under.
+ *        pre-tokenizer recognized only by a spelling of the pattern the file is read under, as its tokenizer library
+ *        gives it.
  *
  * Three pre-tokenizers are recognized, each with `add_prefix_space` false: a ByteLevel with its regex, which is GPT-2's
  * pattern as encoder.py spells it, when that is the published spelling; a Sequence of a Split on the published spelling
@@ -254,8 +255,9 @@ struct Definition
  * refused when a byte that well-formed UTF-8 holds is no token, and is read otherwise, since no text then holds an
  * unknown character.
  * @param path The path of tokenizer.json.
- * @param published The published spelling of the pattern the file is read under, as the pattern's tokenizer library
- *        gives it, or empty for a pre-tokenizer that splits nothing.
+ * @param published A spelling of the pattern the file is read under, its published one as the pattern's tokenizer
+ *        library gives it with spelling() or, for qwen2, one spellings() lists, or empty for a pre-tokenizer that
+ *        splits nothing.
  * @return The definition.
  * @throws std::runtime_error If the file cannot be read.
  * @throws std::invalid_argument If the file is not JSON, its model is not BPE or has dropout, a continuing-subword

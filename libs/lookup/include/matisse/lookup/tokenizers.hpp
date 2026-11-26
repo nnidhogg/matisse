@@ -20,7 +20,8 @@ namespace matisse::lookup
 {
 /**
  * @brief A tokenizer as a tokenizer library describes it: its name, its pre-tokenizer pattern, the vendor's special
- *        tokens of a rank file read under it, and the pattern's published spelling.
+ *        tokens of a rank file read under it, the pattern's published spelling, and every spelling of the pattern a
+ *        tokenizer.json is read under.
  */
 struct Tokenizer
 {
@@ -43,6 +44,12 @@ struct Tokenizer
      * @brief The pattern's published spelling, which load::read_tokenizer_json() recognizes a pre-tokenizer by.
      */
     std::string_view spelling{};
+
+    /**
+     * @brief Every spelling of the pattern load::read_tokenizer_json() reads a pre-tokenizer under, the published one
+     *        first, and, for qwen2, StableLM 2's and Ling's after it.
+     */
+    std::vector<std::string_view> spellings{};
 };
 
 /**

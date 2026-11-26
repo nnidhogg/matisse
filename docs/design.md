@@ -174,22 +174,25 @@ describes, from small documented pieces of the library's source, each one symbol
 such as `letter()` for `\p{L}` and `white_space()` for `\s`, or the contractions, so that what the alternatives share is
 written once. Its sets are copied from constants of the library's source, among them the Unicode tables generated into
 the library's src/class_ranges.inc. `spelling()` is the published pattern as its vendor spells it, the regex the
-description describes, which `read_tokenizer_json()` recognizes a tokenizer.json's pre-tokenizer by. `specials()` is the
-vendor's special tokens of a rank file read under the pattern, which `read_tiktoken()` takes, quoted from tiktoken's
-openai_public.py for the OpenAI encodings (for cl100k_base `<|endoftext|>` 100257, `<|fim_prefix|>` 100258,
-`<|fim_middle|>` 100259, `<|fim_suffix|>` 100260 and `<|endofprompt|>` 100276) and from Meta's tokenizer.py for Llama
-3's 256 special tokens, and none for Tekken and Qwen2, under whose patterns no rank file is published. GPT-2's
-encoder.json and vocab.bpe are read by `read_gpt2()`, which needs nothing from the description, and a file format of its
-own would be a reader binding in the tokenizer's library beside `specials()`. The library's tests hold the description
-to the classes, segmentation and known-answer fixtures, each alternative's combinators to its spelling over the class
-symbols in munch's pattern syntax, both compiled to the same minimal DFA state for state, the pinned vocabulary to its
-digest, and the vendor's special tokens to their quoted values.
+description describes, which `read_tokenizer_json()` recognizes a tokenizer.json's pre-tokenizer by, and qwen2 declares
+a fourth, `spellings()`, every spelling of its pattern a tokenizer.json is read under, as the section on reading a
+tokenizer.json says. `specials()` is the vendor's special tokens of a rank file read under the pattern, which
+`read_tiktoken()` takes, quoted from tiktoken's openai_public.py for the OpenAI encodings (for cl100k_base
+`<|endoftext|>` 100257, `<|fim_prefix|>` 100258, `<|fim_middle|>` 100259, `<|fim_suffix|>` 100260 and `<|endofprompt|>`
+100276) and from Meta's tokenizer.py for Llama 3's 256 special tokens, and none for Tekken and Qwen2, under whose
+patterns no rank file is published. GPT-2's encoder.json and vocab.bpe are read by `read_gpt2()`, which needs nothing
+from the description, and a file format of its own would be a reader binding in the tokenizer's library beside
+`specials()`. The library's tests hold the description to the classes, segmentation and known-answer fixtures, each
+alternative's combinators to its spelling over the class symbols in munch's pattern syntax, both compiled to the same
+minimal DFA state for state, the pinned vocabulary to its digest, and the vendor's special tokens to their quoted
+values.
 
-`lookup::tokenizers()` lists every tokenizer library by name, gpt2, cl100k, o200k, llama3, tekken and qwen2, and
-`lookup::tokenizer()` finds one by its name. The list is one function naming the libraries explicitly, the simplest form
-that needs no registry. A library registering itself when it is loaded would rest on the order in which static objects
-are initialized and on the linker keeping an object nothing names, and munch's style has neither. The lookup links every
-tokenizer library, so a consumer of one tokenizer links that library alone and calls it directly.
+`lookup::tokenizers()` lists every tokenizer library by name, gpt2, cl100k, o200k, llama3, tekken and qwen2, each with
+the spellings a tokenizer.json is read under, its published one alone or qwen2's three, and `lookup::tokenizer()` finds
+one by its name. The list is one function naming the libraries explicitly, the simplest form that needs no registry. A
+library registering itself when it is loaded would rest on the order in which static objects are initialized and on the
+linker keeping an object nothing names, and munch's style has neither. The lookup links every tokenizer library, so a
+consumer of one tokenizer links that library alone and calls it directly.
 
 ### **Adding a tokenizer**
 
@@ -445,17 +448,18 @@ fits.
 
 ## **Reading a tokenizer.json**
 
-`read_tokenizer_json(path, published)` reads a Hugging Face tokenizer.json with a BPE model. It takes the published
-spelling of the pattern the file is read under, which the tokenizer library's `spelling()` gives, and recognizes the
-file's pre-tokenizer only by that exact spelling. Three pre-tokenizers are recognized, each with `add_prefix_space`
-false. A ByteLevel with its regex, `use_regex` true or absent, runs GPT-2's pattern as encoder.py spells it, so it is
-recognized under `gpt2::spelling()`. A Sequence of a Split on the published spelling followed by a ByteLevel without its
-regex runs that pattern, the Split isolated and not inverted, as Llama 3's file writes it, or removed and inverted, as
-Xenova's conversions write it, which keeps the regex's matches and drops what lies between them, nothing under a total
-pattern, so that both keep the same pieces. The empty spelling reads a ByteLevel without its regex alone, which maps the
-bytes and splits nothing, for a merge table without a pre-tokenizer, which the next section certifies. A null
-pre-tokenizer is none of them, since Hugging Face's BPE then merges a text's characters and not its bytes: under GPT-2's
-vocabulary, whose space is the character `Ġ`, it drops every space.
+`read_tokenizer_json(path, published)` reads a Hugging Face tokenizer.json with a BPE model. It takes a spelling of the
+pattern the file is read under, its published one, which the tokenizer library's `spelling()` gives, or for Qwen2's
+pattern one of the three `qwen2::spellings()` lists, and recognizes the file's pre-tokenizer only by that exact
+spelling. Three pre-tokenizers are recognized, each with `add_prefix_space` false. A ByteLevel with its regex,
+`use_regex` true or absent, runs GPT-2's pattern as encoder.py spells it, so it is recognized under `gpt2::spelling()`.
+A Sequence of a Split on the published spelling followed by a ByteLevel without its regex runs that pattern, the Split
+isolated and not inverted, as Llama 3's file writes it, or removed and inverted, as Xenova's conversions write it, which
+keeps the regex's matches and drops what lies between them, nothing under a total pattern, so that both keep the same
+pieces. The empty spelling reads a ByteLevel without its regex alone, which maps the bytes and splits nothing, for a
+merge table without a pre-tokenizer, which the next section certifies. A null pre-tokenizer is none of them, since
+Hugging Face's BPE then merges a text's characters and not its bytes: under GPT-2's vocabulary, whose space is the
+character `Ġ`, it drops every space.
 
 A spelling is the vendor's regex, and the description describes it under the vendor's engine, so a spelling is read only
 where Hugging Face's engine reads it as published. Oniguruma, the engine of Hugging Face's tokenizers, reads the
@@ -566,9 +570,18 @@ on the Hugging Face Hub, Mistral NeMo's and the models built on its tokenizer, w
 a ByteLevel without its regex, and are read under `tekken::spelling()`; no vocabulary of Tekken's is pinned, so tekken's
 tests read one the tests write, and its encoder tests run on o200k_base's rank file read under Tekken's pattern. Qwen2's
 files, Qwen2.5's, Qwen3's and Hunyuan's among them, are read under `qwen2::spelling()`, and qwen2's encoder tests run on
-cl100k_base's rank file read under Qwen2's pattern. StableLM 2's file spells Qwen2's pattern with a raw carriage return
-and line feed inside its classes, which Oniguruma reads as `\r` and `\n`, and is refused, since a pre-tokenizer is
-recognized by its spelling exactly.
+cl100k_base's rank file read under Qwen2's pattern.
+
+StableLM 2's and Ling's files on the Hugging Face Hub spell Qwen2's pattern otherwise, and qwen2 lists both spellings
+beside its own. StableLM 2's writes each `\r` and `\n` of Qwen2's as the raw carriage return and line feed, which
+Oniguruma reads as `\r` and `\n`. Ling's, `'(?i:[sdmt]|ll|ve|re)|[^\r\n\p{L}\p{N}]?+\p{L}+|\p{N}|
+?[^\s\p{L}\p{N}]++[\r\n]*|\s*[\r\n]|\s+(?!\S)|\s+`, segments as Qwen2's does: its contractions are the same seven
+spellings, none a prefix of another, each possessive quantifier stands where no backtracking into it can change a match,
+its `\s*[\r\n]` ends a run of white space at the run's last line break as Qwen2's `\s*[\r\n]+` does, and it is otherwise
+Qwen2's spelling. Each is listed with that reason and with the Python reference's fixtures of Qwen2's universe written
+again under it, its engine's regex the spelling, which are qwen2's line for line, and a spelling no library lists is
+refused, even one that segments alike. `matisse-validate` and the Python package find the tokenizer of a file by the
+spelling it carries among those its tokenizer lists, and qwen2's tests read a file written under each spelling.
 
 ## **A merge table without a pre-tokenizer**
 

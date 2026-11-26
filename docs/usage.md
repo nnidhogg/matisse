@@ -70,8 +70,9 @@ reads `<|endoftext|>` as text.
 
 `read_tokenizer_json(path, published)` reads a Hugging Face tokenizer.json with a BPE model, its vocabulary and merges
 with GPT-2's byte map undone, its special added tokens as the special tokens and its other added tokens as `added`, each
-with the `normalized` by which Hugging Face cuts it out before or after the others. It takes the published spelling of
-the pattern the file is read under, as the tokenizer's library gives it with `spelling()`, and recognizes the file's
+with the `normalized` by which Hugging Face cuts it out before or after the others. It takes a spelling of the pattern
+the file is read under, its published one as the tokenizer's library gives it with `spelling()` or, for Qwen2's pattern,
+one `qwen2::spellings()` lists, which holds StableLM 2's and Ling's spellings beside Qwen2's, and recognizes the file's
 pre-tokenizer only by it: GPT-2's ByteLevel under `gpt2::spelling()`, a Split on the spelling followed by a ByteLevel
 without its regex, which Llama 3's file, Xenova's conversions of cl100k and o200k and Tekken's and Qwen2's files carry,
 and a ByteLevel without its regex alone under the empty spelling. Xenova's cl100k conversion carries Llama 3's pattern,
@@ -95,9 +96,11 @@ and refuses every model, other normalizer, pre-tokenizer, post-processor and add
 
 Each tokenizer library declares three functions in `matisse/<name>/tokenizer.hpp`: `pattern()`, the description of the
 vendor's pre-tokenizer as a `pretok::Pattern`, `spelling()`, the pattern as its vendor publishes it, which
-`read_tokenizer_json()` takes, and `specials()`, the vendor's special tokens of a rank file read under it. A program
-that knows its tokenizer calls them directly, as the README's program calls `cl100k::pattern()` and
-`cl100k::specials()`. A program that chooses at run time finds the tokenizer by name:
+`read_tokenizer_json()` takes, and `specials()`, the vendor's special tokens of a rank file read under it. qwen2
+declares a fourth, `spellings()`, every spelling of its pattern `read_tokenizer_json()` takes, Qwen2's first, and a
+`lookup::Tokenizer` holds them as its `spellings`, the published one alone for every other tokenizer. A program that
+knows its tokenizer calls them directly, as the README's program calls `cl100k::pattern()` and `cl100k::specials()`. A
+program that chooses at run time finds the tokenizer by name:
 
 ```cpp
 #include <matisse/lookup/tokenizers.hpp>
@@ -112,8 +115,8 @@ if (!tokenizer)
 auto definition{matisse::load::read_tiktoken("o200k_base.tiktoken", tokenizer->specials)};
 ```
 
-`lookup::tokenizer(name)` returns a `lookup::Tokenizer`, its `name`, `pattern`, `specials` and `spelling`, or
-`std::nullopt` for a name it does not know, and `lookup::tokenizers()` lists all four.
+`lookup::tokenizer(name)` returns a `lookup::Tokenizer`, its `name`, `pattern`, `specials`, `spelling` and `spellings`,
+or `std::nullopt` for a name it does not know, and `lookup::tokenizers()` lists all of them.
 
 ## **Validating a pattern**
 
@@ -317,15 +320,16 @@ matisse-validate [--tiktoken PATTERN] [--windows N] [--input FILE] [--candidates
 
 `--tiktoken` names the pattern of the rank file, gpt2, cl100k, o200k, llama3, tekken or qwen2, since the file names
 none, and the pattern and the vendor's special tokens are found through `lookup::tokenizer()`. A file named without it
-is a tokenizer.json, read under the tokenizer whose `spelling` its pre-tokenizer runs, as `tokenizer_json_spelling()`
-finds it; a pre-tokenizer whose pattern no tokenizer has is a refusal, as is any content the reader refuses, and the
-JSON document's tokenizer is then null. GPT-2 reaches the command line as its tokenizer.json or as a rank file under
-`--tiktoken gpt2`, since encoder.json and vocab.bpe are two files. `--windows` is the widest window decided, 2 to 5, 5
-unless given. `--input` adds the anchor supply of both inventories on a text. The text report is headed by the file and
-the tokenizer it was read as, with its token counts. `--json` writes one document instead, holding the path, the
-tokenizer, the refusal or null, the token counts, the report and the supply. The exit status is 0 when the definition
-was read and reported, 1 when the loader refused it, the refusal written in place of the report, and 2 on a command-line
-error, with the usage, or on a file or an input the command cannot read, an input that is not UTF-8 among them.
+is a tokenizer.json, read under the tokenizer among whose `spellings` is the one its pre-tokenizer runs, as
+`tokenizer_json_spelling()` finds it; a pre-tokenizer whose pattern no tokenizer has is a refusal, as is any content the
+reader refuses, and the JSON document's tokenizer is then null. GPT-2 reaches the command line as its tokenizer.json or
+as a rank file under `--tiktoken gpt2`, since encoder.json and vocab.bpe are two files. `--windows` is the widest window
+decided, 2 to 5, 5 unless given. `--input` adds the anchor supply of both inventories on a text. The text report is
+headed by the file and the tokenizer it was read as, with its token counts. `--json` writes one document instead,
+holding the path, the tokenizer, the refusal or null, the token counts, the report and the supply. The exit status is 0
+when the definition was read and reported, 1 when the loader refused it, the refusal written in place of the report, and
+2 on a command-line error, with the usage, or on a file or an input the command cannot read, an input that is not UTF-8
+among them.
 
 A tokenizer.json whose pre-tokenizer is a ByteLevel without its regex has no pattern, and the command decides the
 windows of its merge table by `validate_merges()` instead, on candidates drawn from `--input`, which is then required:
