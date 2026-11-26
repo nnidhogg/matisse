@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <functional>
+#include <numeric>
 #include <optional>
 #include <ranges>
 #include <span>
@@ -141,7 +143,10 @@ constexpr std::array<std::string_view, 25> white_space{
 } // namespace
 
 Cut_finder::Cut_finder(std::vector<load::Special_token> tokens)
-    : tokens_{std::move(tokens)}, unmarked_{pass_of(tokens_, false)}, marked_{pass_of(tokens_, true)}
+    : tokens_{std::move(tokens)}
+    , unmarked_{pass_of(tokens_, false)}
+    , marked_{pass_of(tokens_, true)}
+    , by_id_{by_id_of(tokens_)}
 {}
 
 Cut_finder::Pass Cut_finder::pass_of(const std::span<const load::Special_token> tokens, const bool normalized)
@@ -171,6 +176,19 @@ Cut_finder::Pass Cut_finder::pass_of(const std::span<const load::Special_token> 
     }
 
     return {.finder = Spelling_finder{spellings}, .tokens = std::move(indices), .longest = longest, .lstrip = lstrip};
+}
+
+std::vector<std::size_t> Cut_finder::by_id_of(const std::span<const load::Special_token> tokens)
+{
+    std::vector<std::size_t> by_id(tokens.size());
+
+    std::iota(by_id.begin(), by_id.end(), 0UZ);
+
+    const auto id_of{[tokens](const std::size_t index) { return tokens[index].id; }};
+
+    std::ranges::stable_sort(by_id, std::less{}, id_of);
+
+    return by_id;
 }
 
 std::vector<Cut_finder::Occurrence> Cut_finder::occurrences(const std::string_view text) const
@@ -313,6 +331,24 @@ std::optional<std::size_t> Cut_finder::span_held_from(
     }
 
     return start;
+}
+
+std::optional<std::size_t> Cut_finder::token_of(const load::Token_id_t id, const std::string_view before) const
+{
+    const auto id_of{[this](const std::size_t index) { return tokens_[index].id; }};
+
+    const auto with_id{std::ranges::equal_range(by_id_, id, std::less{}, id_of)};
+
+    const auto ends{[this, before](const std::size_t index) { return before.ends_with(tokens_[index].spelling); }};
+
+    const auto found{std::ranges::find_if(with_id, ends)};
+
+    if (found == with_id.end())
+    {
+        return std::nullopt;
+    }
+
+    return *found;
 }
 
 std::span<const load::Special_token> Cut_finder::tokens() const noexcept

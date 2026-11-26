@@ -27,9 +27,10 @@
  * pass begins with white space beside one marked `rstrip`, which read_tokenizer_json() refuses. The encoder cuts by it
  * and so does a stream, which also asks where the bytes it has read end in a proper prefix of a token's spelling or in
  * white space a token marked `lstrip` can take; under a definition's normalizer the second pass reads the stretches the
- * first leaves normalized, so either pass is also run alone. Cut_finder is the encoder's own and is not part of
- * matisse's stable surface. The header is installed only because every header of the library lives under include, as
- * munch keeps none under src, and it may change in minor releases.
+ * first leaves normalized, so either pass is also run alone. The kept prefix asks which token cut out an id among a
+ * text's ids stands for, so that it can walk the ids back to the last token cut out before a change. Cut_finder is the
+ * encoder's own and is not part of matisse's stable surface. The header is installed only because every header of the
+ * library lives under include, as munch keeps none under src, and it may change in minor releases.
  */
 namespace matisse::encode
 {
@@ -144,6 +145,17 @@ public:
             std::string_view text, std::size_t from, Passes passes) const;
 
     /**
+     * @brief Returns the token cut out that an id stands for where an occurrence ends a text: the token with the id
+     *        whose spelling the text ends in, the first given when two that share the id do, which only happens where
+     *        one spelling ends the other, as o200k_harmony's `<|endofprompt|>` and `<|reserved_200018|>`, which share
+     *        one, do not.
+     * @param id The id.
+     * @param before The text up to the byte the occurrence ends at.
+     * @return The token's index among the tokens cut out, std::nullopt when no token cut out with the id ends the text.
+     */
+    [[nodiscard]] std::optional<std::size_t> token_of(load::Token_id_t id, std::string_view before) const;
+
+    /**
      * @brief Returns the tokens cut out, in the order they were given.
      * @return The tokens.
      */
@@ -186,6 +198,14 @@ private:
     [[nodiscard]] static Pass pass_of(std::span<const load::Special_token> tokens, bool normalized);
 
     /**
+     * @brief Returns the indices of the tokens cut out in the order of their ids, the order given among those that
+     *        share one.
+     * @param tokens The tokens cut out.
+     * @return The indices.
+     */
+    [[nodiscard]] static std::vector<std::size_t> by_id_of(std::span<const load::Special_token> tokens);
+
+    /**
      * @brief Appends a pass's occurrences in a stretch of a text: from the stretch's start, the earliest next one, the
      *        longest among those that begin at one byte, with the white space it takes on either side, the search
      *        going on after it.
@@ -224,6 +244,11 @@ private:
      * @brief The second pass, of the tokens with the mark.
      */
     Pass marked_;
+
+    /**
+     * @brief The indices of the tokens cut out in the order of their ids, which token_of() looks an id up in.
+     */
+    std::vector<std::size_t> by_id_;
 };
 
 } // namespace matisse::encode

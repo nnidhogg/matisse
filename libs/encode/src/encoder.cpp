@@ -309,6 +309,25 @@ private:
     return !ordinary.empty() && ordinary != spelling;
 }
 
+/**
+ * @brief Returns the start of the code point of a UTF-8 text that an offset lies inside, or the offset itself where a
+ *        code point begins there or at the text's end.
+ * @param text The text.
+ * @param at The offset, at most the text's size.
+ * @return The offset, at the start of a code point or at the text's end.
+ */
+[[nodiscard]] std::size_t point_floor(const std::string_view text, const std::size_t at) noexcept
+{
+    auto byte{at};
+
+    while (byte > 0 && byte < text.size() && is_continuation(static_cast<unsigned char>(text[byte])))
+    {
+        --byte;
+    }
+
+    return byte;
+}
+
 } // namespace
 
 Encoder::Encoder(
@@ -886,6 +905,170 @@ std::string Encoder::decode(const std::span<const load::Token_id_t> ids) const
     }
 
     return text;
+}
+
+Kept_prefix Encoder::kept_prefix(
+        const std::string_view text, const std::span<const load::Token_id_t> ids, const std::size_t changed) const
+{
+    require_spelled();
+
+    const auto change{point_floor(text, changed)};
+
+    const auto before{text.substr(0, change)};
+
+    const auto first_hold{cuts_.held_from(before, 0, Cut_finder::Passes::unmarked).value_or(change)};
+
+    const auto [settled_end, hold]{settled_of(text, ids, first_hold)};
+
+    // Where a token cut out ends at or after the hold the stretch is empty and the token's end is the cut.
+    const auto stretch_end{std::max(settled_end, hold)};
+
+    const auto stretch{text.substr(settled_end, stretch_end - settled_end)};
+
+    const auto anchor{windows_.last_anchor(class_table_, stretch)};
+
+    const auto cut{settled_end + anchor.value_or(0)};
+
+    const auto kept{ids_up_to(text, ids, cut)};
+
+    return {.ids = kept, .bytes = cut};
+}
+
+void Encoder::require_spelled() const
+{
+    if (!definition_.normalizer.empty())
+    {
+        throw std::invalid_argument{
+                "Encoder::kept_prefix: the definition has a normalizer, under which the ids spell the text normalized"};
+    }
+
+    for (const auto& [spelling, id, normalized, lstrip, rstrip] : cuts_.tokens())
+    {
+        if (!lstrip && !rstrip)
+        {
+            continue;
+        }
+
+        throw std::invalid_argument{std::format(
+                "Encoder::kept_prefix: the token {} at id {} is marked {}, so that its occurrence takes white space "
+                "its id does not spell",
+                quoted_spelling(spelling), id, lstrip ? "lstrip" : "rstrip")};
+    }
+
+    constexpr unsigned byte_count{256};
+
+    // Well-formed UTF-8 holds every byte but C0, C1 and F5 to FF.
+    const auto in_utf8{[](const unsigned byte) { return byte < 0xC0U || (byte >= 0xC2U && byte <= 0xF4U); }};
+
+    for (unsigned byte{0}; byte < byte_count; ++byte)
+    {
+        const std::string piece{static_cast<char>(byte)};
+
+        if (!in_utf8(byte) || !merger_.drops(piece))
+        {
+            continue;
+        }
+
+        throw std::invalid_argument{std::format(
+                "Encoder::kept_prefix: the byte \\x{:02X}, which well-formed UTF-8 holds, is no token, and the merge "
+                "drops it from its piece",
+                byte)};
+    }
+}
+
+std::pair<std::size_t, std::size_t> Encoder::settled_of(
+        const std::string_view text, const std::span<const load::Token_id_t> ids, const std::size_t first_hold) const
+{
+    const auto& tokens{cuts_.tokens()};
+
+    // With no token cut out no id marks an occurrence, and the walk would read every id for none.
+    if (tokens.empty())
+    {
+        return {0, first_hold};
+    }
+
+    // The occurrences crossed that begin before the first hold, the latest first.
+    std::vector<Cut_finder::Occurrence> crossed{};
+
+    std::size_t first_pass_end{0};
+
+    auto end{text.size()};
+
+    for (auto index{ids.size()}; index > 0; --index)
+    {
+        const auto [begin, token]{begin_of(text, ids, index, end)};
+
+        const auto id_end{end};
+
+        end = begin;
+
+        if (!token || begin >= first_hold)
+        {
+            continue;
+        }
+
+        crossed.push_back({.begin = begin, .end = id_end, .token = *token, .at = begin});
+
+        // The last occurrence of the first pass that begins before the hold bounds the stretch the second pass reads.
+        if (!tokens[*token].normalized)
+        {
+            first_pass_end = id_end;
+
+            break;
+        }
+    }
+
+    const auto before_hold{text.substr(0, first_hold)};
+
+    const auto second_hold{
+            first_pass_end < first_hold ? cuts_.held_from(before_hold, first_pass_end, Cut_finder::Passes::marked) :
+                                          std::nullopt};
+
+    const auto hold{second_hold.value_or(first_hold)};
+
+    const auto settled{std::ranges::find_if(
+            crossed, [hold](const std::size_t begin) { return begin < hold; }, &Cut_finder::Occurrence::begin)};
+
+    if (settled == crossed.end())
+    {
+        return {0, hold};
+    }
+
+    return {settled->end, hold};
+}
+
+std::pair<std::size_t, std::optional<std::size_t>> Encoder::begin_of(
+        const std::string_view text, const std::span<const load::Token_id_t> ids, const std::size_t index,
+        const std::size_t end) const
+{
+    const auto id{ids[index - 1]};
+
+    const auto token{cuts_.token_of(id, text.substr(0, end))};
+
+    const auto length{token ? cuts_.tokens()[*token].spelling.size() : definition_.spellings[id].size()};
+
+    const auto begin{end - length};
+
+    return {begin, token};
+}
+
+std::size_t Encoder::ids_up_to(
+        const std::string_view text, const std::span<const load::Token_id_t> ids, const std::size_t cut) const
+{
+    auto index{ids.size()};
+
+    auto end{text.size()};
+
+    while (index > 0 && end > cut)
+    {
+        const auto [begin, token]{begin_of(text, ids, index, end)};
+
+        end = begin;
+
+        --index;
+    }
+
+    return index;
 }
 
 const load::Definition& Encoder::definition() const noexcept

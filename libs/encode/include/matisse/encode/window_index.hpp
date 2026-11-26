@@ -14,15 +14,16 @@
 
 /**
  * @file
- * @brief The certified windows of one window table by their class strings, Window_index, and the first anchor of a
- *        stretch at or after a byte, first_anchor().
+ * @brief The certified windows of one window table by their class strings, Window_index, the first anchor of a stretch
+ *        at or after a byte, first_anchor(), and an anchor near its end, last_anchor().
  *
  * An anchor is a position t + o of a stretch's class string for an occurrence at t of a window the table certifies at
  * origin o, and the cut there is a pre-token boundary of every text the stretch stands in, whatever comes before it or
- * after it. The index classes a stretch in blocks of block_bytes from the byte asked for, so that a walk ending at an
- * anchor near it reads the text near it and no more. Window_index is the encoder's own and is not part of matisse's
- * stable surface. The header is installed only because every header of the library lives under include, as munch keeps
- * none under src, and it may change in minor releases.
+ * after it. The index classes a stretch in blocks of block_bytes from the byte asked for, forward for the first anchor
+ * and back from the stretch's end for the last, so that a walk ending at an anchor near it reads the text near it and
+ * no more. Window_index is the encoder's own and is not part of matisse's stable surface. The header is installed only
+ * because every header of the library lives under include, as munch keeps none under src, and it may change in minor
+ * releases.
  */
 namespace matisse::encode
 {
@@ -65,6 +66,25 @@ public:
     [[nodiscard]] std::optional<std::size_t> first_anchor(
             const pretok::Class_table& class_table, std::string_view stretch, std::size_t from) const;
 
+    /**
+     * @brief Returns an anchor of a stretch near its end: the greatest byte offset of a code point t + o for an
+     *        occurrence in the stretch at t of a window certified at origin o, among the occurrences in the last block
+     *        that holds one, the stretch's start excluded.
+     *
+     * The walk classes blocks of block_bytes back from the stretch's end, each read with the width less one code points
+     * of the block after it, so that a window across the edge between two blocks is read whole, and stops at the first
+     * that holds an anchor or at the stretch's start; an occurrence across that block's left edge is not read, so a
+     * greater anchor can stand just after the edge. Every anchor is a pre-token boundary of every text the stretch
+     * stands in, which is all Encoder::kept_prefix() needs of the one returned.
+     * @param class_table The class table of the alphabet of the pattern the table was decided of.
+     * @param stretch The stretch, well-formed UTF-8.
+     * @return The anchor, std::nullopt when the stretch has none.
+     * @throws std::invalid_argument If the part of the stretch the walk classes is not well-formed UTF-8, as
+     *         classes_of() refuses it.
+     */
+    [[nodiscard]] std::optional<std::size_t> last_anchor(
+            const pretok::Class_table& class_table, std::string_view stretch) const;
+
 private:
     /**
      * @brief The bytes classed at a time, at least: the walk classes a block, and the next one only when the block
@@ -88,6 +108,19 @@ private:
     [[nodiscard]] std::optional<std::size_t> block_anchor(
             const pretok::Class_table& class_table, std::string_view stretch, std::size_t begin, std::size_t end,
             std::size_t floor) const;
+
+    /**
+     * @brief Returns the greatest anchor of one block of a stretch, the windows read within the block, the stretch's
+     *        start excluded.
+     * @param class_table The class table of the alphabet of the pattern the table was decided of.
+     * @param stretch The stretch, well-formed UTF-8.
+     * @param begin The block's first byte, at the start of a code point.
+     * @param end The byte after the block, at the start of a code point or at the stretch's end.
+     * @return The anchor, an offset into the stretch, std::nullopt when the block has none after the stretch's start.
+     * @throws std::invalid_argument If the block is not well-formed UTF-8, as classes_of() refuses it.
+     */
+    [[nodiscard]] std::optional<std::size_t> block_last_anchor(
+            const pretok::Class_table& class_table, std::string_view stretch, std::size_t begin, std::size_t end) const;
 
     /**
      * @brief The widest window decided.

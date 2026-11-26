@@ -841,6 +841,149 @@ void expect_streamed(const Encoder& encoder, const std::string_view text, const 
     EXPECT_EQ(returned, expected) << text;
 }
 
+/**
+ * @brief Expects the kept prefix of a text at a change to hold for new texts that agree with it before the change: the
+ *        kept byte is at most the change and the kept ids spell the text up to it, and each new text encodes as the
+ *        kept ids followed by encode() of its bytes from the kept byte on, so that its ids begin with the kept ones.
+ * @param encoder The encoder.
+ * @param text The text.
+ * @param changed The first byte at which a new text may differ.
+ * @param new_texts The new texts, each agreeing with the text before the change.
+ * @return The number of ids kept.
+ */
+std::size_t expect_kept(
+        const Encoder& encoder, const std::string_view text, const std::size_t changed,
+        const std::span<const std::string> new_texts)
+{
+    const auto ids{encoder.encode(text)};
+
+    const auto [kept, bytes]{encoder.kept_prefix(text, ids, changed)};
+
+    EXPECT_LE(bytes, changed) << text;
+
+    const auto kept_ids{std::span{ids}.first(std::min(kept, ids.size()))};
+
+    EXPECT_EQ(encoder.decode(kept_ids), text.substr(0, bytes)) << text << " changed at " << changed;
+
+    for (const auto& new_text : new_texts)
+    {
+        const auto expected{encoder.encode(new_text)};
+
+        const auto begins_with_kept{std::ranges::mismatch(kept_ids, expected).in1 == kept_ids.end()};
+
+        EXPECT_TRUE(begins_with_kept) << text << " to " << new_text;
+
+        const auto rest{encoder.encode(std::string_view{new_text}.substr(bytes))};
+
+        std::vector<Token_id_t> spliced{kept_ids.begin(), kept_ids.end()};
+
+        spliced.insert(spliced.end(), rest.begin(), rest.end());
+
+        EXPECT_EQ(spliced, expected) << text << " changed at " << changed << " to " << new_text;
+    }
+
+    return kept;
+}
+
+/**
+ * @brief Returns the number of ids a stream returns after reading a text, before it is finished.
+ * @param encoder The encoder.
+ * @param text The text, well-formed UTF-8.
+ * @return The number of ids.
+ */
+std::size_t streamed_count(const Encoder& encoder, const std::string_view text)
+{
+    Stream_encoder stream{encoder};
+
+    return stream.push(text).size();
+}
+
+/**
+ * @brief Expects the kept prefix of a text to hold at a seeded random change at a code point, for the truncation, the
+ *        text itself, an append or the rest replaced, an insertion and a code point deleted or replaced, the kept ids
+ *        at most a stream's after the text up to the change, and at the byte inside the code point there that a nudge
+ *        of its last byte changes, the first at which the two texts differ.
+ * @param encoder The encoder.
+ * @param random The random sequence.
+ * @param text The text, well-formed UTF-8.
+ */
+void expect_random_edit(const Encoder& encoder, std::mt19937& random, const std::string_view text)
+{
+    const auto begins_point{[](const char byte) { return (static_cast<unsigned char>(byte) & 0xC0U) != 0x80U; }};
+
+    std::vector<std::size_t> starts{};
+
+    for (std::size_t at{0}; at <= text.size(); ++at)
+    {
+        if (at == text.size() || begins_point(text[at]))
+        {
+            starts.push_back(at);
+        }
+    }
+
+    std::uniform_int_distribution<std::size_t> start{0, starts.size() - 1};
+
+    const auto change{starts[start(random)]};
+
+    const auto next{std::ranges::upper_bound(starts, change)};
+
+    const auto after{next == starts.end() ? text.size() : *next};
+
+    const std::string head{text.substr(0, change)};
+
+    const std::string tail{text.substr(change)};
+
+    const std::string rest{text.substr(after)};
+
+    const auto inserted{random_text(random, 3)};
+
+    const std::vector<std::string> new_texts{
+            head, std::string{text}, head + inserted, head + inserted + tail, head + rest, head + inserted + rest};
+
+    const auto kept{expect_kept(encoder, text, change, new_texts)};
+
+    EXPECT_LE(kept, streamed_count(encoder, head)) << text << " changed at " << change;
+
+    // The last byte of a code point of two or more bytes flipped in its lowest bit stays a continuation byte.
+    if (after - change < 2)
+    {
+        return;
+    }
+
+    std::string nudged{text};
+
+    nudged[after - 1] = static_cast<char>(static_cast<unsigned char>(nudged[after - 1]) ^ 1U);
+
+    const std::vector<std::string> completed{nudged, nudged.substr(0, after) + inserted};
+
+    std::ignore = expect_kept(encoder, text, after - 1, completed);
+}
+
+/**
+ * @brief Returns the first bytes of a file, at most a bound, with the code point the bound cuts dropped.
+ * @param path The file's path.
+ * @param bytes The bound.
+ * @return The bytes, whole code points of a well-formed file.
+ */
+std::string head_of(const std::filesystem::path& path, const std::size_t bytes)
+{
+    std::ifstream stream{path, std::ios::binary};
+
+    std::string head(bytes, '\0');
+
+    stream.read(head.data(), static_cast<std::streamsize>(bytes));
+
+    head.resize(static_cast<std::size_t>(stream.gcount()));
+
+    const auto begins_point{[](const char byte) { return (static_cast<unsigned char>(byte) & 0xC0U) != 0x80U; }};
+
+    const auto last{std::ranges::find_if(head.rbegin(), head.rend(), begins_point)};
+
+    head.erase(last == head.rend() ? 0UZ : static_cast<std::size_t>(head.rend() - last - 1));
+
+    return head;
+}
+
 } // namespace
 
 TEST(Encoder_test, The_published_known_answer_this_is_a_test_sentence_is_2028_374_264_1296_11914_13)
@@ -1339,5 +1482,258 @@ TEST(Encoder_test, The_pinned_cl100k_tokenizer_json_under_llama3_s_pattern_encod
     if (!absent.empty())
     {
         GTEST_SKIP() << "MATISSE_CORPUS_DIR names no directory holding " << absent;
+    }
+}
+
+TEST(Encoder_test, The_counterexample_acquisitio_keeps_no_id_where_a_back_off_of_one_keeps_ids_the_new_text_lacks)
+{
+    auto definition{pinned_llama3()};
+
+    if (!definition)
+    {
+        GTEST_SKIP() << "MATISSE_VOCAB_DIR names no directory holding llama3.tiktoken";
+    }
+
+    const auto encoder{llama3_encoder(std::move(*definition))};
+
+    const std::string text{" acquisitio"};
+
+    const auto ids{encoder.encode(text)};
+
+    // A one-byte append replaces every id of the text by one, so a back-off of one id keeps ids the new text lacks.
+    EXPECT_EQ(ids, (std::vector<Token_id_t>{1645, 9383, 275, 822}));
+    EXPECT_EQ(encoder.encode(" acquisition"), (std::vector<Token_id_t>{24279}));
+    EXPECT_EQ(streamed_count(encoder, text), 0U);
+
+    const auto [kept, bytes]{encoder.kept_prefix(text, ids, text.size())};
+
+    EXPECT_EQ(kept, 0U);
+    EXPECT_EQ(bytes, 0U);
+
+    std::ignore = expect_kept(encoder, text, text.size(), std::vector<std::string>{" acquisition", " acquisitions"});
+}
+
+TEST(Encoder_test, The_white_space_families_and_the_largest_completion_of_the_table_keep_a_prefix_of_every_new_text)
+{
+    auto definition{pinned_llama3()};
+
+    if (!definition)
+    {
+        GTEST_SKIP() << "MATISSE_VOCAB_DIR names no directory holding llama3.tiktoken";
+    }
+
+    const auto encoder{llama3_encoder(std::move(*definition))};
+
+    // A newline and tabs followed by a letter or a newline, where the pattern moves the boundary after the newline.
+    for (std::size_t tabs{1}; tabs <= 64; tabs *= 2)
+    {
+        const auto text{"\n" + std::string(tabs, '\t')};
+
+        std::ignore = expect_kept(encoder, text, text.size(), std::vector<std::string>{text + "A", text + "\n"});
+    }
+
+    // A word followed by spaces and then a letter.
+    for (std::size_t spaces{2}; spaces <= 128; spaces *= 2)
+    {
+        const auto text{"word" + std::string(spaces, ' ')};
+
+        std::ignore = expect_kept(encoder, text, text.size(), std::vector<std::string>{text + "A", text + " "});
+    }
+
+    // The completion of a token that needs the longest back-off over the table: ".:" fifteen times and a ".", thirteen
+    // ids, which the one id of the token replaces.
+    const std::string text{".:.:.:.:.:.:.:.:.:.:.:.:.:.:.:."};
+
+    const std::string completed{text + ":"};
+
+    EXPECT_EQ(encoder.encode(text).size(), 13U);
+    EXPECT_EQ(encoder.encode(completed), std::vector<Token_id_t>{125437});
+
+    std::ignore = expect_kept(encoder, text, text.size(), std::vector<std::string>{completed});
+}
+
+TEST(Encoder_test, Every_proper_prefix_of_sampled_tokens_completed_to_the_token_keeps_a_prefix_of_the_token_s_ids)
+{
+    auto definition{pinned_llama3()};
+
+    if (!definition)
+    {
+        GTEST_SKIP() << "MATISSE_VOCAB_DIR names no directory holding llama3.tiktoken";
+    }
+
+    const auto spellings{definition->spellings};
+
+    const auto encoder{llama3_encoder(std::move(*definition))};
+
+    std::size_t completions{0};
+
+    // Every token of a hundred and one whose bytes are text and encode as the token itself, each proper prefix that
+    // ends at a code point completed to the token, alone and after a word.
+    for (std::size_t id{0}; id < spellings.size(); id += 101)
+    {
+        const auto& spelling{spellings[id]};
+
+        std::vector<Token_id_t> ids{};
+
+        try
+        {
+            ids = encoder.encode(spelling);
+        }
+        catch (const std::invalid_argument&)
+        {
+            // A token that ends or begins inside a code point is no text.
+            continue;
+        }
+
+        if (ids != std::vector<Token_id_t>{static_cast<Token_id_t>(id)})
+        {
+            continue;
+        }
+
+        for (std::size_t length{1}; length < spelling.size(); ++length)
+        {
+            if ((static_cast<unsigned char>(spelling[length]) & 0xC0U) == 0x80U)
+            {
+                continue;
+            }
+
+            for (const std::string_view lead : {"", "the"})
+            {
+                const auto prefix{std::string{lead} + spelling.substr(0, length)};
+
+                const auto whole{std::string{lead} + spelling};
+
+                std::ignore = expect_kept(encoder, prefix, prefix.size(), std::vector<std::string>{whole});
+
+                ++completions;
+            }
+        }
+    }
+
+    EXPECT_GT(completions, 1000U);
+}
+
+TEST(Encoder_test, Kept_prefix_holds_for_seeded_random_edits_of_random_texts_with_and_without_special_tokens)
+{
+    auto definition{pinned_llama3()};
+
+    if (!definition)
+    {
+        GTEST_SKIP() << "MATISSE_VOCAB_DIR names no directory holding llama3.tiktoken";
+    }
+
+    const std::array encoders{llama3_encoder(*definition, special_spellings()), llama3_encoder(*definition)};
+
+    std::mt19937 random{67};
+
+    for (std::size_t count{0}; count < 300; ++count)
+    {
+        const auto text{random_text(random, 60)};
+
+        for (const auto& encoder : encoders)
+        {
+            for (std::size_t edit{0}; edit < 4; ++edit)
+            {
+                expect_random_edit(encoder, random, text);
+            }
+        }
+    }
+}
+
+TEST(Encoder_test, Kept_prefix_holds_for_seeded_random_edits_of_excerpts_of_the_corpora_the_corpus_directory_holds)
+{
+    auto definition{pinned_llama3()};
+
+    if (!definition)
+    {
+        GTEST_SKIP() << "MATISSE_VOCAB_DIR names no directory holding llama3.tiktoken";
+    }
+
+    const std::array encoders{llama3_encoder(*definition, special_spellings()), llama3_encoder(*definition)};
+
+    const auto [universes, corpora, vendor_ids]{vendor_fixture("llama3")};
+
+    std::mt19937 random{71};
+
+    std::size_t read{0};
+
+    for (const auto& [name, bytes, documents, digest] : corpora)
+    {
+        const auto path{corpus_path(name)};
+
+        if (!path)
+        {
+            continue;
+        }
+
+        // The first mebibytes of the corpus, excerpts of up to two kibibytes cut at code points.
+        const auto head{head_of(*path, 4UZ << 20U)};
+
+        std::uniform_int_distribution<std::size_t> start{0, head.size()};
+
+        std::uniform_int_distribution<std::size_t> length{1, 2048};
+
+        for (std::size_t count{0}; count < 40; ++count)
+        {
+            auto from{std::min(start(random), head.size())};
+
+            auto to{std::min(head.size(), from + length(random))};
+
+            while (from > 0 && (static_cast<unsigned char>(head[from]) & 0xC0U) == 0x80U)
+            {
+                --from;
+            }
+
+            while (to < head.size() && (static_cast<unsigned char>(head[to]) & 0xC0U) == 0x80U)
+            {
+                ++to;
+            }
+
+            const auto excerpt{std::string_view{head}.substr(from, to - from)};
+
+            for (const auto& encoder : encoders)
+            {
+                expect_random_edit(encoder, random, excerpt);
+            }
+        }
+
+        ++read;
+    }
+
+    if (read == 0)
+    {
+        GTEST_SKIP() << "MATISSE_CORPUS_DIR names no directory holding a corpus of the vendor fixture";
+    }
+}
+
+TEST(Encoder_test, A_special_token_s_spelling_cut_short_keeps_a_prefix_of_the_ids_of_its_completion_allowed_or_not)
+{
+    auto definition{pinned_llama3()};
+
+    if (!definition)
+    {
+        GTEST_SKIP() << "MATISSE_VOCAB_DIR names no directory holding llama3.tiktoken";
+    }
+
+    const auto spellings{special_spellings()};
+
+    const std::array encoders{llama3_encoder(*definition, spellings), llama3_encoder(*definition)};
+
+    // Every proper prefix of every seventh special token behind a word, completed to it and followed by more.
+    for (std::size_t index{0}; index < spellings.size(); index += 7)
+    {
+        const auto& spelling{spellings[index]};
+
+        for (std::size_t length{1}; length < spelling.size(); ++length)
+        {
+            const auto text{"abc " + spelling.substr(0, length)};
+
+            const std::vector<std::string> new_texts{"abc " + spelling, "abc " + spelling + " x", text + "x"};
+
+            for (const auto& encoder : encoders)
+            {
+                std::ignore = expect_kept(encoder, text, text.size(), new_texts);
+            }
+        }
     }
 }

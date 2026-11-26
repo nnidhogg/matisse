@@ -304,3 +304,61 @@ TEST(Window_index_test, The_start_of_a_stretch_is_no_anchor_and_the_width_is_the
     EXPECT_EQ(index.first_anchor(class_table, "!a", 0), 1U);
     EXPECT_EQ(index.width(), table.width);
 }
+
+TEST(Window_index_test, The_last_anchor_is_one_brute_force_finds_and_the_greatest_of_a_stretch_of_one_block)
+{
+    for (const auto inventory : {Inventory::factorization, Inventory::policy})
+    {
+        const auto table{table_of(inventory)};
+
+        const Window_index index{table};
+
+        const Class_table class_table{alphabet};
+
+        std::mt19937 random{19};
+
+        for (std::size_t count{0}; count < 400; ++count)
+        {
+            const auto text{random_text(random, count % 2 == 0 ? 20 : 160)};
+
+            const auto anchors{anchors_of(table, text)};
+
+            const auto anchor{index.last_anchor(class_table, text)};
+
+            ASSERT_EQ(anchor.has_value(), !anchors.empty()) << text;
+
+            if (!anchor)
+            {
+                continue;
+            }
+
+            EXPECT_TRUE(anchors.contains(*anchor)) << text;
+
+            if (text.size() <= 256)
+            {
+                EXPECT_EQ(*anchor, *anchors.rbegin()) << text;
+            }
+        }
+    }
+}
+
+TEST(Window_index_test, The_last_anchor_is_found_back_past_blocks_that_hold_none_and_a_stretch_without_one_has_none)
+{
+    const auto table{table_of(Inventory::factorization)};
+
+    const Window_index index{table};
+
+    const Class_table class_table{alphabet};
+
+    // The anchors stand where the letters meet the punctuation, five thousand bytes before the stretch's end, so the
+    // walk reads every block back to the first, which holds them all.
+    const auto far{"a!!" + std::string(5000, 'a')};
+
+    const auto anchors{anchors_of(table, far)};
+
+    ASSERT_FALSE(anchors.empty());
+    EXPECT_EQ(index.last_anchor(class_table, far), *anchors.rbegin());
+    EXPECT_FALSE(index.last_anchor(class_table, std::string(10000, 'a')).has_value());
+    EXPECT_FALSE(index.last_anchor(class_table, "").has_value());
+    EXPECT_EQ(index.last_anchor(class_table, "a!"), 1U);
+}

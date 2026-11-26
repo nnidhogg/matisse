@@ -91,6 +91,32 @@ namespace
     return offsets;
 }
 
+/**
+ * @brief Returns the byte offset a number of code points after an offset of a UTF-8 text, or the text's end when fewer
+ *        stand after it.
+ * @param text The text.
+ * @param from The offset, at the start of a code point.
+ * @param points The number of code points.
+ * @return The offset, at the start of a code point or at the text's end.
+ */
+[[nodiscard]] std::size_t byte_after(
+        const std::string_view text, const std::size_t from, const std::size_t points) noexcept
+{
+    auto byte{from};
+
+    for (std::size_t point{0}; point < points && byte < text.size(); ++point)
+    {
+        ++byte;
+
+        while (byte < text.size() && is_continuation(static_cast<unsigned char>(text[byte])))
+        {
+            ++byte;
+        }
+    }
+
+    return byte;
+}
+
 } // namespace
 
 Window_index::Window_index(const validate::Window_table& table) : width_{table.width}
@@ -196,6 +222,93 @@ std::optional<std::size_t> Window_index::block_anchor(
     }
 
     return least;
+}
+
+std::optional<std::size_t> Window_index::last_anchor(
+        const pretok::Class_table& class_table, const std::string_view stretch) const
+{
+    auto end{stretch.size()};
+
+    auto begin{point_start(stretch, end - std::min(end, block_bytes))};
+
+    while (true)
+    {
+        if (const auto anchor{block_last_anchor(class_table, stretch, begin, end)})
+        {
+            return anchor;
+        }
+
+        if (begin == 0)
+        {
+            return std::nullopt;
+        }
+
+        // The next block classes the bytes before this one and repeats its first width less one code points, so that a
+        // window across the edge is read whole and the walk moves on however wide the windows are.
+        end = byte_after(stretch, begin, width_ - 1);
+
+        begin = point_start(stretch, begin - std::min(begin, block_bytes));
+    }
+}
+
+std::optional<std::size_t> Window_index::block_last_anchor(
+        const pretok::Class_table& class_table, const std::string_view stretch, const std::size_t begin,
+        const std::size_t end) const
+{
+    const auto block{stretch.substr(begin, end - begin)};
+
+    const auto symbols{class_table.symbols(block)};
+
+    const std::string_view classes{symbols};
+
+    const auto offsets{code_point_offsets(block)};
+
+    // The greatest anchor found, as the index of its code point in the block.
+    std::optional<std::size_t> greatest{};
+
+    for (auto at{classes.size()}; at > 0; --at)
+    {
+        const auto first{at - 1};
+
+        // An anchor stands inside its occurrence, so no earlier occurrence places one after the greatest found.
+        if (greatest && first + width_ <= *greatest + 1)
+        {
+            break;
+        }
+
+        for (const auto width : widths_)
+        {
+            if (first + width > classes.size())
+            {
+                break;
+            }
+
+            const auto found{origins_.find(classes.substr(first, width))};
+
+            if (found == origins_.end())
+            {
+                continue;
+            }
+
+            const auto& [window, origin]{*found};
+
+            const auto anchor{first + origin};
+
+            const auto stretch_start{begin + offsets[anchor] == 0};
+
+            if (!stretch_start && (!greatest || anchor > *greatest))
+            {
+                greatest = anchor;
+            }
+        }
+    }
+
+    if (!greatest)
+    {
+        return std::nullopt;
+    }
+
+    return begin + offsets[*greatest];
 }
 
 } // namespace matisse::encode
