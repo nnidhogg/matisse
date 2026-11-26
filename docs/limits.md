@@ -377,7 +377,9 @@ to classes does, and with it the ids of a text holding a code point whose class 
 
 - Token ids are `load::Token_id_t`, 32 bits, because ids are what a model reads and every vocabulary in scope fits. A
   tokenizer.json's ordinary ids run to its vocabulary's greatest id, every id no ordinary token holds a hole, an empty
-  string, so that greatest id, and not the number of entries, sizes the definition's spellings.
+  string, so that greatest id, and not the number of entries, sizes the definition's spellings. An empty key, as
+  Whisper's files hold at 50256, is a hole at its id, which no piece spells and `decode()` refuses, where Hugging Face
+  decodes it as no bytes.
 - The merge holds every offset in 32 bits, so it merges a piece shorter than 2^32 bytes, and `Merger::merged()` refuses
   a longer one with `std::length_error` naming its length, which `encode()` and `encode_parallel()` pass on. A
   `Stream_encoder` merges only the bytes of a piece after the ids it has returned, when the piece closes and at the end

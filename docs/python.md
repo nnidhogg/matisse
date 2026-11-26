@@ -140,11 +140,13 @@ or `rstrip` takes the white space before or after it with it, Unicode's White_Sp
 holds U+001C to U+001F, and a RobertaProcessing post-processor is taken, its `<s>` and `</s>` the caller's to add. A
 byte the vocabulary does not hold is dropped from its piece before the merge, as Hugging Face's model drops it when the
 model names no `unk_token`, so that `decode()` of the ids lacks it, and a file whose model names one is refused where a
-byte that well-formed UTF-8 holds is no token. A file in which an added token that is not special overlaps a special
-token of its pass is refused, as [design.md](https://github.com/nnidhogg/matisse/blob/master/docs/design.md) says. The
-tokens a post-processor adds under `add_special_tokens`, such as Llama 3's `<|begin_of_text|>`, are the caller's to add.
-A file whose SHA-256 is one of the four pinned tokenizer.json files' takes its pattern's shipped report, and any other
-file has the report decided when it is read. An encoding read so pickles by its path.
+byte that well-formed UTF-8 holds is no token. An empty key, as Whisper's files hold at 50256, is a hole no text
+reaches, and decoding its id raises `KeyError`, where Hugging Face decodes it as no bytes. A file in which an added
+token that is not special overlaps a special token of its pass is refused, as
+[design.md](https://github.com/nnidhogg/matisse/blob/master/docs/design.md) says. The tokens a post-processor adds under
+`add_special_tokens`, such as Llama 3's `<|begin_of_text|>`, are the caller's to add. A file whose SHA-256 is one of the
+four pinned tokenizer.json files' takes its pattern's shipped report, and any other file has the report decided when it
+is read. An encoding read so pickles by its path.
 
 ## **Certifying a merge table without a pre-tokenizer**
 
@@ -663,12 +665,13 @@ without them.
   allowed, `encode_ordinary()` and a stream pushed in two parts at every place, the whole-piece lookup on or off and
   each content that is a vocabulary entry at the entry's id or given an entry outside the byte map, a hole; an added
   token's id decoded and read as no special token; a special token's own entry read as the ordinary token at its id and
-  an entry outside the byte map as a hole; tokens marked lstrip and rstrip under a RobertaProcessing, streamed in two
-  parts at every place; the refusal of an added token that overlaps a special token of its pass; and a file under
-  Tekken's and one under Qwen2's pattern, read as tekken and qwen2, which `get_encoding()` does not know; a byte the
-  vocabulary lacks, dropped from its piece by every call and a stream pushed in two parts at every place; and a file
-  under an NFC normalizer, each stretch the tokens without the mark leave normalized apart by every call and a stream
-  pushed in two parts at every place, and the refusal of a special token marked normalized under it.
+  an entry outside the byte map as a hole; an empty key read as a hole whose id decoding refuses; tokens marked lstrip
+  and rstrip under a RobertaProcessing, streamed in two parts at every place; the refusal of an added token that
+  overlaps a special token of its pass; and a file under Tekken's and one under Qwen2's pattern, read as tekken and
+  qwen2, which `get_encoding()` does not know; a byte the vocabulary lacks, dropped from its piece by every call and a
+  stream pushed in two parts at every place; and a file under an NFC normalizer, each stretch the tokens without the
+  mark leave normalized apart by every call and a stream pushed in two parts at every place, and the refusal of a
+  special token marked normalized under it.
 - **test_merges.py** holds `validate_merges()` to Hugging Face tokenizers: on six written tables over three letters at
   every window of up to three bytes, each verdict to the covering tokens Hugging Face gives every string up to the
   length past which no refutation is needed and each refutation to Hugging Face's tokens of it, and on GPT-2's pinned

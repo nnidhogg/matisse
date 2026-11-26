@@ -478,23 +478,25 @@ ordinary token there as well as the special token, as the special tokens of Xeno
 ids, and Llama 3's stand in its added tokens alone. An entry whose key is outside the byte map at an added token's id,
 as DeepSeek's `<｜begin▁of▁sentence｜>` or OLMo's added runs of spaces written as raw spaces are, is spelled by no piece,
 since the ByteLevel maps every byte into the map, so its id is a hole, the empty string, which the added token takes
-alone; so is an id below the greatest entry's that no entry holds, as 100256 is in Xenova's cl100k conversion. An added
-token's entry whose key is in the map but whose bytes are not the token's spelling is refused, naming both, since the id
-would decode two ways. The ordinary ids are dense from zero up to the last entry that is no added token's, every id
-below it an entry's or an added token's. No table built from the spellings holds a hole, the `Encoder` refuses an
-allowed special token or an added token at an ordinary id only where the ordinary token spells other bytes, which
-allowing GPT-2's `<|endoftext|>` on its own tokenizer.json needs, and `decode()` reads a hole's id as the token at it.
-Hugging Face reads no added token's own id but gives it one, in the file's order, special or not: its id in the
-vocabulary when its spelling is there, and otherwise the vocabulary's size and the number of such tokens before it. The
-reader refuses an added token whose id is another, naming the id Hugging Face gives it, so that every added token stands
-at Hugging Face's id. The ids are those Hugging Face's `encode()` gives with `add_special_tokens` false. A
-post-processor is taken when it adds tokens only under `add_special_tokens`: ByteLevel, which moves offsets alone, a
-TemplateProcessing whose template of a single text holds the text once, as Llama 3's file adds its `<|begin_of_text|>`
-with one, a RobertaProcessing, which adds RoBERTa's `<s>` and `</s>` only under `add_special_tokens` and otherwise trims
-offsets and zeroes type ids, or a Sequence of them, and a caller that wants such a token adds its id, as
-[limits.md](limits.md) says of every beginning-of-sequence token. Hugging Face writes a text's ids once for every
-sequence of the template, special tokens added or not, so that a template `$A $A` writes them twice, and the reader
-refuses a template that holds the sequence A more than once or not at all.
+alone; so is an id below the greatest entry's that no entry holds, as 100256 is in Xenova's cl100k conversion. An empty
+key, as Whisper's files on the Hugging Face Hub hold at 50256, is spelled by no piece either, since no piece and no
+merge's product is empty, so its id is a hole that no token takes, which `decode()` refuses as it refuses 100256, where
+Hugging Face decodes it as no bytes. An added token's entry whose key is in the map but whose bytes are not the token's
+spelling is refused, naming both, since the id would decode two ways. The ordinary ids are dense from zero up to the
+last entry that is no added token's, every id below it an entry's or an added token's. No table built from the spellings
+holds a hole, the `Encoder` refuses an allowed special token or an added token at an ordinary id only where the ordinary
+token spells other bytes, which allowing GPT-2's `<|endoftext|>` on its own tokenizer.json needs, and `decode()` reads a
+hole's id as the token at it. Hugging Face reads no added token's own id but gives it one, in the file's order, special
+or not: its id in the vocabulary when its spelling is there, and otherwise the vocabulary's size and the number of such
+tokens before it. The reader refuses an added token whose id is another, naming the id Hugging Face gives it, so that
+every added token stands at Hugging Face's id. The ids are those Hugging Face's `encode()` gives with
+`add_special_tokens` false. A post-processor is taken when it adds tokens only under `add_special_tokens`: ByteLevel,
+which moves offsets alone, a TemplateProcessing whose template of a single text holds the text once, as Llama 3's file
+adds its `<|begin_of_text|>` with one, a RobertaProcessing, which adds RoBERTa's `<s>` and `</s>` only under
+`add_special_tokens` and otherwise trims offsets and zeroes type ids, or a Sequence of them, and a caller that wants
+such a token adds its id, as [limits.md](limits.md) says of every beginning-of-sequence token. Hugging Face writes a
+text's ids once for every sequence of the template, special tokens added or not, so that a template `$A $A` writes them
+twice, and the reader refuses a template that holds the sequence A more than once or not at all.
 
 A tokenizer.json's normalizer is read as `Definition::normalizer`, its steps in order, each a `Normalization`: null and
 a Sequence of no member are no step, the identity, an NFC normalizer is `Normalization::nfc`, and a Sequence, nested or
@@ -540,17 +542,17 @@ other than null; any other pre-tokenizer or pattern, the empty pattern among the
 characters, and any other post-processor; an added token that matches single words, whose `normalized`, `lstrip` or
 `rstrip` is no boolean, that is not special and overlaps a special token of its pass, or that is marked `rstrip` beside
 a token of its pass that begins with white space; an added token's entry that spells other bytes; ordinary ids that are
-not dense from zero but for holes, an empty token, two tokens with one spelling, a character the byte map does not carry
-at an id that is no added token's, a merge that is not two parts, and a pair listed twice. A byte the vocabulary does
-not hold is read as Hugging Face's BPE model reads it, which drops such a character from a piece when the model names no
-`unk_token`, after looking the whole piece up, so that the characters on either side of it can merge
-(models/bpe/model.rs, merge_word()): the `Merger` drops it alike. Where the model names an `unk_token` Hugging Face
-gives that token for it instead, so the reader refuses such a model when a byte that well-formed UTF-8 holds is no
-token, naming the byte, and reads it otherwise, since no text then holds an unknown character. GPT-NeoX's and OLMo's
-files on the Hugging Face Hub, among others, lack exactly C0, C1 and F5 to FF, which no well-formed UTF-8 holds, and
-Granite 3.3's lacks F1 as well, the lead byte of U+40000 to U+7FFFF. `decode(encode(text))` then lacks the bytes
-dropped. `tokenizer_json_spelling(path)` returns the spelling a file's pre-tokenizer runs, by the same recognition, for
-a caller that finds the tokenizer library by the file, as `matisse-validate` does through lookup.
+not dense from zero but for holes, two tokens with one spelling, a character the byte map does not carry at an id that
+is no added token's, a merge that is not two parts, and a pair listed twice. A byte the vocabulary does not hold is read
+as Hugging Face's BPE model reads it, which drops such a character from a piece when the model names no `unk_token`,
+after looking the whole piece up, so that the characters on either side of it can merge (models/bpe/model.rs,
+merge_word()): the `Merger` drops it alike. Where the model names an `unk_token` Hugging Face gives that token for it
+instead, so the reader refuses such a model when a byte that well-formed UTF-8 holds is no token, naming the byte, and
+reads it otherwise, since no text then holds an unknown character. GPT-NeoX's and OLMo's files on the Hugging Face Hub,
+among others, lack exactly C0, C1 and F5 to FF, which no well-formed UTF-8 holds, and Granite 3.3's lacks F1 as well,
+the lead byte of U+40000 to U+7FFFF. `decode(encode(text))` then lacks the bytes dropped.
+`tokenizer_json_spelling(path)` returns the spelling a file's pre-tokenizer runs, by the same recognition, for a caller
+that finds the tokenizer library by the file, as `matisse-validate` does through lookup.
 
 load's tests hold every recognition and refusal on small files the tests write. The tokenizer libraries' tests read the
 pinned tokenizer.json files: GPT-2's under `gpt2::spelling()` holds encoder.json's tokens, `<|endoftext|>` among them,

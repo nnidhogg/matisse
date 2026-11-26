@@ -20,11 +20,12 @@
  * A definition is held in raw bytes throughout, with GPT-2's byte-to-character map undone by the loader. Content a
  * loader cannot take exactly is refused with std::invalid_argument naming the item and where it is, ids that are not
  * dense from zero, an empty token and a spelling a file lists twice among them, a tokenizer.json's holes, the ids no
- * ordinary token holds, kept as empty spellings, and a file that cannot be read throws std::runtime_error. A tiktoken
- * rank file names neither its pattern nor its special tokens, so the caller gives the vendor's special tokens, which
- * the tokenizer library of the pattern supplies; the pattern itself is the tokenizer library's description, which the
- * stages take beside the definition. A tokenizer.json names both, and its reader takes the published spelling of the
- * pattern, which the tokenizer library also gives, and recognizes the file's pre-tokenizer by it.
+ * ordinary token holds, its empty key's among them, kept as empty spellings, and a file that cannot be read throws
+ * std::runtime_error. A tiktoken rank file names neither its pattern nor its special tokens, so the caller gives the
+ * vendor's special tokens, which the tokenizer library of the pattern supplies; the pattern itself is the tokenizer
+ * library's description, which the stages take beside the definition. A tokenizer.json names both, and its reader takes
+ * the published spelling of the pattern, which the tokenizer library also gives, and recognizes the file's
+ * pre-tokenizer by it.
  */
 namespace matisse::load
 {
@@ -126,8 +127,8 @@ struct Definition
 
     /**
      * @brief The bytes of every ordinary token, by id, dense from zero but for holes, the empty string: an id of a
-     *        tokenizer.json's vocabulary that no ordinary token holds, an added token's whose entry no piece spells or
-     *        one no entry holds, which no table built from the spellings holds and no piece reaches.
+     *        tokenizer.json's vocabulary that no ordinary token holds, an added token's whose entry no piece spells,
+     *        one no entry holds or the empty key's, which no table built from the spellings holds and no piece reaches.
      */
     std::vector<std::string> spellings{};
 
@@ -220,9 +221,8 @@ struct Definition
  * tokens, each by id ascending with its `normalized`, `lstrip` and `rstrip`, each false when absent: Hugging Face cuts
  * every added token, special or not, out of a text before its pre-tokenizer reads it, those without the mark first and
  * those with it out of the stretches left once the normalizer has normalized each, so the mark decides which of two
- * overlapping
- * spellings is cut, and a token marked `lstrip` or `rstrip` takes the white space before or after it with it
- * (tokenizer/added_vocabulary.rs, find_matches()). Hugging Face's scan goes on after a match and not after the white
+ * overlapping spellings is cut, and a token marked `lstrip` or `rstrip` takes the white space before or after it with
+ * it (tokenizer/added_vocabulary.rs, find_matches()). Hugging Face's scan goes on after a match and not after the white
  * space an `rstrip` takes, so that a token of the pass that begins with white space can be found inside it and the
  * white space cut out twice, and a token marked `rstrip` beside one of its pass that begins with white space is
  * refused, naming both. A special token that is not allowed is text the encoder's search does not hold, where Hugging
@@ -233,14 +233,15 @@ struct Definition
  * bytes are the token's spelling, so that a piece that spells it and a merge that forms it give its id as Hugging
  * Face's do, and an entry whose key the byte map does not carry is spelled by no piece, so at an added token's id it is
  * a hole the token takes alone; the ids up to the greatest of an entry that is no added token's are each an entry's or
- * an added token's, and an id above it that no entry holds is a hole as well. Hugging Face reads no added token's own
- * id but gives it one, special or not: its id in the vocabulary when its spelling is there, and otherwise the
- * vocabulary's size and the number of such tokens before it in the file's order, so a token whose id is another is
- * refused. The definition has the pair rule, which is Hugging Face's own, with the merges in the file's order, each a
- * string of two parts separated by a space or an array of two strings, and not every part of a merge need be formed
- * before it, as read_gpt2() requires of its files; the whole-piece lookup is the model's `ignore_merges`, false when it
- * is absent, which looks a piece up among the ordinary tokens, the vocabulary whole as Hugging Face looks it up. Its
- * ids are those Hugging Face's encode() gives with `add_special_tokens` false: the tokens a post-processor adds under
+ * an added token's, an id above it that no entry holds is a hole as well, and so is an empty key, as Whisper's files
+ * hold at 50256, since no piece and no merge's product is empty. Hugging Face reads no added token's own id but gives
+ * it one, special or not: its id in the vocabulary when its spelling is there, and otherwise the vocabulary's size and
+ * the number of such tokens before it in the file's order, so a token whose id is another is refused. The definition
+ * has the pair rule, which is Hugging Face's own, with the merges in the file's order, each a string of two parts
+ * separated by a space or an array of two strings, and not every part of a merge need be formed before it, as
+ * read_gpt2() requires of its files; the whole-piece lookup is the model's `ignore_merges`, false when it is absent,
+ * which looks a piece up among the ordinary tokens, the vocabulary whole as Hugging Face looks it up. Its ids are those
+ * Hugging Face's encode() gives with `add_special_tokens` false: the tokens a post-processor adds under
  * `add_special_tokens` are the caller's to add, a RobertaProcessing, which then leaves the ids as they are, is taken as
  * a ByteLevel is, and a TemplateProcessing is taken only when its template of a single text holds the text once, since
  * Hugging Face writes a text's ids once for every sequence of the template. The normalizer is read as its steps in
@@ -248,10 +249,10 @@ struct Definition
  * runs at Unicode 9.0.0, and a Sequence's steps are read in its order, a Sequence among them read as its own steps; a
  * token marked `normalized` is matched in the normalized stretches by its spelling normalized, as Hugging Face
  * normalizes its content when the token is added, and the overlap refused above is of those spellings. A byte that is
- * no token is dropped from a
- * piece by the merge, as Hugging Face's model drops a character its vocabulary does not hold when the model names no
- * `unk_token`; where it names one Hugging Face gives that token instead, so such a model is refused when a byte that
- * well-formed UTF-8 holds is no token, and is read otherwise, since no text then holds an unknown character.
+ * no token is dropped from a piece by the merge, as Hugging Face's model drops a character its vocabulary does not hold
+ * when the model names no `unk_token`; where it names one Hugging Face gives that token instead, so such a model is
+ * refused when a byte that well-formed UTF-8 holds is no token, and is read otherwise, since no text then holds an
+ * unknown character.
  * @param path The path of tokenizer.json.
  * @param published The published spelling of the pattern the file is read under, as the pattern's tokenizer library
  *        gives it, or empty for a pre-tokenizer that splits nothing.
@@ -259,18 +260,17 @@ struct Definition
  * @throws std::runtime_error If the file cannot be read.
  * @throws std::invalid_argument If the file is not JSON, its model is not BPE or has dropout, a continuing-subword
  *         prefix, an end-of-word suffix or byte fallback, its normalizer is not null, NFC or a Sequence of them, its
- *         truncation or padding is not null, its
- *         pre-tokenizer is not one of the three under the published spelling or its pattern holds an interval followed
- *         by a plus or is empty, its post-processor is not null, ByteLevel, RobertaProcessing, TemplateProcessing or a
- *         Sequence of them, or a TemplateProcessing's template of a single text does not hold the text once, an added
- *         token matches single words, has a `normalized`, `lstrip` or `rstrip` that is no boolean or has another id
- *         than the one Hugging Face gives it, one marked `rstrip` stands in a pass with one that begins with white
- *         space, one that is not special overlaps a special token of its pass, a vocabulary entry at an added token's
- *         id spells other bytes than the token, the ordinary ids are not dense from zero but for holes, a key is empty
- *         or, at an id that is no added token's, holds a character the byte map does not carry, two tokens have one
- *         spelling, the model's `unk_token` is neither null nor a string or names a token while a byte that
- *         well-formed UTF-8 holds is no token, a merge is not two parts, or a pair is listed twice; the message names
- * the member of the file and what it holds, or the ids or the tokens.
+ *         truncation or padding is not null, its pre-tokenizer is not one of the three under the published spelling or
+ *         its pattern holds an interval followed by a plus or is empty, its post-processor is not null, ByteLevel,
+ *         RobertaProcessing, TemplateProcessing or a Sequence of them, or a TemplateProcessing's template of a single
+ *         text does not hold the text once, an added token matches single words, has a `normalized`, `lstrip` or
+ *         `rstrip` that is no boolean or has another id than the one Hugging Face gives it, one marked `rstrip` stands
+ *         in a pass with one that begins with white space, one that is not special overlaps a special token of its
+ *         pass, a vocabulary entry at an added token's id spells other bytes than the token, the ordinary ids are not
+ *         dense from zero but for holes, a key, at an id that is no added token's, holds a character the byte map does
+ *         not carry, two tokens have one spelling, the model's `unk_token` is neither null nor a string or names a
+ *         token while a byte that well-formed UTF-8 holds is no token, a merge is not two parts, or a pair is listed
+ *         twice; the message names the member of the file and what it holds, or the ids or the tokens.
  */
 [[nodiscard]] Definition read_tokenizer_json(const std::filesystem::path& path, std::string_view published);
 

@@ -3,11 +3,12 @@ vocabulary does, by explicit passes over the text: every added token, special or
 reads the text, those without normalized out of the whole text and those with it out of each stretch left, the earliest
 first and the longest of those that begin at one place; the tokens that are not special whatever a call allows, the
 special ones where it allows them; and the vocabulary read whole, an added token's entry the ordinary token at its id
-and one outside the byte map a hole. Seeded small models are written as tokenizer.json files by the tests and read
-through every call that encodes, a stream pushed in two parts at every place among them; the stretches between the
-tokens are held to the encoding of the same file without its added tokens. A file under Tekken's pattern, which no rank
-file is published under, reads as tekken, one under Qwen2's as qwen2, a byte a vocabulary lacks is dropped from its piece by every call, as
-Hugging Face's model drops it, and under an NFC normalizer each stretch the unmarked tokens leave is normalized alone."""
+and one outside the byte map or whose key is empty a hole. Seeded small models are written as tokenizer.json files by
+the tests and read through every call that encodes, a stream pushed in two parts at every place among them; the
+stretches between the tokens are held to the encoding of the same file without its added tokens. A file under Tekken's
+pattern, which no rank file is published under, reads as tekken, one under Qwen2's as qwen2, a byte a vocabulary lacks
+is dropped from its piece by every call, as Hugging Face's model drops it, and under an NFC normalizer each stretch the
+unmarked tokens leave is normalized alone."""
 
 from __future__ import annotations
 
@@ -412,6 +413,25 @@ def test_a_special_token_s_own_entry_is_an_ordinary_token_and_an_entry_outside_t
     assert ours.decode_single_token_bytes(hole) == b"a b"
     assert ours.encode_single_token("ab") == ab
     assert ours.n_vocab == hole + 1
+
+
+def test_an_empty_key_is_a_hole_no_text_reaches_whose_id_decoding_refuses(tmp_path):
+    path = written(tmp_path, Model([("a", "b")], [], False, []))
+    document = json.loads(path.read_text(encoding="utf-8"))
+    # Whisper's files hold the empty key at 50256, below their added tokens.
+    vocab = model_vocabulary([])
+    vocab[""] = len(vocab)
+    vocab[mapped("ab")] = len(vocab)
+    document["model"]["vocab"] = vocab
+    path.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+    ours = matisse_tokenizer.load_tokenizer_json(path)
+    empty, ab = vocab[""], vocab[mapped("ab")]
+
+    assert ours.encode_ordinary("ab a") == [ab, ord(" "), ord("a")]
+    assert b"" not in ours.token_byte_values()
+    assert ours.n_vocab == ab + 1
+    with pytest.raises(KeyError, match=str(empty)):
+        ours.decode_single_token_bytes(empty)
 
 
 def test_tokens_marked_lstrip_and_rstrip_take_white_space_under_a_roberta_processing(tmp_path):

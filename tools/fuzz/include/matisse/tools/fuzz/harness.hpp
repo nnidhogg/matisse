@@ -29,8 +29,8 @@ void require(bool condition);
 [[nodiscard]] std::filesystem::path written(std::string_view name, std::string_view bytes);
 
 /**
- * @brief Requires the spellings of a definition a loader returned to be what both loaders promise of the tokens they
- *        read: none empty and no two alike, since each loader refuses an empty token and a spelling listed twice.
+ * @brief Requires the spellings a loader returned, a tokenizer.json's holes left out, to be what every loader promises
+ *        of the tokens it reads: none empty and no two alike.
  * @param spellings The bytes of every ordinary token, by id.
  */
 void require_spelled_apart(std::span<const std::string> spellings);

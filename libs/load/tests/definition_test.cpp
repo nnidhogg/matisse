@@ -897,6 +897,23 @@ TEST(Definition_test, Read_tokenizer_json_holds_a_hole_where_no_piece_spells_an_
     EXPECT_EQ(added[0].id, 5U);
 }
 
+TEST(Definition_test, Read_tokenizer_json_holds_a_hole_at_an_empty_key_since_no_piece_and_no_merge_s_product_is_empty)
+{
+    Tokenizer_json_parts parts{};
+
+    // Whisper's files hold the empty key at 50256, below their added tokens.
+    parts.model = R"({"vocab": {"a": 0, "b": 1, "Ġ": 2, "ab": 3, "": 4, "Ġab": 5}, "merges": ["a b", "Ġ ab"]})";
+
+    const auto path{written("tokenizer.json", text_of(parts))};
+
+    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added, normalizer]{
+            read_tokenizer_json(path, gpt2_spelling)};
+
+    EXPECT_EQ(spellings, (std::vector<std::string>{"a", "b", " ", "ab", "", " ab"}));
+    ASSERT_EQ(specials.size(), 1U);
+    EXPECT_EQ(specials[0].id, 6U);
+}
+
 TEST(Definition_test, Read_tokenizer_json_refuses_an_added_token_s_entry_that_spells_other_bytes_naming_both)
 {
     Tokenizer_json_parts parts{};
@@ -1427,7 +1444,6 @@ TEST(Definition_test, Read_tokenizer_json_refuses_a_vocabulary_or_merges_it_cann
             {model_of(R"({"a": 0, "b": 2})", "[]"),
              "are not dense from zero: the id 1, below the entry at 2, is neither an entry's nor an added token's"},
             {model_of(R"({"a": 0, "b": 0})", "[]"), "are not dense from zero: the id 0 repeats"},
-            {model_of(R"({"a": 0, "": 1})", "[]"), "model.vocab of"},
             {model_of(R"({"a": 0, "a": 1})", "[]"), "the token at id 1 of"},
             {model_of(R"({"a b": 0})", "[]"), R"(model.vocab["a b"] of)"},
             {model_of(R"({"a": 0, "ń": 1})", "[]"), "holds U+0144, which GPT-2's byte map does not carry"},

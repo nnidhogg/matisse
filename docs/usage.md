@@ -53,7 +53,7 @@ A `load::Definition` holds a tokenizer in raw bytes, and its ids are `load::Toke
 - `merge_rule`, `Merge_rule::pairs` or `Merge_rule::ranks`;
 - `whole_piece_lookup`, whether a piece that is itself a token is looked up before any merge;
 - `spellings`, the bytes of the ordinary tokens by id, dense from zero but for a tokenizer.json's holes, empty strings
-  at the ids no ordinary token holds;
+  at the ids no ordinary token holds, an empty key's among them;
 - `merges`, the merge table in rank order under the pair rule, empty under the rank rule;
 - `specials`, each a `Special_token` of a spelling, an id, and the `normalized`, `lstrip` and `rstrip` a tokenizer.json
   gives it, false for the others;

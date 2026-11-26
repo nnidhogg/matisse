@@ -313,14 +313,15 @@ private:
      *
      * An entry whose key the byte map carries is the ordinary token at its id. One whose key it does not carry is
      * spelled by no piece, since the ByteLevel maps every byte into the map, so at an added token's id it is a hole,
-     * the empty string, which the added token takes alone; so is an id below the greatest that no entry holds.
+     * the empty string, which the added token takes alone; so is an id below the greatest that no entry holds, and so
+     * is an empty key, as Whisper's files hold at 50256, since no piece and no merge's product is empty.
      * @param vocab The vocabulary's object.
      * @param tokens The added tokens.
      * @return The bytes of every ordinary token by id, a hole empty.
-     * @throws std::invalid_argument If a key is empty or, at an id that is no added token's, holds a character the byte
-     *         map does not carry, an entry at an added token's id spells other bytes than the token, an id is no id or
-     *         repeats, an id up to the greatest of an entry that is no added token's is neither an entry's nor an added
-     *         token's, or two tokens have one spelling.
+     * @throws std::invalid_argument If a key, at an id that is no added token's, holds a character the byte map does
+     *         not carry, an entry at an added token's id spells other bytes than the token, an id is no id or repeats,
+     *         an id up to the greatest of an entry that is no added token's is neither an entry's nor an added token's,
+     *         or two tokens have one spelling.
      */
     [[nodiscard]] std::vector<std::string> ordinary(
             const hopper::json::Object& vocab, const Added_tokens& tokens) const;
@@ -1667,11 +1668,6 @@ std::vector<std::string> Tokenizer_json::ordinary(const hopper::json::Object& vo
     for (const auto& [characters, value] : vocab.members)
     {
         const auto member{[&] { return std::format("model.vocab[{}]", quoted_text(characters)); }};
-
-        if (characters.empty())
-        {
-            refuse_holding("model.vocab", "an empty token");
-        }
 
         const auto id{id_of(value)};
 
