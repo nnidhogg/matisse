@@ -9,6 +9,7 @@
 
 #include "matisse/pretok/classes.hpp"
 #include "matisse/pretok/pattern.hpp"
+#include "matisse/pretok/piece_scanner.hpp"
 
 /**
  * @file
@@ -16,7 +17,9 @@
  *
  * The Segmenter is the gated commitment order of the gate-sufficiency proposition read over code points, which
  * reproduces the engine's segmentation. Its marking of a text's class string is the one marking of it that the
- * pattern's split_verifier(), declared in verifier.hpp, accepts.
+ * pattern's split_verifier(), declared in verifier.hpp, accepts. boundaries() returns every piece of a text at once,
+ * and piece_end() one piece at a time, by the same automaton read off the text's bytes by a Piece_scanner, in
+ * piece_scanner.hpp.
  */
 namespace matisse::pretok
 {
@@ -51,6 +54,20 @@ public:
      */
     [[nodiscard]] std::vector<std::size_t> boundaries(std::string_view text) const;
 
+    /**
+     * @brief Returns where the piece that begins at a boundary of a text ends, the text read as a complete input: the
+     *        first of boundaries() after the boundary, found by the pattern's Piece_scanner with no class string
+     *        written and the text read only as far as the piece's decision reads.
+     *
+     * It serves the encoder and is not part of matisse's stable surface.
+     * @param text The text.
+     * @param start The boundary, the text's start or the end of a piece, before the text's end.
+     * @return The byte offset after the piece.
+     * @throws std::invalid_argument If the scan reads a sequence that is not well-formed UTF-8, the message that of
+     *         boundaries(), naming its byte offset; a sequence after the last symbol the scan reads is not met.
+     */
+    [[nodiscard]] std::size_t piece_end(std::string_view text, std::size_t start) const;
+
 private:
     /**
      * @brief Returns the automaton of a pattern's whole segmentation: the product of its alternatives' automata, each
@@ -79,14 +96,14 @@ private:
     [[nodiscard]] std::size_t piece_length(std::string_view symbols, std::size_t at) const;
 
     /**
-     * @brief The class table of the pattern's alphabet.
-     */
-    Class_table classes_;
-
-    /**
      * @brief The automaton of the whole segmentation.
      */
     munch::dfa::Simulator automaton_;
+
+    /**
+     * @brief The automaton's moves read over a text's bytes, with the class table of the pattern's alphabet.
+     */
+    Piece_scanner scanner_;
 };
 
 } // namespace matisse::pretok

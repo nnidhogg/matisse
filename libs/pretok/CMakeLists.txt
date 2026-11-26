@@ -6,6 +6,7 @@ project(matisse_pretok)
 add_library(${PROJECT_NAME}
         src/automata.cpp
         src/classes.cpp
+        src/piece_scanner.cpp
         src/segmenter.cpp
         src/verifier.cpp
 )

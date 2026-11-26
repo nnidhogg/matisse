@@ -281,6 +281,29 @@ the product accepts exactly where it does, and every accept before it is shorter
 that alternative's longest. The product has 36 states for GPT-2's twelve alternatives and 33 for cl100k's eight.
 `boundaries()` returns the piece ends as byte offsets.
 
+`encode()` does not call `boundaries()`, which writes the class string of a whole text and a vector of every end before
+a piece is encoded. It asks the segmenter for one piece at a time, `piece_end(text, start)`, which a `Piece_scanner`
+answers by the same automaton read off the text's bytes. The scanner copies every move of the product, state by state
+and symbol by symbol through the automaton's `step()`, and whether each state accepts, into a flat table. From a
+boundary it follows those moves over the class symbol of each code point as it decodes it, an ASCII byte's row of the
+table read from a table of the 128 bytes and any other code point classed by the class table, until a symbol has no move
+or the text and the sentinel after it are read, and it remembers where the symbol of the last accept began. That is
+where the piece ends, since an accept takes one symbol past its piece. These are the steps of `run()` over the class
+string: the same states and moves, the same symbols in the same order, and the last accept kept. So `piece_end()` at a
+boundary is the next end `boundaries()` returns, and a walk of a text by it returns them all. A scan reads as far past a
+piece as the scan of the class string does, to the text's end where the automaton asks for it, so no piece is decided on
+less of the text than its `run()` reads. The certificates are untouched, since the cuts are decided by the pattern's
+verifier over its windows and the segmentation they cut is the one `boundaries()` defines.
+
+The scanner does not rest on that argument alone. The tests hold the walk by `piece_end()` to the engine's segmentation
+on every class string of the segmentation fixture under each of the six patterns and to `boundaries()` on 2,000 seeded
+random texts of several scripts under each, and every test and probe that holds `encode()` to the pieces of
+`boundaries()` merged with no cache, on the seeded random texts and on the corpora, holds the scanner with it. What a
+caller can see is when a text that is not UTF-8 is refused: `boundaries()` refuses it before it segments any of it, and
+a scan refuses a sequence when it reads it, with the same message and offset. `encode()` reads every piece of a text, so
+it refuses the same texts, and a worker of `encode_parallel()`, which stops at its chunk's last piece, leaves a sequence
+in the right context it has not read to the worker whose chunk holds it.
+
 The segmenter takes a total pattern and does not check it. Totality is decided once, where the validator builds the
 verifier, and never in the segmenter's loop.
 

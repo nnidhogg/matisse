@@ -611,10 +611,10 @@ std::vector<load::Token_id_t> Encoder::encode_chunk(
 
     // Encodes the pieces of a stretch, segmented as a complete input, that end at or before a byte of it.
     const auto encode_stretch{[&](const std::string_view stretch, const std::size_t kept) {
-        std::size_t start{0};
-
-        for (const auto piece_end : segmenter_.boundaries(stretch))
+        for (std::size_t start{0}; start < stretch.size();)
         {
+            const auto piece_end{segmenter_.piece_end(stretch, start)};
+
             if (piece_end > kept)
             {
                 return;

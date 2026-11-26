@@ -230,6 +230,27 @@ std::vector<Class_t> Class_table::classes(const std::string_view text) const
     return classes;
 }
 
+Class_table::Classed Class_table::classed(const std::string_view text, const std::size_t at) const
+{
+    const auto lead{static_cast<unsigned char>(text[at])};
+
+    if (lead < ascii_.size())
+    {
+        return {.symbol = ascii_[lead], .length = 1};
+    }
+
+    const auto length{well_formed_length(text, at)};
+
+    if (length == 0)
+    {
+        throw std::invalid_argument{std::format("classes_of: the text is not UTF-8 at byte {}", at)};
+    }
+
+    const auto point{decoded(text.substr(at, length))};
+
+    return {.symbol = symbol(point), .length = length};
+}
+
 std::vector<Class_t> classes_of(const Alphabet& alphabet, const std::string_view text)
 {
     const Class_table table{alphabet};

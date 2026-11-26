@@ -185,7 +185,8 @@ constexpr std::size_t stopped{std::numeric_limits<std::size_t>::max()};
 
 } // namespace
 
-Segmenter::Segmenter(const Pattern& pattern) : classes_{pattern.alphabet}, automaton_{automaton_of(pattern)}
+Segmenter::Segmenter(const Pattern& pattern)
+    : automaton_{automaton_of(pattern)}, scanner_{automaton_, Class_table{pattern.alphabet}, sentinel}
 {}
 
 munch::dfa::Simulator Segmenter::automaton_of(const Pattern& pattern)
@@ -261,7 +262,7 @@ munch::dfa::Simulator Segmenter::automaton_of(const Pattern& pattern)
 
 std::vector<std::size_t> Segmenter::boundaries(const std::string_view text) const
 {
-    auto symbols{classes_.symbols(text)};
+    auto symbols{scanner_.classes().symbols(text)};
 
     const auto points{symbols.size()};
 
@@ -294,6 +295,11 @@ std::size_t Segmenter::piece_length(const std::string_view symbols, const std::s
     const auto [token, length]{automaton_.run(rest)};
 
     return length == 0 ? 0 : length - 1;
+}
+
+std::size_t Segmenter::piece_end(const std::string_view text, const std::size_t start) const
+{
+    return scanner_.piece_end(text, start);
 }
 
 } // namespace matisse::pretok

@@ -43,6 +43,22 @@ class Class_table
 {
 public:
     /**
+     * @brief One code point of a text as it is classed: its class symbol and the bytes it takes.
+     */
+    struct Classed
+    {
+        /**
+         * @brief The symbol of the code point's class.
+         */
+        char symbol{};
+
+        /**
+         * @brief The bytes of the code point's UTF-8 sequence, one to four.
+         */
+        std::size_t length{};
+    };
+
+    /**
      * @brief Builds the table of an alphabet.
      * @param alphabet The alphabet.
      * @throws std::invalid_argument If the alphabet has more distinct blocks than a byte indexes; the message names the
@@ -66,6 +82,19 @@ public:
      * @throws std::invalid_argument If the text is not well-formed UTF-8, as symbols() refuses it.
      */
     [[nodiscard]] std::vector<Class_t> classes(std::string_view text) const;
+
+    /**
+     * @brief Returns the class symbol of the code point that begins at an offset of a text and the bytes it takes, the
+     *        code point decoded as symbols() decodes it.
+     *
+     * It serves the Piece_scanner and is not part of matisse's stable surface.
+     * @param text The text.
+     * @param at The offset, within the text, where a code point begins.
+     * @return The symbol and the bytes.
+     * @throws std::invalid_argument If no well-formed UTF-8 sequence stands at the offset, as symbols() refuses it, the
+     *         message naming the offset.
+     */
+    [[nodiscard]] Classed classed(std::string_view text, std::size_t at) const;
 
 private:
     /**
