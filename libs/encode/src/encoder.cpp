@@ -584,8 +584,13 @@ std::vector<load::Token_id_t> Encoder::encode_chunk(
 {
     std::vector<load::Token_id_t> ids{};
 
-    const auto append{
-            [&ids](const std::span<const load::Token_id_t> more) { ids.insert(ids.end(), more.begin(), more.end()); }};
+    // A piece has one id or two most often, and pushing each is faster than inserting the run.
+    const auto append{[&ids](const std::span<const load::Token_id_t> more) {
+        for (const auto id : more)
+        {
+            ids.push_back(id);
+        }
+    }};
 
     const auto encode_piece{[&](const std::string_view piece) {
         if (const auto whole{merger_.whole_piece(piece)})
