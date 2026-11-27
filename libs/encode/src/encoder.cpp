@@ -942,7 +942,9 @@ void Encoder::require_spelled() const
                 "Encoder::kept_prefix: the definition has a normalizer, under which the ids spell the text normalized"};
     }
 
-    for (const auto& [spelling, id, normalized, lstrip, rstrip] : cuts_.tokens())
+    const auto& tokens{cuts_.tokens()};
+
+    for (const auto& [spelling, id, normalized, lstrip, rstrip] : tokens)
     {
         if (!lstrip && !rstrip)
         {
@@ -953,6 +955,26 @@ void Encoder::require_spelled() const
                 "Encoder::kept_prefix: the token {} at id {} is marked {}, so that its occurrence takes white space "
                 "its id does not spell",
                 quoted_spelling(spelling), id, lstrip ? "lstrip" : "rstrip")};
+    }
+
+    for (const auto& [spelling, id, normalized, lstrip, rstrip] : tokens)
+    {
+        // A token with the id whose spelling is a proper suffix of this one's ends its bytes after the first.
+        const auto after_first{std::string_view{spelling}.substr(1)};
+
+        const auto suffix{cuts_.token_of(id, after_first)};
+
+        if (!suffix)
+        {
+            continue;
+        }
+
+        const auto& shorter{tokens[*suffix].spelling};
+
+        throw std::invalid_argument{std::format(
+                "Encoder::kept_prefix: the tokens {} and {} share the id {}, and the second ends the first, so that "
+                "the text does not tell which the id stands for",
+                quoted_spelling(spelling), quoted_spelling(shorter), id)};
     }
 
     // Well-formed UTF-8 holds every byte but C0, C1 and F5 to FF.
@@ -1045,7 +1067,17 @@ std::pair<std::size_t, std::optional<std::size_t>> Encoder::begin_of(
 
     const auto token{cuts_.token_of(id, text.substr(0, end))};
 
-    const auto length{token ? cuts_.tokens()[*token].spelling.size() : definition_.spellings[id].size()};
+    const auto& spellings{definition_.spellings};
+
+    if (!token && (id >= spellings.size() || spellings[id].empty()))
+    {
+        throw std::invalid_argument{std::format(
+                "Encoder::kept_prefix: the id {} at index {} is neither an ordinary token nor a token cut out whose "
+                "spelling the text holds there",
+                id, index - 1)};
+    }
+
+    const auto length{token ? cuts_.tokens()[*token].spelling.size() : spellings[id].size()};
 
     const auto begin{end - length};
 

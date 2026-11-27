@@ -1125,9 +1125,10 @@ Each token cut out is one id among the ids, so the ids show where the tokens cut
 cut out with that id whose spelling the text ends in where the id ends, `Cut_finder::token_of()`, and as an ordinary
 token otherwise, so the two special tokens o200k_harmony gives one id are told apart by the text. That holds where
 neither of two spellings that share an id ends the other, as neither of o200k_harmony's does; where one does, the ids do
-not say which the text holds, and the kept prefix of such a definition is not defined. The ids are walked back to the
-last token of the first pass that begins before h₁, the tokens of the second pass that begin before it on the way kept,
-and not at all where the encoder cuts out no token, as on a rank file with no special token allowed.
+not say which the text holds, and the call refuses the definition. An id that is neither an ordinary token nor a token
+cut out whose spelling the text holds where it ends is refused. The ids are walked back to the last token of the first
+pass that begins before h₁, the tokens of the second pass that begin before it on the way kept, and not at all where the
+encoder cuts out no token, as on a rank file with no special token allowed.
 
 The second hold is needed because the first pass cuts the stretches the second reads. With the marked tokens ab and abcd
 and the unmarked cdX, the text abcdX with the change at its fifth byte puts h₁ at the second byte, where cd may begin
@@ -1149,14 +1150,15 @@ from the cut on are encoded by the same scans restarted where no occurrence stra
 cut on, which a pattern with no assertion reading left of its match segments as the stretch's suffix: the suffix half of
 the report's context, which `encode_parallel()` rests on too.
 
-The proof uses four hypotheses beside the pattern's description: no normalizer moves the text's bytes, no token cut out
+The proof uses five hypotheses beside the pattern's description: no normalizer moves the text's bytes, no token cut out
 is marked `lstrip` or `rstrip`, and every byte that well-formed UTF-8 holds is a token, so that the ids spell the text,
-and the call refuses a definition that fails one of these; and every token cut out is matched by its bytes alone, which
-`read_tokenizer_json()` gives by refusing a token marked `single_word`. Every spelling of a token cut out is well-formed
-UTF-8, which the encoder requires, so h₁, h and e are starts of code points and the stretch from e to h is well-formed.
-The cut needs no right context, the window's own last code point being the one at the cut, so cl100k's unbounded context
-at arbitrary boundaries does not enter, and the call keeps only ids before the change, those after it sitting at
-positions that change.
+and of two tokens cut out that share an id neither spelling ends the other, so that the text tells which an id stands
+for, and the call refuses a definition that fails one of these; and every token cut out is matched by its bytes alone,
+which `read_tokenizer_json()` gives by refusing a token marked `single_word`. Every spelling of a token cut out is
+well-formed UTF-8, which the encoder requires, so h₁, h and e are starts of code points and the stretch from e to h is
+well-formed. The cut needs no right context, the window's own last code point being the one at the cut, so cl100k's
+unbounded context at arbitrary boundaries does not enter, and the call keeps only ids before the change, those after it
+sitting at positions that change.
 
 The kept ids are at most the ids a `Stream_encoder` returns after reading the text up to the change, which but for the
 stream's exceptions are the most any rule can keep of every new text. They fall short of them by the ids between the cut

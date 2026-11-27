@@ -118,7 +118,8 @@ would in the whole text. With special tokens allowed, the call cuts their spelli
 a pass over the whole text, and the encoder reads only the stretch after the last one before the change. A
 tokenizer.json with a normalizer, Qwen2.5's and Qwen3's among them, or with a token marked lstrip or rstrip that the
 call cuts out, or a vocabulary that lacks a byte well-formed UTF-8 holds, is refused with `ValueError`, as the C++ call
-refuses them.
+refuses them, and so is a token the encoder reads that is neither an ordinary token nor a special or added token the
+call cuts out whose spelling the text holds there, as tokens encoded with another `allowed_special` can hold.
 
 The constructor `Encoding(name, pat_str=..., mergeable_ranks=..., special_tokens=...)` is tiktoken's, as Meta's
 tokenizer.py and tiktoken's README call it. It takes a pattern only when it is one of the four, spelled exactly as

@@ -608,9 +608,10 @@ class Encoding:
         Raises:
             TypeError: If the text is not a string, the tokens are a string or not a sequence of integers, changed is
                 not an integer, or allowed_special is neither "all" nor a set of strings.
-            ValueError: If changed is not from 0 to len(text), or the encoding's definition has a normalizer, a token
+            ValueError: If changed is not from 0 to len(text), the encoding's definition has a normalizer, a token
                 marked lstrip or rstrip that the call cuts out, or a byte that well-formed UTF-8 holds and that is no
-                token.
+                token, or a token the encoder reads is neither an ordinary token nor a special or added token the call
+                cuts out whose spelling the text holds there.
             OverflowError: If a token is negative or does not fit 32 bits.
             UnicodeEncodeError: If the text or a spelling of allowed_special holds a lone surrogate.
         """

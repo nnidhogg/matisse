@@ -251,18 +251,18 @@ public:
      * completion of the bytes before the change can move, the text's start where no token cut out begins before the
      * hold. The claim is the kept prefix theorem of docs/design.md, on the proposition that a certified cut is a
      * pre-token boundary, the lemma that a shared boundary fixes the pieces before it and the suffix half of the
-     * context the report on pre-tokenizer certification defines, under the hypotheses the refusals below give and the
-     * one that every token cut out is matched by its bytes alone, which read_tokenizer_json() gives by refusing a token
-     * marked `single_word`, and that of two tokens cut out that share an id neither spelling ends the other, as neither
-     * of o200k_harmony's does, so that the text tells which an id stands for. It needs no right context: the window's
-     * own last code point is the one after the cut. The kept ids are at most the ids a Stream_encoder returns after
-     * reading the text up to the change, which but for the stream's exceptions are the most any rule can keep of every
-     * such text, and fall short of them by the ids between the cut and the change, on text usually those of the piece
-     * the change lies in and of the piece whose window certifies the cut, more after a long run of letters, or of white
-     * space alone, in which no window certifies a cut. The call reads the spellings of the tokens cut out over the last
-     * bytes before the change, the ids back from the text's end to the cut, and on to the last token cut out before it
-     * where the encoder cuts any out, and the bytes back from the change to the cut, a block at a time, and it segments
-     * and merges nothing.
+     * context the report on pre-tokenizer certification defines, under the hypotheses the refusals below give, among
+     * them that of two tokens cut out that share an id neither spelling ends the other, as neither of o200k_harmony's
+     * does, so that the text tells which an id stands for, and the one that every token cut out is matched by its bytes
+     * alone, which read_tokenizer_json() gives by refusing a token marked `single_word`. It needs no right context: the
+     * window's own last code point is the one after the cut. The kept ids are at most the ids a Stream_encoder returns
+     * after reading the text up to the change, which but for the stream's exceptions are the most any rule can keep of
+     * every such text, and fall short of them by the ids between the cut and the change, on text usually those of the
+     * piece the change lies in and of the piece whose window certifies the cut, more after a long run of letters, or of
+     * white space alone, in which no window certifies a cut. The call reads the spellings of the tokens cut out over
+     * the last bytes before the change, the ids back from the text's end to the cut, and on to the last token cut out
+     * before it where the encoder cuts any out, and the bytes back from the change to the cut, a block at a time, and
+     * it segments and merges nothing.
      * @param text The text, well-formed UTF-8.
      * @param ids The ids encode() returns of the text; they are not checked against it, which would cost the encoding
      *        the call saves.
@@ -271,9 +271,11 @@ public:
      *        otherwise.
      * @return The ids kept and the byte they spell up to.
      * @throws std::invalid_argument If the definition has a normalizer, a token cut out is marked `lstrip` or `rstrip`,
-     *         or a byte that well-formed UTF-8 holds is no token, under each of which the ids do not spell the text,
-     *         the message naming which; or if the bytes the call classes are not well-formed UTF-8, as classes_of()
-     *         refuses them.
+     *         or a byte that well-formed UTF-8 holds is no token, under each of which the ids do not spell the text, or
+     *         two tokens cut out share an id and the one's spelling ends the other's, so that the text does not tell
+     *         which the id stands for, the message naming which; if an id the call reads is neither an ordinary token
+     *         nor a token cut out whose spelling the text holds there, the message naming the id; or if the bytes the
+     *         call classes are not well-formed UTF-8, as classes_of() refuses them.
      */
     [[nodiscard]] Kept_prefix kept_prefix(
             std::string_view text, std::span<const load::Token_id_t> ids, std::size_t changed) const;
@@ -472,13 +474,15 @@ private:
             std::string_view text, std::span<const Cut_finder::Occurrence> found, std::size_t chunks) const;
 
     /**
-     * @brief Requires the ids of every text to spell it, so that the kept prefix can place its cut among them: no
-     *        normalizer, no token cut out marked `lstrip` or `rstrip`, and every byte that well-formed UTF-8 holds a
-     *        token.
+     * @brief Requires the ids of every text to spell it, and the text to tell which token cut out an id stands for, so
+     *        that the kept prefix can place its cut among them: no normalizer, no token cut out marked `lstrip` or
+     *        `rstrip`, no two tokens cut out that share an id where the one's spelling ends the other's, and every byte
+     *        that well-formed UTF-8 holds a token.
      * @throws std::invalid_argument If the definition has a normalizer, under which the ids spell the text normalized,
      *         a token cut out is marked `lstrip` or `rstrip`, whose occurrence takes white space its id does not spell,
-     *         or a byte that well-formed UTF-8 holds is no token, which the merge drops from its piece; the message
-     *         names the token or the byte.
+     *         two tokens cut out share an id and the one's spelling ends the other's, so that the text does not tell
+     *         which the id stands for, or a byte that well-formed UTF-8 holds is no token, which the merge drops from
+     *         its piece; the message names the token, the two tokens or the byte.
      */
     void require_spelled() const;
 
@@ -495,6 +499,8 @@ private:
      * @param first_hold The first pass's hold: the earliest byte from which the bytes before the change are a proper
      *        prefix of the spelling of a token without the mark, or the change.
      * @return The end of the last token cut out that begins before the hold, 0 when none does, and the hold.
+     * @throws std::invalid_argument If an id walked is neither an ordinary token nor a token cut out whose spelling the
+     *         text holds where it ends, as begin_of() refuses it.
      */
     [[nodiscard]] std::pair<std::size_t, std::size_t> settled_of(
             std::string_view text, std::span<const load::Token_id_t> ids, std::size_t first_hold) const;
@@ -508,6 +514,8 @@ private:
      * @param end The byte the id ends at.
      * @return The byte the id begins at, and the token's index among the tokens cut out, std::nullopt for an ordinary
      *         token.
+     * @throws std::invalid_argument If the id is neither an ordinary token nor a token cut out whose spelling the text
+     *         holds where the id ends, the message naming the id and its index.
      */
     [[nodiscard]] std::pair<std::size_t, std::optional<std::size_t>> begin_of(
             std::string_view text, std::span<const load::Token_id_t> ids, std::size_t index, std::size_t end) const;
@@ -519,6 +527,8 @@ private:
      * @param ids The ids encode() returns of the text.
      * @param cut The byte.
      * @return The number of ids.
+     * @throws std::invalid_argument If an id walked is neither an ordinary token nor a token cut out whose spelling the
+     *         text holds where it ends, as begin_of() refuses it.
      */
     [[nodiscard]] std::size_t ids_up_to(
             std::string_view text, std::span<const load::Token_id_t> ids, std::size_t cut) const;

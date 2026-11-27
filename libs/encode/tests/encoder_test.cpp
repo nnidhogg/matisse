@@ -950,17 +950,20 @@ std::vector<std::string> strings_up_to(const std::span<const std::string_view> f
 }
 
 /**
- * @brief Returns the refusal kept_prefix() makes of a text under an encoder, empty when it makes none.
+ * @brief Returns the refusal kept_prefix() makes of a text and its ids under an encoder, empty when it makes none.
  * @param encoder The encoder.
  * @param text The text.
  * @param changed The first byte at which a new text may differ.
+ * @param ids The ids of the text, none unless given.
  * @return The refusal's message.
  */
-std::string kept_prefix_refusal(const Encoder& encoder, const std::string_view text, const std::size_t changed)
+std::string kept_prefix_refusal(
+        const Encoder& encoder, const std::string_view text, const std::size_t changed,
+        const std::span<const Token_id_t> ids = {})
 {
     try
     {
-        std::ignore = encoder.kept_prefix(text, {}, changed);
+        std::ignore = encoder.kept_prefix(text, ids, changed);
     }
     catch (const std::invalid_argument& refusal)
     {
@@ -2655,6 +2658,61 @@ TEST(Encoder_test, Kept_prefix_refuses_a_normalizer_a_token_that_strips_white_sp
     const auto plain{test_definition()};
 
     EXPECT_TRUE(kept_prefix_refusal(encoder_of(plain), "ab", 2).empty());
+}
+
+TEST(Encoder_test, Kept_prefix_refuses_an_id_that_is_neither_an_ordinary_token_nor_a_token_cut_out_naming_it)
+{
+    const auto definition{test_definition()};
+
+    const auto end{definition.specials.front().id};
+
+    // The ids of an encoder that cuts out <|end|>, read by one that does not, under which its id is no token.
+    const std::string text{"a<|end|>b"};
+
+    const auto ids{encoder_of(definition, {"<|end|>"}).encode(text)};
+
+    const auto refusal{kept_prefix_refusal(encoder_of(definition), text, 1, ids)};
+
+    EXPECT_TRUE(refusal.contains(std::format("the id {} at index 1 is neither an ordinary token", end))) << refusal;
+}
+
+TEST(Encoder_test, Kept_prefix_refuses_an_id_at_a_hole_of_the_vocabulary_that_no_token_cut_out_names)
+{
+    auto definition{test_definition()};
+
+    const auto end{definition.specials.front().id};
+
+    // The vocabulary reaches the id of <|end|> with a hole there, as Whisper's holds one under its special token.
+    definition.spellings.resize(end + 1);
+
+    const std::string text{"a<|end|>b"};
+
+    const auto ids{encoder_of(definition, {"<|end|>"}).encode(text)};
+
+    const auto refusal{kept_prefix_refusal(encoder_of(definition), text, 1, ids)};
+
+    EXPECT_TRUE(refusal.contains(std::format("the id {} at index 1 is neither an ordinary token", end))) << refusal;
+}
+
+TEST(Encoder_test, Kept_prefix_refuses_two_tokens_cut_out_that_share_an_id_where_one_spelling_ends_the_other)
+{
+    auto definition{test_definition()};
+
+    const auto end{definition.specials.front().id};
+
+    const auto next{definition.specials.back().id + 1};
+
+    definition.specials.push_back({.spelling = "|end|>", .id = end});
+    definition.specials.push_back({.spelling = "x<", .id = next});
+
+    const auto encoder{encoder_of(definition, {"<|end|>", "|end|>", "x<"})};
+
+    // x< is cut out first, so the shared id stands for |end|> here, whose bytes <|end|> ends in as well.
+    const std::string text{"x<|end|>"};
+
+    const auto refusal{kept_prefix_refusal(encoder, text, 0, encoder.encode(text))};
+
+    EXPECT_TRUE(refusal.contains(std::format(R"(the tokens "<|end|>" and "|end|>" share the id {})", end))) << refusal;
 }
 
 TEST(Encoder_test, Kept_prefix_refuses_bytes_it_classes_that_are_not_utf_8_as_classes_of_refuses_them)

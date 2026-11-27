@@ -293,7 +293,9 @@ The ids are not checked against the text, which would cost the encoding the call
 change and the ids after the cut, and on to the last token cut out before the change where the encoder cuts any out,
 encoding nothing, and refuses with `std::invalid_argument` a definition with a normalizer, a token cut out marked
 `lstrip` or `rstrip`, or a byte that well-formed UTF-8 holds and that is no token, under which the ids do not spell the
-text. [limits.md](limits.md) gives what the kept ids give up against a stream's.
+text, a definition with two tokens cut out that share an id where the one's spelling ends the other's, under which the
+text does not tell which the id stands for, and an id it reads that is neither an ordinary token nor a token cut out
+whose spelling the text holds there. [limits.md](limits.md) gives what the kept ids give up against a stream's.
 
 ## **Describing a pattern**
 

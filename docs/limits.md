@@ -368,10 +368,11 @@ whose occurrence takes white space its id does not spell; and a byte that well-f
 which the merge drops from its piece. A token marked `single_word`, which is matched by the characters beside it too, is
 refused already by `read_tokenizer_json()`. Bytes the call classes that are not well-formed UTF-8 are refused as
 `classes_of()` refuses them. Two tokens cut out that share an id are read apart by the text where neither spelling ends
-the other, as on o200k_harmony's two; a definition whose shared spellings end one another, which no vendor's has, is not
-refused, and its kept prefix is not defined. Ids that are not `encode()`'s of the text are not detected, which would
-cost the encoding the call saves: the result for them is meaningless, and an id the definition does not hold is read
-past its spellings, where `decode()` refuses it.
+the other, as on o200k_harmony's two; a definition where one ends the other, which no vendor's has, is refused, the
+message naming the two, since the text then does not tell which the id stands for. Ids that are not `encode()`'s of the
+text are not detected, which would cost the encoding the call saves, and the result for them is meaningless; an id the
+call reads that is neither an ordinary token nor a token cut out whose spelling the text holds there, as the ids of an
+encoder that allows other special tokens can hold, is refused, the message naming it.
 
 The call reads the spellings of the tokens cut out over the last bytes before the change, the bytes back from the change
 to the cut, a block of 256 bytes at a time, and the ids back from the text's end to the cut, and on to the last token
