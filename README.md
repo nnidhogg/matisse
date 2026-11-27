@@ -244,17 +244,18 @@ the contracts their headers and [docs/limits.md](docs/limits.md) state. It holds
 with its constructor, `symbols()` and `classes()`, `classes_of()`, `Segmenter` with its constructor and `boundaries()`,
 `split_verifier()` and `factorization_lexer()`; validate's `Inventory`, `default_width`, `Certified_window`,
 `Window_table`, `Report`, `validate()`, `render()`, `json()`, `Gaps`, `Anchors`, `Supply`, `supply()`, `supply_json()`,
-`supply_section()`, `Merge_window`, `validate_merges()`, `render_merges()` and `merges_json()`; encode's `Encoder` with
-its constructor, both `encode()`, `chunk_boundaries()`, `encode_parallel()`, `decode()`, `definition()` and `allowed()`,
-`Piece_cache` with its constructor, the bounds `piece_cache_capacity` and `longest_cached_piece`, and `Stream_encoder`
-with its constructor, `push()` and `finish()`; each tokenizer library's `pattern()`, `spelling()` and `specials()`, and
-qwen2's `spellings()`; lookup's `Tokenizer`, `tokenizers()` and `tokenizer()`; the `matisse-validate` command line with
-its JSON document, as munch puts `munch-audit` on its surface; and normalize's `nfc()` and `last_boundary()`, load's
-`Normalization` and `Definition::normalizer`, and encode's `Encoder::normalized()`. The class tables are pinned to
-Unicode 16.0.0, StarCoder's `char::is_numeric` to Unicode 17.0.0, that of the wheels of Hugging Face tokenizers 0.23.2
-and 0.23.3, and the normalization tables to Unicode 9.0.0, as [docs/limits.md](docs/limits.md) describes, and moving a
-pin can change the ids of a text that holds a code point whose class or normalization differs between the two versions,
-so a pin moves only in a major release.
+`supply_section()`, `Merge_window`, `validate_merges()`, `render_merges()` and `merges_json()`; encode's `Kept_prefix`,
+`Encoder` with its constructor, both `encode()`, `chunk_boundaries()`, `encode_parallel()`, `decode()`, `kept_prefix()`,
+`definition()` and `allowed()`, `Piece_cache` with its constructor, the bounds `piece_cache_capacity` and
+`longest_cached_piece`, and `Stream_encoder` with its constructor, `push()` and `finish()`; each tokenizer library's
+`pattern()`, `spelling()` and `specials()`, and qwen2's `spellings()`; lookup's `Tokenizer`, `Tokenizer::spellings`,
+`tokenizers()` and `tokenizer()`; the `matisse-validate` command line with its JSON document, as munch puts
+`munch-audit` on its surface; and normalize's `nfc()` and `last_boundary()`, load's `Normalization` and
+`Definition::normalizer`, and encode's `Encoder::normalized()`. The class tables are pinned to Unicode 16.0.0,
+StarCoder's `char::is_numeric` to Unicode 17.0.0, that of the wheels of Hugging Face tokenizers 0.23.2 and 0.23.3, and
+the normalization tables to Unicode 9.0.0, as [docs/limits.md](docs/limits.md) describes, and moving a pin can change
+the ids of a text that holds a code point whose class or normalization differs between the two versions, so a pin moves
+only in a major release.
 
 The classes the encoders are built from, `Merger`, `Backtracker`, `Join_table`, `Spelling_table`, `Short_pieces`,
 `Token_trie`, `Window_index`, `Verifier_table`, `Live_runs`, `Spelling_finder` and `Cut_finder`, and pretok's
