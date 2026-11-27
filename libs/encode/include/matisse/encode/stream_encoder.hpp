@@ -2,6 +2,7 @@
 #define MATISSE_LIBS_ENCODE_INCLUDE_MATISSE_ENCODE_STREAM_ENCODER_HPP
 
 #include <cstddef>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -126,6 +127,27 @@ private:
      *         them.
      */
     [[nodiscard]] std::size_t read_raw(std::string_view text, bool ended, std::vector<load::Token_id_t>& ids);
+
+    /**
+     * @brief Reads bytes as far as it can at the layer of the tokens cut out: every occurrence that no held spelling of
+     *        a pass's token can still begin at or before, nor an unmarked one inside it when the token is marked
+     *        `normalized`, is cut out with its id, and the bytes before it, or before the bytes held, are consumed.
+     * @tparam Consume The type of what consumes a stretch.
+     * @param text The bytes, the held ones first.
+     * @param found The occurrences of the passes' tokens in the bytes.
+     * @param passes The passes whose spellings are held.
+     * @param ended Whether the text ends after them, so that no spelling is held and no sequence can be completed.
+     * @param stripping Whether the held bytes begin with a token marked `rstrip` and the white space after it, read and
+     *        set.
+     * @param ids The ids closed so far, appended to.
+     * @param consume What consumes the bytes of a stretch from a byte before a limit, given the byte, the stretch's
+     *        end, the limit and whether the stretch ends there, and returns the number of bytes it took.
+     * @return The number of bytes read, the rest held.
+     */
+    template <typename Consume>
+    [[nodiscard]] std::size_t read_cuts(
+            std::string_view text, std::span<const Cut_finder::Occurrence> found, Cut_finder::Passes passes, bool ended,
+            bool& stripping, std::vector<load::Token_id_t>& ids, const Consume& consume);
 
     /**
      * @brief Normalizes bytes of a stretch before a limit whose NFC is final, all of them where the stretch ends and

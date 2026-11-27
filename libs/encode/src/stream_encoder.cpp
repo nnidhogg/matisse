@@ -382,15 +382,29 @@ std::vector<load::Token_id_t> Stream_encoder::push(const std::string_view bytes)
 
 std::size_t Stream_encoder::read_raw(const std::string_view text, const bool ended, std::vector<load::Token_id_t>& ids)
 {
+    const auto found{encoder_.cuts().pass_occurrences(text, false)};
+
+    const auto normalize_stretch{[&](const std::size_t from, const std::size_t stretch_end, const std::size_t limit,
+                                     const bool stretch_ended) {
+        return pass_on(text.substr(from, stretch_end - from), limit - from, stretch_ended, ids);
+    }};
+
+    return read_cuts(text, found, Cut_finder::Passes::unmarked, ended, raw_stripping_, ids, normalize_stretch);
+}
+
+template <typename Consume>
+std::size_t Stream_encoder::read_cuts(
+        const std::string_view text, const std::span<const Cut_finder::Occurrence> found,
+        const Cut_finder::Passes passes, const bool ended, bool& stripping, std::vector<load::Token_id_t>& ids,
+        const Consume& consume)
+{
     const auto& cuts{encoder_.cuts()};
 
     const auto tokens{cuts.tokens()};
 
-    const auto found{cuts.pass_occurrences(text, false)};
+    const auto normalizing{!encoder_.definition().normalizer.empty()};
 
     std::size_t from{0};
-
-    constexpr auto unmarked{Cut_finder::Passes::unmarked};
 
     for (const auto& [begin, end, token, at] : found)
     {
@@ -398,17 +412,27 @@ std::size_t Stream_encoder::read_raw(const std::string_view text, const bool end
 
         const auto spelling_end{at + spelling.size()};
 
-        // An occurrence is final once no prefix held of an unmarked spelling can still begin a token at or before it.
-        const auto held{ended ? std::nullopt : cuts.held_from(text, from, unmarked)};
+        // An occurrence is final once no prefix held can still begin a token at or before it, nor one without the mark
+        // an occurrence inside a marked one's spelling, which would be cut out before it.
+        const auto held{ended ? std::nullopt : cuts.held_from(text, from, passes)};
 
-        if (held && *held <= at)
+        const auto unmarked_alone{normalized && !ended && !normalizing};
+
+        const auto preempted{
+                unmarked_alone ? cuts.span_held_from(text, from, Cut_finder::Passes::unmarked) : std::nullopt};
+
+        const auto earlier{held && *held <= at};
+
+        const auto inside{preempted && *preempted < spelling_end};
+
+        if (earlier || inside)
         {
             break;
         }
 
-        std::ignore = pass_on(text.substr(from, begin - from), begin - from, true, ids);
+        std::ignore = consume(from, begin, begin, true);
 
-        if (!raw_stripping_)
+        if (!stripping)
         {
             flush(ids);
 
@@ -416,11 +440,11 @@ std::size_t Stream_encoder::read_raw(const std::string_view text, const bool end
         }
 
         // The white space the token takes on its right can go on, or a later occurrence can take some of it.
-        const auto later{ended ? std::nullopt : cuts.span_held_from(text, spelling_end, unmarked)};
+        const auto later{ended ? std::nullopt : cuts.span_held_from(text, spelling_end, passes)};
 
-        raw_stripping_ = rstrip && !ended && (end == complete_length(text) || (later && *later < end));
+        stripping = rstrip && !ended && (end == complete_length(text) || (later && *later < end));
 
-        if (raw_stripping_)
+        if (stripping)
         {
             return at;
         }
@@ -428,7 +452,8 @@ std::size_t Stream_encoder::read_raw(const std::string_view text, const bool end
         from = end;
     }
 
-    const auto span_held{ended ? std::nullopt : cuts.span_held_from(text, from, unmarked)};
+    // A later occurrence can begin at a held prefix, or before it at white space a token marked lstrip takes.
+    const auto span_held{ended ? std::nullopt : cuts.span_held_from(text, from, passes)};
 
     const auto next{std::ranges::find_if(
             found, [from](const Cut_finder::Occurrence& occurrence) { return occurrence.begin >= from; })};
@@ -437,7 +462,7 @@ std::size_t Stream_encoder::read_raw(const std::string_view text, const bool end
 
     const auto limit{span_held ? std::min(*span_held, stretch_end) : stretch_end};
 
-    return from + pass_on(text.substr(from, stretch_end - from), limit - from, ended, ids);
+    return from + consume(from, stretch_end, limit, ended);
 }
 
 std::size_t Stream_encoder::pass_on(
@@ -466,8 +491,6 @@ std::size_t Stream_encoder::read(const std::string_view text, const bool ended, 
 {
     const auto& cuts{encoder_.cuts()};
 
-    const auto tokens{cuts.tokens()};
-
     // Under a normalizer the text is normalized, the tokens without the mark cut out of it before, and the second pass
     // runs alone.
     const auto normalizing{!encoder_.definition().normalizer.empty()};
@@ -476,67 +499,14 @@ std::size_t Stream_encoder::read(const std::string_view text, const bool ended, 
 
     const auto found{normalizing ? cuts.pass_occurrences(text, true) : cuts.occurrences(text)};
 
-    std::size_t from{0};
+    const auto feed_stretch{
+            [&](const std::size_t from, const std::size_t, const std::size_t limit, const bool stretch_ended) {
+                const auto completes{stretch_ended || limit < text.size()};
 
-    for (const auto& [begin, end, token, at] : found)
-    {
-        const auto& [spelling, id, normalized, lstrip, rstrip]{tokens[token]};
+                return feed(text.substr(from, limit - from), completes, ids);
+            }};
 
-        const auto spelling_end{at + spelling.size()};
-
-        // An occurrence is final once no prefix held can still begin a token at or before it, nor one without the mark
-        // an occurrence inside a marked one's spelling, which would be cut out before it.
-        const auto held{ended ? std::nullopt : cuts.held_from(text, from, passes)};
-
-        const auto unmarked_alone{normalized && !ended && !normalizing};
-
-        const auto preempted{
-                unmarked_alone ? cuts.span_held_from(text, from, Cut_finder::Passes::unmarked) : std::nullopt};
-
-        const auto earlier{held && *held <= at};
-
-        const auto inside{preempted && *preempted < spelling_end};
-
-        if (earlier || inside)
-        {
-            break;
-        }
-
-        from += feed(text.substr(from, begin - from), true, ids);
-
-        if (!stripping_)
-        {
-            flush(ids);
-
-            ids.push_back(id);
-        }
-
-        // The white space the token takes on its right can go on, or a later occurrence can take some of it.
-        const auto later{ended ? std::nullopt : cuts.span_held_from(text, spelling_end, passes)};
-
-        stripping_ = rstrip && !ended && (end == complete_length(text) || (later && *later < end));
-
-        if (stripping_)
-        {
-            return at;
-        }
-
-        from = end;
-    }
-
-    // A later occurrence can begin at a held prefix, or before it at white space a token marked lstrip takes.
-    const auto span_held{ended ? std::nullopt : cuts.span_held_from(text, from, passes)};
-
-    const auto next{std::ranges::find_if(
-            found, [from](const Cut_finder::Occurrence& occurrence) { return occurrence.begin >= from; })};
-
-    const auto stretch_end{next == found.end() ? text.size() : next->begin};
-
-    const auto limit{span_held ? std::min(*span_held, stretch_end) : stretch_end};
-
-    const auto completes{ended || limit < text.size()};
-
-    return from + feed(text.substr(from, limit - from), completes, ids);
+    return read_cuts(text, found, passes, ended, stripping_, ids, feed_stretch);
 }
 
 std::size_t Stream_encoder::feed(const std::string_view bytes, const bool ended, std::vector<load::Token_id_t>& ids)
