@@ -10,10 +10,10 @@ the measured numbers.
 
 matisse reads the definition of a real tokenizer, decides where its output can be cut with certainty, and encodes text
 in parallel by cutting only there, with token ids byte-identical to the sequential encoding. It does this for GPT-2,
-cl100k_base, o200k_base, Llama 3, Tekken, Qwen2 and StarCoder, whose deployed pre-tokenizer patterns have exact
-verifiers. It is not a general tokenizer library. It trains nothing, applies no normalizer but NFC and the identity, and
-does not try to match Hugging Face's feature surface. Its product is exactness against the reference tokenizer, shown on
-pinned vocabularies and corpora.
+cl100k_base, o200k_base, Llama 3, Tekken, Qwen2, StarCoder and DeepSeek-V3, whose deployed pre-tokenizer patterns have
+exact verifiers. It is not a general tokenizer library. It trains nothing, applies no normalizer but NFC and the
+identity, and does not try to match Hugging Face's feature surface. Its product is exactness against the reference
+tokenizer, shown on pinned vocabularies and corpora.
 
 munch stays the decision library, with the verifier framework and the general constructions on abstract inputs, merge
 tables and vocabularies among them. matisse takes everything about specific real tokenizers, which is reading their
@@ -60,10 +60,10 @@ pretok holds the pre-tokenizer machinery over a pattern description: the classes
 the construction of a pattern's verifier. validate decides the certified windows and their right context and measures
 anchor supply. normalize applies NFC as Hugging Face applies it, which load needs to decide the overlap of two tokens a
 file marks `normalized` and encode to read a text under a normalizer. encode is the runtime. Beside them every tokenizer
-is a small library of its own, gpt2, cl100k, o200k, llama3, tekken, qwen2 and starcoder, holding its pattern
-description, the pattern's spelling, its generated class tables, the vendor's special tokens for a file that names none,
-and its tests, and lookup finds the tokenizer libraries by name, for `matisse-validate` and any caller choosing a
-tokenizer at run time.
+is a small library of its own, gpt2, cl100k, o200k, llama3, tekken, qwen2, starcoder and deepseek_v3, holding its
+pattern description, the pattern's spelling, its generated class tables, the vendor's special tokens for a file that
+names none, and its tests, and lookup finds the tokenizer libraries by name, for `matisse-validate` and any caller
+choosing a tokenizer at run time.
 
 Each library is a target `matisse_<name>` with the alias `matisse::<name>`, in namespace `matisse::<name>`, and the
 umbrella `matisse::matisse` links all of them, as `hopper::hopper` links hopper's. A consumer that encodes under one
@@ -103,6 +103,7 @@ matisse/
     tekken/     include/matisse/tekken/    src/  tests/
     qwen2/      include/matisse/qwen2/     src/  tests/
     starcoder/  include/matisse/starcoder/ src/  tests/
+    deepseek_v3/     include/matisse/deepseek_v3/ src/  tests/
     lookup/     include/matisse/lookup/    src/  tests/
   tools/
     CMakeLists.txt
@@ -153,11 +154,19 @@ s alone, and they are stated the same way, as are Tekken's, o200k's without the 
 Each class symbol is one ASCII byte, so a class string is a text over bytes and munch's verifier alphabet holds it. A
 class with an ASCII member is written by one of its members: a literal's class by the literal, the class of everything
 else by `!` and any other by its least member. In GPT-2's, cl100k's and Llama 3's alphabets a class string is therefore
-a text of the pattern again. A class with no ASCII member is written by the next of `#`, `$`, `%` and `&`, bytes of the
-class of everything else, in the order of the classes' least code points, which makes o200k's and Tekken's other
-letters, title case letters, modifier letters and marks `#`, `$`, `%` and `&`. Such a symbol is no member of its class,
-so an o200k class string is no text of its pattern, and the fixtures and the tests read one with each of those symbols
-replaced by its class's least code point, U+00AA, U+01C5, U+02B0 and U+0300.
+a text of the pattern again. A class with no ASCII member is written by a stand-in, the next printable byte from `#` up
+that writes no class, in the order of the classes' least code points, which makes o200k's and Tekken's other letters,
+title case letters, modifier letters and marks `#`, `$`, `%` and `&`, bytes of the class of everything else, and
+StarCoder's 13 numbers of Unicode 17.0.0 `#`. Such a symbol is no member of its class, so an o200k class string is no
+text of its pattern, and the fixtures and the tests read one with each stand-in replaced by its class's least code
+point, U+00AA, U+01C5, U+02B0 and U+0300. Where a set the pattern names holds `!`, as DeepSeek-V3's pattern names the
+ASCII punctuation, `!` writes that set's class, and the class of everything else, whose least member is U+0000, is
+written by a stand-in as well, taken in the same order, so that no NUL byte writes a class. DeepSeek-V3's everything
+else, other punctuation and symbols, other letters and marks, and its bracket's unassigned code points, letters and
+marks and punctuation and symbols are therefore `#`, `$`, `%`, `&`, `'` and `(`. These stand-ins are members of another
+class, the ASCII punctuation, which a class string never holds as themselves, since every member of a class is written
+by that class's symbol, and the fixtures and the tests read them as o200k's, by their classes' least code points, U+0000
+among them. In the other seven alphabets no set holds `!`, so their stand-ins are bytes of everything else, as above.
 
 An alternative is its language over the class symbols, a value of munch's regex nodes built with munch's combinators,
 and its gate as a string of class symbols: every symbol for an ungated alternative, the white space for `(?!\S)`, and
@@ -170,45 +179,53 @@ else.
 
 Each tokenizer library declares the same three functions in `matisse/<name>/tokenizer.hpp`. `pattern()` is the
 description of the pattern over its classes, 14 for GPT-2, 15 for StarCoder, 16 for cl100k, Llama 3 and Qwen2, 30 for
-o200k and 13 for Tekken. Each alternative is built with munch's combinators, below a comment quoting the alternative of
-`spelling()` it describes, from small documented pieces of the library's source, each one symbol of a set or literal the
-pattern names, such as `letter()` for `\p{L}` and `white_space()` for `\s`, or the contractions, so that what the
-alternatives share is written once. Its sets are copied from constants of the library's source, among them the Unicode
-tables generated into the library's src/class_ranges.inc. `spelling()` is the pattern as its vendor publishes it, or for
-StarCoder the one pattern its Digits and ByteLevel make, which no vendor spells, the regex the description describes,
-which `read_tokenizer_json()` recognizes a tokenizer.json's pre-tokenizer by, and qwen2 declares a fourth,
+o200k, 13 for Tekken and 12 for DeepSeek-V3. Each alternative is built with munch's combinators, below a comment quoting
+the alternative of `spelling()` it describes, or for DeepSeek-V3's the step or alternative of the vendor's chain it
+stands for, from small documented pieces of the library's source, each one symbol of a set or literal the pattern names,
+such as `letter()` for `\p{L}` and `white_space()` for `\s`, or the contractions, so that what the alternatives share is
+written once. Its sets are copied from constants of the library's source, among them the Unicode tables generated into
+the library's src/class_ranges.inc. `spelling()` is the pattern as its vendor publishes it, or for StarCoder the one
+pattern its Digits and ByteLevel make, which no vendor spells, the regex the description describes, which
+`read_tokenizer_json()` recognizes a tokenizer.json's pre-tokenizer by. For DeepSeek-V3, whose pre-tokenizer runs three
+Splits in sequence, `spelling()` is the vendor's chain as published: the Splits' regexes in order, each exactly as the
+tokenizer.json holds it, raw carriage return and line feed included, and a line feed between two steps, so that a user
+can hold it against the file. The one pattern the chain makes, which the section on reading a tokenizer.json gives,
+would need set differences against a bracket of code points to be spelled as one regex, and no vendor spells it, so it
+is the library's `pattern()` and held by its tests, and `spelling()` stays the vendor's. qwen2 declares a fourth,
 `spellings()`, every spelling of its pattern a tokenizer.json is read under, as the section on reading a tokenizer.json
 says. `specials()` is the vendor's special tokens of a rank file read under the pattern, which `read_tiktoken()` takes,
 quoted from tiktoken's openai_public.py for the OpenAI encodings (for cl100k_base `<|endoftext|>` 100257,
 `<|fim_prefix|>` 100258, `<|fim_middle|>` 100259, `<|fim_suffix|>` 100260 and `<|endofprompt|>` 100276) and from Meta's
-tokenizer.py for Llama 3's 256 special tokens, and none for Tekken, Qwen2 and StarCoder, under whose patterns no rank
-file is published. GPT-2's encoder.json and vocab.bpe are read by `read_gpt2()`, which needs nothing from the
-description, and a file format of its own would be a reader binding in the tokenizer's library beside `specials()`. The
-library's tests hold the description to the classes, segmentation and known-answer fixtures, each alternative's
-combinators to its spelling over the class symbols in munch's pattern syntax, both compiled to the same minimal DFA
-state for state, the pinned vocabulary to its digest, and the vendor's special tokens to their quoted values.
+tokenizer.py for Llama 3's 256 special tokens, and none for Tekken, Qwen2, StarCoder and DeepSeek-V3, under whose
+patterns no rank file is published. GPT-2's encoder.json and vocab.bpe are read by `read_gpt2()`, which needs nothing
+from the description, and a file format of its own would be a reader binding in the tokenizer's library beside
+`specials()`. The library's tests hold the description to the classes, segmentation and known-answer fixtures, each
+alternative's combinators to its spelling over the class symbols in munch's pattern syntax, both compiled to the same
+minimal DFA state for state, the pinned vocabulary to its digest, and the vendor's special tokens to their quoted
+values.
 
-`lookup::tokenizers()` lists every tokenizer library by name, gpt2, cl100k, o200k, llama3, tekken, qwen2 and starcoder,
-each with the spellings a tokenizer.json is read under, the one `spelling()` gives alone or qwen2's three, and
-`lookup::tokenizer()` finds one by its name. The list is one function naming the libraries explicitly, the simplest form
-that needs no registry. A library registering itself when it is loaded would rest on the order in which static objects
-are initialized and on the linker keeping an object nothing names, and munch's style has neither. The lookup links every
-tokenizer library, so a consumer of one tokenizer links that library alone and calls it directly.
+`lookup::tokenizers()` lists every tokenizer library by name, gpt2, cl100k, o200k, llama3, tekken, qwen2, starcoder and
+deepseek_v3, each with the spellings a tokenizer.json is read under, the one `spelling()` gives alone or qwen2's three,
+and `lookup::tokenizer()` finds one by its name. The list is one function naming the libraries explicitly, the simplest
+form that needs no registry. A library registering itself when it is loaded would rest on the order in which static
+objects are initialized and on the linker keeping an object nothing names, and munch's style has neither. The lookup
+links every tokenizer library, so a consumer of one tokenizer links that library alone and calls it directly.
 
 ### **Adding a tokenizer**
 
-A tokenizer is added as a new directory under libs/, as o200k, Llama 3, Tekken, Qwen2 and StarCoder were, and the stage
-libraries do not change, but for load where a tokenizer.json writes the pre-tokenizer in a form the reader does not yet
-recognize, as StarCoder's Digits and ByteLevel were. libs/o200k/ holds its CMakeLists.txt, `matisse/o200k/tokenizer.hpp`
-declaring `pattern()`, `spelling()` and `specials()`, src/tokenizer.cpp with the description, its alternatives built
-with munch's combinators below the vendor's alternatives they describe, src/class_ranges.inc generated by
-tools/unicode/generate_classes.py with the sets its pattern names, and its tests, which check the lines of its universe
-in the shared fixtures and hold each alternative's combinators to its spelling in munch's pattern syntax. Outside the
-directory it is named in five places: its `add_subdirectory()` in libs/CMakeLists.txt, its entry in `tokenizers()` with
-the link in libs/lookup/CMakeLists.txt, its alias and umbrella link in the top-level CMakeLists.txt, its target and
-include directory in the install rules, and its name in `matisse-validate`'s usage text. Its pattern must meet the
-conditions of the class theorem above, which the fixtures hold it to. `split_verifier()` refuses a pattern that is not
-total and names a shortest residual no alternative matches, which is where a wrong description shows first.
+A tokenizer is added as a new directory under libs/, as o200k, Llama 3, Tekken, Qwen2, StarCoder and DeepSeek-V3 were,
+and the stage libraries do not change, but for load where a tokenizer.json writes the pre-tokenizer in a form the reader
+does not yet recognize, as StarCoder's Digits and ByteLevel and DeepSeek-V3's Splits were. libs/o200k/ holds its
+CMakeLists.txt, `matisse/o200k/tokenizer.hpp` declaring `pattern()`, `spelling()` and `specials()`, src/tokenizer.cpp
+with the description, its alternatives built with munch's combinators below the vendor's alternatives they describe,
+src/class_ranges.inc generated by tools/unicode/generate_classes.py with the sets its pattern names, and its tests,
+which check the lines of its universe in the shared fixtures and hold each alternative's combinators to its spelling in
+munch's pattern syntax. Outside the directory it is named in five places: its `add_subdirectory()` in
+libs/CMakeLists.txt, its entry in `tokenizers()` with the link in libs/lookup/CMakeLists.txt, its alias and umbrella
+link in the top-level CMakeLists.txt, its target and include directory in the install rules, and its name in
+`matisse-validate`'s usage text. Its pattern must meet the conditions of the class theorem above, which the fixtures
+hold it to. `split_verifier()` refuses a pattern that is not total and names a shortest residual no alternative matches,
+which is where a wrong description shows first.
 
 ## **Classes, not code points**
 
@@ -220,12 +237,12 @@ symbols instead of the code points.
 `pretok::Class_table` holds the class symbol of every code point under an alphabet, built once from its sets: a table of
 the ASCII bytes, and a table of blocks of 256 code points with each distinct block kept once and every block's index
 among them. A code point's symbol is then two loads and an ASCII byte's one. GPT-2's and StarCoder's have 133 distinct
-blocks, cl100k's, Llama 3's and Qwen2's 134, 39 KB a table, and o200k's and Tekken's 141, 41 KB. `symbols()` returns a
-text's class string and `classes()` its classes, and `classes_of()` is `classes()` on a table built for the one text;
-the `Segmenter`, the encoder and `supply()` each build a table of their own. Malformed UTF-8 is refused with its byte
-offset, since the model is defined on code points and invalid text is outside it. The UTF-8 decoder is a small one of
-pretok's own, duplicated rather than shared. The tokenizer libraries' tests hold the table to the first set holding each
-of the 1,112,064 scalar values.
+blocks, cl100k's, Llama 3's and Qwen2's 134, 39 KB a table, o200k's and Tekken's 141, 41 KB, and DeepSeek-V3's 151, 43
+KB. `symbols()` returns a text's class string and `classes()` its classes, and `classes_of()` is `classes()` on a table
+built for the one text; the `Segmenter`, the encoder and `supply()` each build a table of their own. Malformed UTF-8 is
+refused with its byte offset, since the model is defined on code points and invalid text is outside it. The UTF-8
+decoder is a small one of pretok's own, duplicated rather than shared. The tokenizer libraries' tests hold the table to
+the first set holding each of the 1,112,064 scalar values.
 
 The Unicode tables are generated, not ported by hand. tools/unicode/generate_classes.py is munch's generator of the same
 name, duplicated and changed to emit the sets named on its command line, each a general category or a property of
@@ -240,6 +257,13 @@ wheels, rustc 1.98.0 and 1.99.0 for tokenizers 0.23.2 and 0.23.3, of Unicode 17.
 it leaves its class `#` the 13 code points 17.0.0 adds, which the Digits isolates and GPT-2's pattern reads as other.
 This follows munch-audit's precedent for logos, whose reader keeps tables of the Unicode version logos is locked to
 rather than the library's. munch's own tables are of Unicode 17.0.0 and have no L or N, and matisse does not use them.
+DeepSeek-V3's tables are L, M, N, P, S and White_Space. Its second Split names a bracket of code points, its kana and
+ideographs, U+3040 to U+30FF and U+4E00 to U+9FA5, whose code points its third Split reads by their categories, so the
+library keeps a second file, src/bracket_ranges.inc, of sets within the bracket, generated by the one more form a set
+takes on the command line, SET:RANGES, the set within the code point ranges given, and with its version constant named
+`bracket_unicode_version`: P, S and Cn within the bracket. Listed before the bracket itself, a literal, they leave the
+bracket's class its letters and marks. The sets of one file stay disjoint, as the generator requires, and the two files
+are read in the order the alphabet lists their sets.
 
 The tables are pinned to Unicode 16.0.0, the version of the tables tiktoken 0.14.0's regex engine carries, so that
 matisse classes every code point as tiktoken does, and the version of Python 3.14's unicodedata, which the Python
@@ -305,7 +329,7 @@ less of the text than its `run()` reads. The certificates are untouched, since t
 verifier over its windows and the segmentation they cut is the one `boundaries()` defines.
 
 The scanner does not rest on that argument alone. The tests hold the walk by `piece_end()` to the engine's segmentation
-on every class string of the segmentation fixture under each of the seven patterns and to `boundaries()` on 2,000 seeded
+on every class string of the segmentation fixture under each of the eight patterns and to `boundaries()` on 2,000 seeded
 random texts of several scripts under each, and every test and probe that holds `encode()` to the pieces of
 `boundaries()` merged with no cache, on the seeded random texts and on the corpora, holds the scanner with it. What a
 caller can see is when a text that is not UTF-8 is refused: `boundaries()` refuses it before it segments any of it, and
@@ -322,10 +346,10 @@ verifier, and never in the segmenter's loop.
 minimizes it and hands it to munch as a `Verifier` table over the class symbols, each marked with whether a piece ends
 after it. M accepts a marked class string exactly when its marking is the pattern's segmentation, so the marking the
 `Segmenter` produces is the one M accepts. The table munch's constructor makes of M has 21 states for GPT-2, 32 for
-cl100k, 46 for o200k, 33 for Llama 3 and for Tekken, 30 for Qwen2 and 19 for StarCoder, or 22, 33, 47, 34, 34, 31 and 20
-counting the dead state. As it builds Q, the construction decides that the pattern is total, every nonempty residual
-matched by some alternative, which is the verifier fixture's `covered` decision. It refuses a pattern that is not total,
-naming a shortest residual no alternative matches.
+cl100k, 46 for o200k, 33 for Llama 3 and for Tekken, 30 for Qwen2, 19 for StarCoder and 43 for DeepSeek-V3, or 22, 33,
+47, 34, 34, 31, 20 and 44 counting the dead state. As it builds Q, the construction decides that the pattern is total,
+every nonempty residual matched by some alternative, which is the verifier fixture's `covered` decision. It refuses a
+pattern that is not total, naming a shortest residual no alternative matches.
 
 `pretok::factorization_lexer()` compiles the gate-erased union U of the alternatives over the class symbols as a munch
 token set, each alternative's language one token ranked in the order of the pattern. Every piece the pattern commits is
@@ -375,7 +399,8 @@ five in 245 s and 2.9 GB. Width four adds to width three's factorization anchors
 twitter.json or wiki-zh, while the policy inventory gains 20,484 there, from 97.18 to 99.28 percent of the boundaries.
 o200k's tests, the corpus probe and the bench, which time the factorization inventory, therefore decide its report to
 width three, the width of its windows fixture. Tekken's 13 classes are fewer than cl100k's, Qwen2's are cl100k's and
-StarCoder's 15 are GPT-2's and one more, and their reports are decided at the default width, as GPT-2's is.
+StarCoder's 15 are GPT-2's and one more, DeepSeek-V3's 12 are fewer still, and their reports are decided at the default
+width, as GPT-2's is.
 
 Each table carries the right context its inventory needs, decided by munch's `right_context()` on the split verifier,
 with the shortest truncation at every context that fails. It is asked of the windows that hold no shorter certified
@@ -456,7 +481,7 @@ fits.
 
 `read_tokenizer_json(path, published)` reads a Hugging Face tokenizer.json with a BPE model. It takes a spelling of the
 pattern the file is read under, the one the tokenizer library's `spelling()` gives, or for Qwen2's pattern one of the
-three `qwen2::spellings()` lists, and recognizes the file's pre-tokenizer only by that exact spelling. Four
+three `qwen2::spellings()` lists, and recognizes the file's pre-tokenizer only by that exact spelling. Five
 pre-tokenizers are recognized, each with `add_prefix_space` false. A ByteLevel with its regex, `use_regex` true or
 absent, runs GPT-2's pattern as encoder.py spells it, so it is recognized under `gpt2::spelling()`. A Sequence of a
 Split on the published spelling followed by a ByteLevel without its regex runs that pattern, the Split isolated and not
@@ -472,11 +497,62 @@ recognized under the spelling `starcoder::spelling()` gives it, as a ByteLevel w
 GPT-2's. The equivalence rests on the description's `char::is_numeric` being the wheel's, which is of the Unicode
 version of the compiler that built it, 17.0.0 for the wheels of tokenizers 0.23.2 and 0.23.3, which rustc 1.98.0 and
 1.99.0 built: the class tables' numbers of 16.0.0 and a class of the 13 code points 17.0.0 adds, which GPT-2's pattern,
-under Oniguruma's tables of 16.0.0, reads as other, as [limits.md](limits.md) says of the Unicode version. The empty
-spelling reads a ByteLevel without its regex alone, which maps the bytes and splits nothing, for a merge table without a
-pre-tokenizer, which the next section certifies. A null pre-tokenizer is none of them, since Hugging Face's BPE then
-merges a text's characters and not its bytes: under GPT-2's vocabulary, whose space is the character `Ġ`, it drops every
-space.
+under Oniguruma's tables of 16.0.0, reads as other, as [limits.md](limits.md) says of the Unicode version.
+
+A Sequence of Splits run in sequence followed by a ByteLevel without its regex is recognized as DeepSeek-V3's, which
+DeepSeek-R1's files write too, when it is its three Splits, each isolated and not inverted on its vendor's regex
+verbatim, under `deepseek_v3::spelling()`, which holds the steps as the files do. Hugging Face's Sequence runs each step
+on every piece of the step before it as a whole input, so a lookahead or an anchor at a piece's end sees the end, and an
+isolated Split makes every match a piece and every stretch between two matches, before the first or after the last, a
+piece as well (pre_tokenizers/split.rs and sequence.rs). Each step is therefore an ordered gated pattern with one more
+rule, the stretch no alternative matches being a piece, and the chain is one ordered gated pattern over its classes,
+which the library's `pattern()` describes, over `\t` for the white space that is no literal, `\n` for the line feed and
+the carriage return, the space, `!` for the 32 ASCII punctuation and symbols of its third Split's first bracket, `A` for
+the ASCII letters, `%` and `$` for the other letters and marks and the other punctuation and symbols, `0` for the
+numbers, `'`, `(` and `&` for the letters and marks, the punctuation and symbols and the unassigned code points of its
+bracket of kana and ideographs, and `#` for everything else:
+
+| Alternative | Language          | Gate                                         | Describes                                                                   |
+| ----------: | ----------------- | -------------------------------------------- | --------------------------------------------------------------------------- |
+|           1 | `0{1,3}`          | every symbol                                 | `\p{N}{1,3}`, the first Split                                               |
+|           2 | `!A+`             | every symbol                                 | the third Split's first alternative                                         |
+|           3 | `[\t\x20#]?[A%]+` | every symbol                                 | `[^\r\n\p{L}\p{P}\p{S}]?[\p{L}\p{M}]+` outside the bracket, no number first |
+|           4 | `\x20?[!$]+\n*`   | every symbol                                 | ` ?[\p{P}\p{S}]+[\r\n]*` outside the bracket                                |
+|           5 | `[\t\n\x20]*\n+`  | every symbol                                 | `\s*[\r\n]+`                                                                |
+|           6 | `[\t\n\x20]+`     | `\t`, `\n`, the space, `&`, `'`, `(` and `0` | `\s+(?!\S)`, passing before a number and the bracket too                    |
+|           7 | `[\t\n\x20]+`     | every symbol                                 | `\s+`                                                                       |
+|           8 | `&?'+`            | every symbol                                 | the second alternative inside the bracket                                   |
+|           9 | `[(]+`            | every symbol                                 | the third alternative inside the bracket                                    |
+|          10 | `#+`              | every symbol but `A` and `%`                 | a stretch no alternative matches, outside the bracket                       |
+|          11 | `&+`              | every symbol but `'`                         | a stretch no alternative matches, inside the bracket                        |
+
+The first Split cuts every run of numbers into pieces of up to three from its left end, and no later step touches them:
+the bracket holds no number, and the only alternative of the third regex that admits one is the second, as its optional
+first code point, which then needs a letter or mark the piece does not hold. The second Split makes every run of the
+bracket a piece, so the text falls into zones, the number runs, the bracket's runs and the stretches between, and the
+third regex runs on each zone as a whole input. A zone's start is a boundary of the one pattern too, since no
+alternative reads across a change of zone, and alternative 1, listed first, commits at a number run's start what the
+first Split commits there. The lookahead `(?!\S)` passes at a zone's end as at the input's end, which adds the numbers
+and the bracket to its gate, as StarCoder's Digits adds the numbers to GPT-2's. The code points no alternative matches
+are those of `#` and `&` not followed by a letter or mark of their zone, where one followed by such a letter is the
+optional first code point of the second alternative, and a stretch of them is one piece, ending where the zone ends or a
+match begins: the longest run of `#` whose next symbol is no letter or mark outside the bracket, alternative 10 after
+alternative 3, and likewise alternative 11 after alternative 8.
+
+The segmentation of the chain is a regular marking of class strings, and the minimal automaton accepting it is the one
+pattern's verifier, so the two agree on every text. The pattern is total, which `split_verifier()` decides, reads code
+points only through its classes, and has no alternative that reads left of where it begins, so the class theorem's
+conditions hold as for the other patterns, with the fixtures holding each Split's regex to Oniguruma as they hold every
+published pattern. The reference the fixtures are written by runs the steps as Hugging Face does, each Split's regex on
+every piece of the step before it, and agrees with tokenizers 0.23.3's own pre-tokenizer of the two files. DeepSeek
+LLM's Sequence, five Splits and a Digits, is no ordered gated pattern over any class alphabet, which two texts of two
+and three code points show, as [limits.md](limits.md) gives them, and the reader refuses it as a chain no pattern
+matisse describes runs.
+
+The empty spelling reads a ByteLevel without its regex alone, which maps the bytes and splits nothing, for a merge table
+without a pre-tokenizer, which the next section certifies. A null pre-tokenizer is none of them, since Hugging Face's
+BPE then merges a text's characters and not its bytes: under GPT-2's vocabulary, whose space is the character `Ġ`, it
+drops every space.
 
 A spelling is the vendor's regex, and the description describes it under the vendor's engine, so a spelling is read only
 where Hugging Face's engine reads it as published. Oniguruma, the engine of Hugging Face's tokenizers, reads the
@@ -590,7 +666,9 @@ files, Qwen2.5's, Qwen3's and Hunyuan's among them, are read under `qwen2::spell
 cl100k_base's rank file read under Qwen2's pattern. StarCoder's files, StarCoder2's, Granite 3.0's, SmolLM's and
 SmolLM2's, are read under `starcoder::spelling()`, and starcoder's encoder tests run on GPT-2's encoder.json and
 vocab.bpe read under StarCoder's pattern; the Python reference the fixtures are written by composes the Digits and the
-ByteLevel as Hugging Face does, its Digits reading `char::is_numeric` at Unicode 17.0.0.
+ByteLevel as Hugging Face does, its Digits reading `char::is_numeric` at Unicode 17.0.0. DeepSeek-V3's and DeepSeek-R1's
+files are read under `deepseek_v3::spelling()`, and deepseek_v3's encoder tests run on cl100k_base's rank file read
+under DeepSeek-V3's pattern; the reference runs its Splits in sequence as Hugging Face does.
 
 StableLM 2's and Ling's files on the Hugging Face Hub spell Qwen2's pattern otherwise, and qwen2 lists both spellings
 beside its own. StableLM 2's writes each `\r` and `\n` of Qwen2's as the raw carriage return and line feed, which
@@ -1226,12 +1304,12 @@ describes.
 
 The parallel claim is tested on seeded texts under both inventories, at every chunk count from one to sixteen, at
 sixty-four and at every cut the rule takes, on a pattern of the tests' own and on GPT-2's, cl100k's, o200k's and Llama
-3's with their pinned vocabularies, Tekken's with o200k_base's, Qwen2's with cl100k_base's and StarCoder's with GPT-2's,
-special tokens allowed and not on the tests' pattern and on cl100k's, o200k's, Llama 3's, Tekken's, Qwen2's and
-StarCoder's. The tests hold `chunk_boundaries()` on the tests' pattern to brute force over every certified cut of the
-report, and a cut in white space, at the right-context counterexamples, to the right context each inventory decided. Its
-speed is what [benchmarks.md](benchmarks.md) measures, and nothing is claimed about the vendors' own implementations
-beyond the ids and the speeds measured there.
+3's with their pinned vocabularies, Tekken's with o200k_base's, Qwen2's and DeepSeek-V3's with cl100k_base's and
+StarCoder's with GPT-2's, special tokens allowed and not on the tests' pattern and on cl100k's, o200k's, Llama 3's,
+Tekken's, Qwen2's, StarCoder's and DeepSeek-V3's. The tests hold `chunk_boundaries()` on the tests' pattern to brute
+force over every certified cut of the report, and a cut in white space, at the right-context counterexamples, to the
+right context each inventory decided. Its speed is what [benchmarks.md](benchmarks.md) measures, and nothing is claimed
+about the vendors' own implementations beyond the ids and the speeds measured there.
 
 ## **Testing against the real tokenizers**
 
@@ -1281,35 +1359,38 @@ lines of its own universe and skip the rest. The fixtures, one per subject:
 
 - **Classes**: the Unicode version, the class numbering by symbol, the range count and SHA-256 of each set the tables
   hold, L, N and White_Space, for o200k and Tekken Lu, Ll, Lt, Lm, Lo and M in place of L, for StarCoder N at Unicode
-  17.0.0 besides, and the class of every code point on either side of a change of class.
+  17.0.0 besides, and for DeepSeek-V3 L, M, N, P, S and White_Space and the P, S and unassigned code points of its
+  bracket, and the class of every code point on either side of a change of class.
 - **Segmentation**: the engine's segmentation of every class string of lengths zero to four (41,371 strings for GPT-2,
   54,241 for StarCoder and 69,905 for cl100k, for Llama 3 and for Qwen2, the script's default length; to five, the gate
   check's own population, they would be 579,195, 813,616 and 1,118,481), of lengths zero to three for o200k, 27,931
-  strings, and of lengths zero to four for Tekken, 30,941 strings, 7.8 MB in all, against which the `Segmenter` is held,
-  and the boundaries of the three corpora's class projections as digests.
+  strings, and of lengths zero to four for Tekken and DeepSeek-V3, 30,941 and 22,621 strings, 8.4 MB in all, against
+  which the `Segmenter` is held, and the boundaries of the three corpora's class projections as digests.
 - **Verifier**: the table munch's constructor makes of the minimized M (trimmed, start first, breadth-first over the
   marked symbols ascending), the script applying the same renumbering, so the C++ construction must produce the
   identical table state for state; and the reference's decisions that M is functional and total and that the pattern
   covers every nonempty residual.
 - **Windows**: every certified window to width four under both certificates with its origin (18,357 and 32,218 for
   GPT-2, 30,576 and 58,580 for cl100k and for Llama 3, 14,713 and 26,327 for Tekken, 30,849 and 58,583 for Qwen2, 28,438
-  and 44,889 for StarCoder), and to width three for o200k (10,365 and 17,888), and every refused one by count. The
-  tokenizers' report tests decide theirs at the fixture's width to hold them to it, the default being five.
+  and 44,889 for StarCoder, 17,270 and 21,275 for DeepSeek-V3), and to width three for o200k (10,365 and 17,888), and
+  every refused one by count. The tokenizers' report tests decide theirs at the fixture's width to hold them to it, the
+  default being five.
 - **Right context**: the decided R of each inventory, and the counterexample of each failing R with its replay
   (`"\t\t!"` at cut two for R = 0, and `"\t !"`, `"\t\tA"` and, for o200k and Tekken, the tabs before the other letter
-  `#` at cut one for the policy inventory at R = 1).
+  `#` and for DeepSeek-V3 before `%`, at cut one for the policy inventory at R = 1).
 - **Known answers**: the ids of short strings under each reference, among them the published `"Hello world"`, 15496 995
   for GPT-2, and `"tiktoken is great!"`, 83 1609 5963 374 2294 0 for cl100k and 83 8251 2488 382 2212 0 for o200k, with
   three more of OpenAI's examples from its openai-cookbook's How_to_count_tokens_with_tiktoken.ipynb at db31449, and
   Meta's `"This is a test sentence."`, 2028 374 264 1296 11914 13 for Llama 3, from meta-llama/llama3's
-  llama/test_tokenizer.py at a0940f9, less the beginning and end of text ids it adds. Tekken's, Qwen2's and StarCoder's
-  universes hold none, since no vocabulary of any of them is pinned and the reference has no tokenizer of them.
+  llama/test_tokenizer.py at a0940f9, less the beginning and end of text ids it adds. Tekken's, Qwen2's, StarCoder's and
+  DeepSeek-V3's universes hold none, since no vocabulary of any of them is pinned and the reference has no tokenizer of
+  them.
 - **Vendors**: the fourteen corpora of [benchmarks.md](benchmarks.md) by file name, each with its bytes, the documents
   its NUL bytes separate and its SHA-256, held to the corpus directory's manifest, and under each tokenizer the count
   and digest of the ids tiktoken, Hugging Face tokenizers and the bpe crate gave on each corpus, its documents' ids
   concatenated, with the vendors that ran on it. They are read from the ids lines of the sessions the page's exactness
   table comes from, the vendors agreeing on every corpus and, on the three corpora of the test strategy, with the
-  reference. Tekken's, Qwen2's and StarCoder's universes hold none, as their known answers hold none.
+  reference. Tekken's, Qwen2's, StarCoder's and DeepSeek-V3's universes hold none, as their known answers hold none.
 
 Where a C++ answer and a fixture line disagree, the test fails with both, the fix goes into whichever side is wrong, and
 a fixture changes only by rerunning its script.
@@ -1465,8 +1546,9 @@ span radius of the report on the left ripple bounds the back-off inside one piec
 argument that joins the merge's radius with the pre-tokenizer's boundaries, which neither report makes. The kept prefix
 needs no such bound, since it reads its cut from the text.
 
-**Further tokenizers.** After GPT-2, cl100k, o200k, Llama 3, Tekken, Qwen2 and StarCoder, the recommendation is
-WordPiece through munch's `trie_chain()` with bert-vocab.txt, which brings BERT's normalizer, the first beside NFC.
+**Further tokenizers.** After GPT-2, cl100k, o200k, Llama 3, Tekken, Qwen2, StarCoder and DeepSeek-V3, the
+recommendation is WordPiece through munch's `trie_chain()` with bert-vocab.txt, which brings BERT's normalizer, the
+first beside NFC.
 
 **Python bindings.** The PyPI name matisse is taken, and the package is matisse-tokenizer, imported as
 `matisse_tokenizer`, which [python.md](python.md) describes: tiktoken's interface over the encoder, built from the

@@ -14,13 +14,13 @@
 
 `matisse` is a **C++23 library** that reads the definition of a **real tokenizer**, decides where its output can be
 **cut with certainty**, and **encodes text in parallel** by cutting only there, with token ids byte-identical to the
-sequential encoding. It does this for **GPT-2**, **cl100k_base**, **o200k_base**, **Llama 3**, **Tekken**, **Qwen2** and
-**StarCoder**, whose deployed pre-tokenizer patterns have exact verifiers. It is not a general tokenizer library: it
-trains nothing, applies no normalizer but NFC and the identity, and does not try to match Hugging Face's feature
-surface. Its product is exactness against the reference tokenizer, shown on pinned vocabularies and corpora and on every
-code point under the Unicode 16.0.0 tables it pins, the version tiktoken's regex engine reads: a text holding a code
-point whose class differs between Unicode versions can be segmented differently by an engine with tables of another
-version, as [docs/limits.md](docs/limits.md) describes.
+sequential encoding. It does this for **GPT-2**, **cl100k_base**, **o200k_base**, **Llama 3**, **Tekken**, **Qwen2**,
+**StarCoder** and **DeepSeek-V3**, whose deployed pre-tokenizer patterns have exact verifiers. It is not a general
+tokenizer library: it trains nothing, applies no normalizer but NFC and the identity, and does not try to match Hugging
+Face's feature surface. Its product is exactness against the reference tokenizer, shown on pinned vocabularies and
+corpora and on every code point under the Unicode 16.0.0 tables it pins, the version tiktoken's regex engine reads: a
+text holding a code point whose class differs between Unicode versions can be segmented differently by an engine with
+tables of another version, as [docs/limits.md](docs/limits.md) describes.
 
 matisse is built on **[`munch`](https://github.com/nnidhogg/munch)**, and the two divide the work by one test: whether a
 piece would make sense if no LLM existed. munch keeps the general constructions, the verifier framework and the
@@ -32,11 +32,11 @@ tables, and the runtime with its token ids, normalizers and special-token cuts.
 
 The version is 2.0.0, and matisse depends on munch 3.2.0, the release its submodule is pinned to. It loads GPT-2's
 encoder.json and vocab.bpe, tiktoken rank files and Hugging Face tokenizer.json files, and it encodes text under GPT-2,
-cl100k_base, o200k_base, Llama 3, Tekken, Qwen2 and StarCoder sequentially, in parallel at certified cuts and as a
-stream, with the vendors' special tokens cut out where they are allowed and a tokenizer.json's other added tokens cut
-out always, keeps the ids that every change of a text from a byte on leaves in place, and decodes ids back to bytes;
-validate decides each pattern's certified windows and those of a byte-level merge table without a pre-tokenizer, and
-`matisse-validate` reports them for a rank file or a tokenizer.json. The ids are held to the vendors' on pinned
+cl100k_base, o200k_base, Llama 3, Tekken, Qwen2, StarCoder and DeepSeek-V3 sequentially, in parallel at certified cuts
+and as a stream, with the vendors' special tokens cut out where they are allowed and a tokenizer.json's other added
+tokens cut out always, keeps the ids that every change of a text from a byte on leaves in place, and decodes ids back to
+bytes; validate decides each pattern's certified windows and those of a byte-level merge table without a pre-tokenizer,
+and `matisse-validate` reports them for a rank file or a tokenizer.json. The ids are held to the vendors' on pinned
 vocabularies, fixtures and corpora, with the classes of code points pinned to Unicode 16.0.0, tiktoken's version. How
 the libraries fit together and the decisions behind them are in [docs/design.md](docs/design.md), how each is called is
 in [docs/usage.md](docs/usage.md), and what every call guarantees is in [docs/limits.md](docs/limits.md).
@@ -79,6 +79,9 @@ matisse::encode` for cl100k:
   GPT-2's ByteLevel, as one pattern over GPT-2's classes and a class of the numbers of Unicode 17.0.0 that 16.0.0 lacks,
   under which load reads StarCoder2's, Granite 3.0's, SmolLM's and SmolLM2's tokenizer.json files; it supplies no
   special tokens either.
+- **deepseek_v3** describes DeepSeek-V3's pre-tokenizer, three Splits run in sequence, as one pattern over its 12
+  classes, under which load reads DeepSeek-V3's and DeepSeek-R1's tokenizer.json files; it supplies no special tokens
+  either.
 
 The **lookup** library finds the tokenizer libraries by name, for the command line and any choice made at run time.
 
@@ -271,9 +274,9 @@ contracts.
 
 **Targets and headers.** The surface includes how a consumer reaches it: the CMake targets `matisse::load`,
 `matisse::pretok`, `matisse::validate`, `matisse::encode`, `matisse::gpt2`, `matisse::cl100k`, `matisse::o200k`,
-`matisse::llama3`, `matisse::lookup`, `matisse::tekken`, `matisse::qwen2`, `matisse::starcoder` and
-`matisse::normalize`, with the umbrella `matisse::matisse` that links them all, the same names under `add_subdirectory`
-and in an installed package, and the include paths of the headers that declare the surface,
+`matisse::llama3`, `matisse::lookup`, `matisse::tekken`, `matisse::qwen2`, `matisse::starcoder`, `matisse::deepseek_v3`
+and `matisse::normalize`, with the umbrella `matisse::matisse` that links them all, the same names under
+`add_subdirectory` and in an installed package, and the include paths of the headers that declare the surface,
 `matisse/load/definition.hpp`, `matisse/pretok/pattern.hpp`, `classes.hpp`, `segmenter.hpp` and `verifier.hpp`,
 `matisse/validate/report.hpp`, `supply.hpp` and `merges.hpp`, `matisse/encode/encoder.hpp`, `piece_cache.hpp`,
 `stream_encoder.hpp` and `prefix_keeper.hpp`, each tokenizer's `matisse/<name>/tokenizer.hpp`,

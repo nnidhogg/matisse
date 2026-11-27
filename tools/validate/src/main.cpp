@@ -52,8 +52,8 @@ policy certificate. A tokenizer.json whose pre-tokenizer is a ByteLevel without 
 windows of its merge table are decided instead, on candidates drawn from --input.
 
   --tiktoken PATTERN    read FILE as a tiktoken rank file whose pre-tokenizer is PATTERN, gpt2, cl100k, o200k,
-                        llama3, tekken, qwen2 or starcoder, since the file names none; without it FILE is a
-                        tokenizer.json, read under the tokenizer whose pattern its pre-tokenizer runs
+                        llama3, tekken, qwen2, starcoder or deepseek_v3, since the file names none; without it FILE is
+                        a tokenizer.json, read under the tokenizer whose pattern its pre-tokenizer runs
   --windows N           the widest window decided, 2 to 5, 5 unless given; not read for a merge table
   --input FILE          measure each inventory's certified-anchor supply on this file: the anchors, per kibibyte, the
                         gaps between them, the share of the pre-token boundaries they reach and the longest piece; for

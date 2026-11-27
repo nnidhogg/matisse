@@ -139,20 +139,21 @@ ids = encoding.encode("Hello, world!<|eot_id|>", allowed_special="all")
 ```
 
 `load_tokenizer_json(path)` returns an `Encoding` read from a Hugging Face tokenizer.json by matisse's
-`read_tokenizer_json()`, under the one of the seven patterns among whose spellings is the one the file's pre-tokenizer
+`read_tokenizer_json()`, under the one of the eight patterns among whose spellings is the one the file's pre-tokenizer
 runs, as `tokenizer_json_spelling()` finds it, and with the file's added special tokens as its special tokens. Each
 pattern is read under the spelling its library gives, and Qwen2's also under StableLM 2's and Ling's, which segment as
 it does, and the encoding's `_pat_str` is that spelling. The encoding is named by that pattern's encoding, gpt2,
 o200k_base or llama3, or by the pattern itself where no rank file is published under it, tekken for Mistral NeMo's files
-and those of the models built on its tokenizer, qwen2 for Qwen2.5's, Qwen3's, Hunyuan's, StableLM 2's and Ling's, and
+and those of the models built on its tokenizer, qwen2 for Qwen2.5's, Qwen3's, Hunyuan's, StableLM 2's and Ling's,
 starcoder for StarCoder2's, Granite 3.0's, SmolLM's and SmolLM2's, whose Digits and ByteLevel read as one pattern, and
-offers every call above. `get_encoding()` and `list_encoding_names()` do not know tekken, qwen2 or starcoder, since
-there is no file to fetch, and the report of their patterns is decided when a file is read, to width five. The cl100k
-conversions on the Hugging Face Hub, Xenova/gpt-4 among them, carry cl100k's pattern as tiktoken shipped it before its
-possessive rewrite, which is Llama 3's, so they read as llama3 with cl100k's vocabulary and special tokens, and on the
-corpora of the test strategy their ids are Hugging Face's, which are tiktoken's cl100k_base ids there. No file reads as
-cl100k_base, since Hugging Face's engine reads cl100k_base's published `\p{N}{1,3}+` as the interval repeated and so
-segments otherwise than tiktoken.
+deepseek_v3 for DeepSeek-V3's and DeepSeek-R1's, whose three Splits read as one pattern, and offers every call above.
+`get_encoding()` and `list_encoding_names()` do not know tekken, qwen2, starcoder or deepseek_v3, since there is no file
+to fetch, and the report of their patterns is decided when a file is read, to width five. The cl100k conversions on the
+Hugging Face Hub, Xenova/gpt-4 among them, carry cl100k's pattern as tiktoken shipped it before its possessive rewrite,
+which is Llama 3's, so they read as llama3 with cl100k's vocabulary and special tokens, and on the corpora of the test
+strategy their ids are Hugging Face's, which are tiktoken's cl100k_base ids there. No file reads as cl100k_base, since
+Hugging Face's engine reads cl100k_base's published `\p{N}{1,3}+` as the interval repeated and so segments otherwise
+than tiktoken.
 
 Its ids are those Hugging Face tokenizers gives the file with `add_special_tokens=False`: a special token is cut out
 where it is allowed, as Hugging Face cuts its added tokens, those the file marks `normalized` out of the stretches the
@@ -231,7 +232,7 @@ are the places where matisse-tokenizer does something else:
 - **tokenizer.json.** `load_tokenizer_json()` refuses with `ValueError`, with matisse's loader's message, which names
   the member of the file by its path from the root and what it holds, whatever the loader refuses: a model other than
   BPE, a normalizer other than NFC alone or in a Sequence, truncation or padding, a pre-tokenizer whose pattern is none
-  of the seven, a post-processor that adds tokens otherwise than under `add_special_tokens` or whose template does not
+  of the eight, a post-processor that adds tokens otherwise than under `add_special_tokens` or whose template does not
   hold a single text once, an added token that stands at another id than the one Hugging Face gives it or that is not
   special and overlaps a special token of its pass, a vocabulary entry at an added token's id that spells other bytes,
   and ordinary ids that are not dense from zero but for holes, among the others
@@ -696,10 +697,11 @@ without them.
   and rstrip under a RobertaProcessing, streamed in two parts at every place; the refusal of an added token that
   overlaps a special token of its pass; and a file under Tekken's and one under Qwen2's pattern, read as tekken and
   qwen2, which `get_encoding()` does not know, and one under each of StableLM 2's and Ling's spellings of Qwen2's, read
-  as qwen2, and one under StarCoder's Digits and ByteLevel, read as starcoder; a byte the vocabulary lacks, dropped from
-  its piece by every call and a stream pushed in two parts at every place; and a file under an NFC normalizer, each
-  stretch the tokens without the mark leave normalized apart by every call and a stream pushed in two parts at every
-  place, and the refusal of a special token marked normalized under it.
+  as qwen2, one under StarCoder's Digits and ByteLevel, read as starcoder, and one under DeepSeek-V3's Splits, read as
+  deepseek_v3; a byte the vocabulary lacks, dropped from its piece by every call and a stream pushed in two parts at
+  every place; and a file under an NFC normalizer, each stretch the tokens without the mark leave normalized apart by
+  every call and a stream pushed in two parts at every place, and the refusal of a special token marked normalized under
+  it.
 - **test_merges.py** holds `validate_merges()` to Hugging Face tokenizers: on six written tables over three letters at
   every window of up to three bytes, each verdict to the covering tokens Hugging Face gives every string up to the
   length past which no refutation is needed and each refutation to Hugging Face's tokens of it, and on GPT-2's pinned

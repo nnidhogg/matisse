@@ -76,3 +76,4 @@ ids prompts.txt 5142480 2fc5ecf962ed0d2cc229aa7948c14a58427e270505fe018561ffc43f
 universe tekken
 universe qwen2
 universe starcoder
+universe deepseek_v3

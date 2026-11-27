@@ -5,7 +5,9 @@ each set the tokenizer's pattern names.
 Each set is named on the command line as TABLE=SET: TABLE is the name of the array in the output, and SET is a general
 category of one letter, the union of its subcategories, such as L for Lu, Ll, Lt, Lm and Lo, a general category of two
 letters, such as Lu, or a property of PropList.txt, such as White_Space, which is what the regex crate and Python's
-regex module read \\s as. Reads PropList.txt and extracted/DerivedGeneralCategory.txt, published at
+regex module read \\s as, and SET:RANGES is such a set within the code point ranges RANGES, each FIRST..LAST in hex
+and the ranges separated by commas, such as P:3040..30FF,4E00..9FA5, for the class of a set inside a pattern's bracket
+of code points. Reads PropList.txt and extracted/DerivedGeneralCategory.txt, published at
 https://www.unicode.org/Public/<version>/ucd/, and emits one table file for the database it is given, the tables in the
 order named. The pattern reads each set as itself, and a code point is classed by the first set holding it, so a code
 point in two of them would be read as in the first alone: the sets named must be disjoint, and a database where two of
@@ -37,11 +39,24 @@ whose version constant is named numeric_unicode_version:
     tools/unicode/generate_classes.py --version 17.0.0 --version-constant numeric_unicode_version PropList.txt \\
         DerivedGeneralCategory.txt libs/starcoder/src/numeric_ranges.inc numeric_ranges=N
 
+DeepSeek-V3's Splits name \\p{L}, \\p{M}, \\p{N}, \\p{P}, \\p{S} and \\s, and its bracket of kana and ideographs, U+3040
+to U+30FF and U+4E00 to U+9FA5, holds letters and marks, punctuation, symbols and unassigned code points, so
+libs/deepseek_v3 keeps a second table file beside its class tables, of those sets within the bracket, whose version
+constant is named bracket_unicode_version:
+
+    tools/unicode/generate_classes.py --version 16.0.0 PropList.txt DerivedGeneralCategory.txt \\
+        libs/deepseek_v3/src/class_ranges.inc letter_ranges=L mark_ranges=M number_ranges=N \\
+        punctuation_ranges=P symbol_ranges=S white_space_ranges=White_Space
+    tools/unicode/generate_classes.py --version 16.0.0 --version-constant bracket_unicode_version PropList.txt \\
+        DerivedGeneralCategory.txt libs/deepseek_v3/src/bracket_ranges.inc \\
+        bracket_punctuation_ranges=P:3040..30FF,4E00..9FA5 bracket_symbol_ranges=S:3040..30FF,4E00..9FA5 \\
+        bracket_unassigned_ranges=Cn:3040..30FF,4E00..9FA5
+
 Pass --version to require the database to be a given version, and --version-constant to name the version constant
 otherwise than class_unicode_version.
 
 Usage: tools/unicode/generate_classes.py [--version X.Y.Z] [--version-constant NAME] <PropList.txt>
-       <DerivedGeneralCategory.txt> <output.inc> TABLE=SET...
+       <DerivedGeneralCategory.txt> <output.inc> TABLE=SET[:RANGES]...
 """
 
 import hashlib
@@ -104,22 +119,64 @@ def version_of(lines: list[str], stem: str) -> str:
     return match.group(1)
 
 
-def table_of(argument: str, props: list[str], categories: list[str]) -> tuple[str, str, list[tuple[int, int]]]:
-    """Reads one TABLE=SET argument: the table's name, the set's name and the set's ranges, merged. A set named by one
-    capital letter is the union of the general categories that letter begins, a set named by a capital and a small
-    letter is that general category, and a set of any other name is a property of PropList.txt."""
-    table, separator, name = argument.partition("=")
+def within(ranges: list[tuple[int, int]], bounds: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """Returns the parts of merged ranges that lie within merged bounds, merged."""
+    parts = []
 
-    if not separator or not table or not name:
+    for first, last in ranges:
+        for low, high in bounds:
+            if max(first, low) <= min(last, high):
+                parts.append((max(first, low), min(last, high)))
+
+    if not parts:
+        raise ValueError("no code point of the set lies within the ranges given")
+
+    return merge(parts)
+
+
+def bounds_of(text: str) -> list[tuple[int, int]]:
+    """Reads the ranges of a SET:RANGES argument, each FIRST..LAST in hex, separated by commas, merged."""
+    bounds = []
+
+    for part in text.split(","):
+        match = re.fullmatch(r"([0-9A-F]+)\.\.([0-9A-F]+)", part)
+
+        if not match:
+            sys.exit(__doc__)
+
+        first, last = int(match.group(1), 16), int(match.group(2), 16)
+
+        if not first <= last <= 0x10FFFF:
+            raise ValueError(f"invalid range {first:X}..{last:X}")
+
+        bounds.append((first, last))
+
+    return merge(bounds)
+
+
+def table_of(argument: str, props: list[str], categories: list[str]) -> tuple[str, str, list[tuple[int, int]]]:
+    """Reads one TABLE=SET or TABLE=SET:RANGES argument: the table's name, the set's name and the set's ranges, merged,
+    within the ranges given where they are. A set named by one capital letter is the union of the general categories
+    that letter begins, a set named by a capital and a small letter is that general category, and a set of any other
+    name is a property of PropList.txt."""
+    table, separator, named = argument.partition("=")
+
+    name, colon, bounds = named.partition(":")
+
+    if not separator or not table or not name or colon and not bounds:
         sys.exit(__doc__)
 
     if re.fullmatch(r"[A-Z]", name):
-        return table, name, merge(parse_ranges(categories, name + "[a-z]"))
+        ranges = merge(parse_ranges(categories, name + "[a-z]"))
+    elif re.fullmatch(r"[A-Z][a-z]", name):
+        ranges = merge(parse_ranges(categories, name))
+    else:
+        ranges = merge(parse_ranges(props, name))
 
-    if re.fullmatch(r"[A-Z][a-z]", name):
-        return table, name, merge(parse_ranges(categories, name))
+    if not colon:
+        return table, name, ranges
 
-    return table, name, merge(parse_ranges(props, name))
+    return table, named, within(ranges, bounds_of(bounds))
 
 
 def main() -> None:

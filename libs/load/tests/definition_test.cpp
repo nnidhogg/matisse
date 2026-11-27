@@ -40,6 +40,29 @@ constexpr std::string_view digits_byte_level{R"({"type": "Sequence", "pretokeniz
         {"type": "ByteLevel", "add_prefix_space": false, "trim_offsets": true, "use_regex": true}]})"};
 
 /**
+ * @brief DeepSeek-V3's three Splits as deepseek_v3::spelling() spells them, each regex as its file holds it, a line
+ *        feed between two of them.
+ */
+constexpr std::string_view deepseek_v3_spelling{
+        "\\p{N}{1,3}\n"
+        "[\u4E00-\u9FA5\u3040-\u309F\u30A0-\u30FF]+\n"
+        R"([!"#$%&'()*+,\-./:;<=>?@\[\\\]^_`{|}~][A-Za-z]+|)"
+        "[^\r\n\\p{L}\\p{P}\\p{S}]?[\\p{L}\\p{M}]+| ?[\\p{P}\\p{S}]+[\r\n]*|\\s*[\r\n]+|\\s+(?!\\S)|\\s+"};
+
+/**
+ * @brief DeepSeek-V3's pre-tokenizer as its tokenizer.json files write it, three Splits followed by a ByteLevel without
+ *        its regex.
+ */
+constexpr std::string_view deepseek_v3_splits{R"({"type": "Sequence", "pretokenizers": [
+        {"type": "Split", "pattern": {"Regex": "\\p{N}{1,3}"}, "behavior": "Isolated", "invert": false},
+        {"type": "Split", "pattern": {"Regex": "[\u4e00-\u9fa5\u3040-\u309f\u30a0-\u30ff]+"}, "behavior": "Isolated",
+         "invert": false},
+        {"type": "Split", "pattern": {"Regex":
+         "[!\"#$%&'()*+,\\-./:;<=>?@\\[\\\\\\]^_`{|}~][A-Za-z]+|[^\r\n\\p{L}\\p{P}\\p{S}]?[\\p{L}\\p{M}]+| ?[\\p{P}\\p{S}]+[\r\n]*|\\s*[\r\n]+|\\s+(?!\\S)|\\s+"},
+         "behavior": "Isolated", "invert": false},
+        {"type": "ByteLevel", "add_prefix_space": false, "trim_offsets": true, "use_regex": false}]})"};
+
+/**
  * @brief A pattern's spelling for the Split pre-tokenizers of the tests.
  */
 constexpr std::string_view split_spelling{R"(\p{L}+|\p{N}{1,3}|\s+(?!\S)|\s+|[^\s\p{L}\p{N}]+)"};
@@ -785,6 +808,23 @@ TEST(Definition_test, Read_tokenizer_json_reads_a_digits_and_a_byte_level_with_i
     EXPECT_EQ(tokenizer_json_spelling(path), starcoder_spelling);
 }
 
+TEST(Definition_test, Read_tokenizer_json_reads_deepseek_v3_s_splits_under_its_spelling)
+{
+    Tokenizer_json_parts parts{};
+
+    parts.pre_tokenizer = deepseek_v3_splits;
+
+    const auto path{written("tokenizer.json", text_of(parts))};
+
+    const auto [merge_rule, whole_piece_lookup, spellings, merges, specials, added, normalizer]{
+            read_tokenizer_json(path, deepseek_v3_spelling)};
+
+    EXPECT_EQ(spellings.size(), 7U);
+    ASSERT_EQ(specials.size(), 1U);
+    EXPECT_EQ(specials[0].spelling, "<|end|>");
+    EXPECT_EQ(tokenizer_json_spelling(path), deepseek_v3_spelling);
+}
+
 TEST(Definition_test, Read_tokenizer_json_reads_a_byte_level_without_its_regex_alone_under_the_empty_spelling)
 {
     Tokenizer_json_parts parts{};
@@ -1095,6 +1135,13 @@ TEST(Definition_test, Read_tokenizer_json_refuses_a_pre_tokenizer_the_published_
     const auto digits_under_split{tokenizer_json_refusal(text_of(digits), split_spelling)};
     const auto split_under_digits{tokenizer_json_refusal(text_of(split), starcoder_spelling)};
 
+    Tokenizer_json_parts deepseek_v3{};
+
+    deepseek_v3.pre_tokenizer = deepseek_v3_splits;
+
+    const auto splits_under_split{tokenizer_json_refusal(text_of(deepseek_v3), split_spelling)};
+    const auto split_under_splits{tokenizer_json_refusal(text_of(split), deepseek_v3_spelling)};
+
     EXPECT_TRUE(byte_level.contains("pre_tokenizer of")) << byte_level;
     EXPECT_TRUE(
             byte_level.contains("is a ByteLevel with its regex, GPT-2's pattern, where the reader takes a Split on"))
@@ -1112,6 +1159,14 @@ TEST(Definition_test, Read_tokenizer_json_refuses_a_pre_tokenizer_the_published_
     EXPECT_TRUE(split_under_digits.contains(
             "where the reader takes a Digits of single digits followed by a ByteLevel with its regex, or a Split on"))
             << split_under_digits;
+    EXPECT_TRUE(
+            splits_under_split.contains("is DeepSeek-V3's three Splits followed by a ByteLevel without its regex, "
+                                        "where the reader takes a Split on"))
+            << splits_under_split;
+    EXPECT_TRUE(
+            split_under_splits.contains("where the reader takes DeepSeek-V3's three Splits followed by a ByteLevel "
+                                        "without its regex, or a Split on"))
+            << split_under_splits;
 }
 
 TEST(Definition_test, Read_tokenizer_json_refuses_every_other_pre_tokenizer_naming_the_member_and_what_it_holds)
@@ -1149,6 +1204,35 @@ TEST(Definition_test, Read_tokenizer_json_refuses_every_other_pre_tokenizer_nami
             {R"({"type": "Sequence", "pretokenizers": [{"type": "Digits", "individual_digits": true},
                  {"type": "Split", "pattern": {"Regex": "a"}, "behavior": "Isolated", "invert": false}]})",
              R"(pretokenizers[1] of {} is a "Split" object, where the reader takes a ByteLevel with its regex)"},
+            {R"({"type": "Sequence", "pretokenizers": [{"type": "Split", "pattern": {"Regex": "a"},
+                 "behavior": "Isolated", "invert": false}, {"type": "Split", "pattern": {"Regex": "b"},
+                 "behavior": "Isolated", "invert": false}, {"type": "ByteLevel", "add_prefix_space": false,
+                 "use_regex": false}]})",
+             "pre_tokenizer.pretokenizers of {} is an array of 3, Splits followed by a ByteLevel without its "
+             "regex whose steps no pattern matisse describes runs, where the reader takes DeepSeek-V3's three "
+             "Splits followed by a ByteLevel without its regex"},
+            {R"({"type": "Sequence", "pretokenizers": [{"type": "Split", "pattern": {"Regex": "a"},
+                 "behavior": "Isolated", "invert": false}, {"type": "WhitespaceSplit"}, {"type": "ByteLevel",
+                 "add_prefix_space": false, "use_regex": false}]})",
+             R"(pretokenizers[1] of {} is a "WhitespaceSplit" object, where the reader takes a Split)"},
+            {R"({"type": "Sequence", "pretokenizers": [{"type": "Split", "pattern": {"Regex": "a"},
+                 "behavior": "Removed", "invert": true}, {"type": "Digits", "individual_digits": true},
+                 {"type": "ByteLevel", "add_prefix_space": false, "use_regex": false}]})",
+             R"(pretokenizers[0] of {} is a Split with the behavior "Removed" and the invert true, where the reader )"
+             "takes a Split isolated and not inverted"},
+            {R"({"type": "Sequence", "pretokenizers": [{"type": "Split", "pattern": {"Regex": "a"},
+                 "behavior": "Isolated", "invert": false}, {"type": "Split", "pattern": {"String": "b"},
+                 "behavior": "Isolated", "invert": false}, {"type": "ByteLevel", "add_prefix_space": false,
+                 "use_regex": false}]})",
+             "pre_tokenizer.pretokenizers[1].pattern.Regex of {} is absent, where the reader takes a string"},
+            {R"({"type": "Sequence", "pretokenizers": [{"type": "Split", "pattern": {"Regex": "a"},
+                 "behavior": "Isolated", "invert": false}, {"type": "Split", "pattern": {"Regex": "b"},
+                 "behavior": "Isolated", "invert": false}, {"type": "ByteLevel", "add_prefix_space": false}]})",
+             "pre_tokenizer.pretokenizers[2].use_regex of {} is absent, where the reader takes false"},
+            {R"({"type": "Sequence", "pretokenizers": [{"type": "Split", "pattern": {"Regex": "a"},
+                 "behavior": "Isolated", "invert": false}, {"type": "Split", "pattern": {"Regex": "b"},
+                 "behavior": "Isolated", "invert": false}, {"type": "Digits", "individual_digits": true}]})",
+             R"(pretokenizers[2] of {} is a "Digits" object, where the reader takes a ByteLevel without its regex)"},
             {split_of("", "Isolated", "false"), R"(pattern.Regex of {} is "", where the reader takes a nonempty)"},
             {R"({"type": "Sequence", "pretokenizers": [{"type": "Split", "pattern": {"Regex": 5},
                  "behavior": "Isolated", "invert": false}, {"type": "ByteLevel", "add_prefix_space": false,

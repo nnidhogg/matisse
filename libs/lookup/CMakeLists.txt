@@ -31,6 +31,7 @@ target_link_libraries(${PROJECT_NAME}
         matisse_tekken
         matisse_qwen2
         matisse_starcoder
+        matisse_deepseek_v3
 )
 
 if (MATISSE_BUILD_TESTS)

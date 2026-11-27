@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "matisse/cl100k/tokenizer.hpp"
+#include "matisse/deepseek_v3/tokenizer.hpp"
 #include "matisse/gpt2/tokenizer.hpp"
 #include "matisse/llama3/tokenizer.hpp"
 #include "matisse/o200k/tokenizer.hpp"
@@ -52,7 +53,12 @@ std::vector<Tokenizer> tokenizers()
              .pattern = starcoder::pattern(),
              .specials = starcoder::specials(),
              .spelling = starcoder::spelling(),
-             .spellings = {starcoder::spelling()}}};
+             .spellings = {starcoder::spelling()}},
+            {.name = "deepseek_v3",
+             .pattern = deepseek_v3::pattern(),
+             .specials = deepseek_v3::specials(),
+             .spelling = deepseek_v3::spelling(),
+             .spellings = {deepseek_v3::spelling()}}};
 }
 
 std::optional<Tokenizer> tokenizer(const std::string_view name)

@@ -7,9 +7,9 @@ and one outside the byte map or whose key is empty a hole. Seeded small models a
 the tests and read through every call that encodes, a stream pushed in two parts at every place among them; the
 stretches between the tokens are held to the encoding of the same file without its added tokens. A file under Tekken's
 pattern, which no rank file is published under, reads as tekken, one under Qwen2's as qwen2, as do those under StableLM
-2's and Ling's spellings of it, and one under StarCoder's Digits and ByteLevel as starcoder, a byte a vocabulary lacks
-is dropped from its piece by every call, as Hugging Face's model drops it, and under an NFC normalizer each stretch the
-unmarked tokens leave is normalized alone."""
+2's and Ling's spellings of it, one under StarCoder's Digits and ByteLevel as starcoder, and one under DeepSeek-V3's
+Splits as deepseek_v3, a byte a vocabulary lacks is dropped from its piece by every call, as Hugging Face's model drops
+it, and under an NFC normalizer each stretch the unmarked tokens leave is normalized alone."""
 
 from __future__ import annotations
 
@@ -46,6 +46,25 @@ DIGITS_THEN_BYTE_LEVEL = {
 }
 """StarCoder's pre-tokenizer as the tokenizer.json of bigcode/starcoder2-3b writes it, a Digits of single digits
 followed by a ByteLevel with its regex."""
+
+BYTE_LEVEL = {"type": "ByteLevel", "add_prefix_space": False, "trim_offsets": True, "use_regex": False}
+"""A ByteLevel without its regex, as DeepSeek's files write it after their Splits."""
+
+DEEPSEEK_V3_SPLITS = {
+    "type": "Sequence",
+    "pretokenizers": [
+        {"type": "Split", "pattern": {"Regex": regex}, "behavior": "Isolated", "invert": False}
+        for regex in [
+            r"""\p{N}{1,3}""",
+            "[\u4e00-\u9fa5\u3040-\u309f\u30a0-\u30ff]+",
+            r"""[!"#$%&'()*+,\-./:;<=>?@\[\\\]^_`{|}~][A-Za-z]+|"""
+            "[^\r\n\\p{L}\\p{P}\\p{S}]?[\\p{L}\\p{M}]+| ?[\\p{P}\\p{S}]+[\r\n]*|\\s*[\r\n]+|\\s+(?!\\S)|\\s+",
+        ]
+    ]
+    + [BYTE_LEVEL],
+}
+"""DeepSeek-V3's pre-tokenizer as the tokenizer.json of deepseek-ai/DeepSeek-V3 writes it, three Splits followed by a
+ByteLevel without its regex."""
 
 PIECES = ["a", "b", "<", ">", " ", "é", "!", "\t", "\u3000"]
 """The characters added tokens are spelled with and texts drawn from: letters, marks, a code point of two bytes and
@@ -497,6 +516,7 @@ def test_tokens_marked_lstrip_and_rstrip_take_white_space_under_a_roberta_proces
         ("qwen2", split_on(STABLELM2_PATTERN)),
         ("qwen2", split_on(LING_PATTERN)),
         ("starcoder", DIGITS_THEN_BYTE_LEVEL),
+        ("deepseek_v3", DEEPSEEK_V3_SPLITS),
     ],
 )
 def test_a_file_under_a_pattern_without_a_rank_file_reads_by_its_name_which_get_encoding_does_not_know(
@@ -509,7 +529,8 @@ def test_a_file_under_a_pattern_without_a_rank_file_reads_by_its_name_which_get_
     path.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
     ours = matisse_tokenizer.load_tokenizer_json(path)
 
-    # Each pattern reads every number alone, where GPT-2's would take the space and both digits as one piece.
+    # Each pattern reads the space apart from the number, where GPT-2's would take the space and both digits as one
+    # piece.
     assert ours.name == name
     assert ours.encode("[INST]ab 12", allowed_special="all") == [len(vocab), vocab["ab"], ord(" "), ord("1"), ord("2")]
     assert name not in matisse_tokenizer.list_encoding_names()

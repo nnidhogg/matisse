@@ -2,11 +2,12 @@
 
 ## Unicode Character Database
 
-The letter, mark, number and white-space tables in each tokenizer library's `src/class_ranges.inc` under `libs/`, the
-number table in `libs/starcoder/src/numeric_ranges.inc` and the normalization tables in
-`libs/normalize/src/normalization_tables.inc` are generated from the Unicode Character Database, and
-`libs/normalize/tests/data/` holds three of its files, UnicodeData.txt, CompositionExclusions.txt and
-NormalizationTest.txt of version 9.0.0; all are used under the Unicode License v3. The complete notice follows.
+The letter, mark, number, punctuation, symbol and white-space tables in each tokenizer library's `src/class_ranges.inc`
+under `libs/`, the number table in `libs/starcoder/src/numeric_ranges.inc`, the tables of the sets within a bracket in
+`libs/deepseek_v3/src/bracket_ranges.inc` and the normalization tables in `libs/normalize/src/normalization_tables.inc`
+are generated from the Unicode Character Database, and `libs/normalize/tests/data/` holds three of its files,
+UnicodeData.txt, CompositionExclusions.txt and NormalizationTest.txt of version 9.0.0; all are used under the Unicode
+License v3. The complete notice follows.
 
     UNICODE LICENSE V3
     

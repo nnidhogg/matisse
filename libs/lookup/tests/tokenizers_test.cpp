@@ -16,8 +16,8 @@ TEST(Tokenizers_test, Every_tokenizer_is_listed_by_name_in_order)
     }
 
     EXPECT_EQ(
-            names,
-            (std::vector<std::string_view>{"gpt2", "cl100k", "o200k", "llama3", "tekken", "qwen2", "starcoder"}));
+            names, (std::vector<std::string_view>{
+                           "gpt2", "cl100k", "o200k", "llama3", "tekken", "qwen2", "starcoder", "deepseek_v3"}));
 }
 
 TEST(Tokenizers_test, A_name_finds_its_tokenizer_s_pattern_and_special_tokens)
@@ -29,6 +29,7 @@ TEST(Tokenizers_test, A_name_finds_its_tokenizer_s_pattern_and_special_tokens)
     const auto tekken{tokenizer("tekken")};
     const auto qwen2{tokenizer("qwen2")};
     const auto starcoder{tokenizer("starcoder")};
+    const auto deepseek_v3{tokenizer("deepseek_v3")};
 
     ASSERT_TRUE(gpt2);
     ASSERT_TRUE(cl100k);
@@ -37,6 +38,7 @@ TEST(Tokenizers_test, A_name_finds_its_tokenizer_s_pattern_and_special_tokens)
     ASSERT_TRUE(tekken);
     ASSERT_TRUE(qwen2);
     ASSERT_TRUE(starcoder);
+    ASSERT_TRUE(deepseek_v3);
     EXPECT_EQ(gpt2->pattern.alphabet.symbols, "\t !'0Adelmrstv");
     EXPECT_EQ(gpt2->specials.size(), 1U);
     EXPECT_EQ(cl100k->pattern.alphabet.symbols, "\t\n\r !'0Adelmrstv");
@@ -51,6 +53,8 @@ TEST(Tokenizers_test, A_name_finds_its_tokenizer_s_pattern_and_special_tokens)
     EXPECT_EQ(qwen2->specials.size(), 0U);
     EXPECT_EQ(starcoder->pattern.alphabet.symbols, "\t !#'0Adelmrstv");
     EXPECT_EQ(starcoder->specials.size(), 0U);
+    EXPECT_EQ(deepseek_v3->pattern.alphabet.symbols, "\t\n !#$%&'(0A");
+    EXPECT_EQ(deepseek_v3->specials.size(), 0U);
 }
 
 TEST(Tokenizers_test, Each_tokenizer_lists_its_spelling_first_and_qwen2_two_more)

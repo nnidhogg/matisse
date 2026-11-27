@@ -206,17 +206,19 @@ struct Definition
  *        pre-tokenizer recognized only by a spelling of the pattern the file is read under, as its tokenizer library
  *        gives it.
  *
- * Four pre-tokenizers are recognized, each with `add_prefix_space` false: a ByteLevel with its regex, which is GPT-2's
+ * Five pre-tokenizers are recognized, each with `add_prefix_space` false: a ByteLevel with its regex, which is GPT-2's
  * pattern as encoder.py spells it, when that is the published spelling; a Sequence of a Split on the published spelling
  * followed by a ByteLevel without its regex, the Split isolated and not inverted, or removed and inverted, which keeps
  * the same pieces of a total pattern, as every pattern matisse describes is; a Sequence of a Digits with
  * `individual_digits` followed by a ByteLevel with its regex, which runs GPT-2's pattern on each part the Digits
  * leaves, every number a part of its own, when the published spelling is the two as one pattern, as
- * starcoder::spelling() spells it; and for an empty spelling a ByteLevel without its regex alone, which splits nothing,
- * for a merge table read without a pattern. A null pre-tokenizer is none of them, since Hugging Face's BPE then merges
- * the text's characters and not its bytes. A Split on a spelling that holds an interval followed by a plus is refused,
- * since Oniguruma, Hugging Face's engine, reads `{1,3}+` as the interval repeated and not as possessive, so cl100k's
- * published pattern is read otherwise than it is published; the cl100k conversions on the Hugging Face Hub,
+ * starcoder::spelling() spells it; a Sequence of DeepSeek-V3's three Splits followed by a ByteLevel without its regex,
+ * each Split isolated and not inverted on its vendor's regex verbatim, when the published spelling is those steps as
+ * deepseek_v3::spelling() spells them; and for an empty spelling a ByteLevel without its regex alone, which splits
+ * nothing, for a merge table read without a pattern. A null pre-tokenizer is none of them, since Hugging Face's BPE
+ * then merges the text's characters and not its bytes. A Split on a spelling that holds an interval followed by a plus
+ * is refused, since Oniguruma, Hugging Face's engine, reads `{1,3}+` as the interval repeated and not as possessive, so
+ * cl100k's published pattern is read otherwise than it is published; the cl100k conversions on the Hugging Face Hub,
  * Xenova/gpt-4 among them, carry its spelling from before the possessive rewrite, which is Llama 3's pattern.
  *
  * The vocabulary's spellings and the merges' parts are read with GPT-2's byte map undone, as the ByteLevel
@@ -263,7 +265,7 @@ struct Definition
  * @throws std::runtime_error If the file cannot be read.
  * @throws std::invalid_argument If the file is not JSON, its model is not BPE or has dropout, a continuing-subword
  *         prefix, an end-of-word suffix or byte fallback, its normalizer is not null, NFC or a Sequence of them, its
- *         truncation or padding is not null, its pre-tokenizer is not one of the four under the published spelling or
+ *         truncation or padding is not null, its pre-tokenizer is not one of the five under the published spelling or
  *         its pattern holds an interval followed by a plus or is empty, its post-processor is not null, ByteLevel,
  *         RobertaProcessing, TemplateProcessing or a Sequence of them, or a TemplateProcessing's template of a single
  *         text does not hold the text once, an added token matches single words, has a `normalized`, `lstrip` or
@@ -281,12 +283,12 @@ struct Definition
  * @brief Returns the published spelling of the pattern a tokenizer.json's pre-tokenizer runs, as read_tokenizer_json()
  *        recognizes it, for a caller that finds the tokenizer library of a file by the file itself: GPT-2's for a
  *        ByteLevel with its regex, the Split's for a Split followed by a ByteLevel without its regex, StarCoder's one
- *        pattern for a Digits followed by a ByteLevel with its regex, and empty for a ByteLevel without its regex
- *        alone.
+ *        pattern for a Digits followed by a ByteLevel with its regex, DeepSeek-V3's steps as its library spells them
+ *        for its Splits followed by a ByteLevel without its regex, and empty for a ByteLevel without its regex alone.
  * @param path The path of tokenizer.json.
  * @return The spelling.
  * @throws std::runtime_error If the file cannot be read.
- * @throws std::invalid_argument If the file is not JSON, or its pre-tokenizer is none of the four or its pattern holds
+ * @throws std::invalid_argument If the file is not JSON, or its pre-tokenizer is none of the five or its pattern holds
  *         an interval followed by a plus; the message names the member of the file and what it holds.
  */
 [[nodiscard]] std::string tokenizer_json_spelling(const std::filesystem::path& path);
