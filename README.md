@@ -267,12 +267,13 @@ The classes the encoders are built from, `Merger`, `Backtracker`, `Join_table`, 
 `Token_trie`, `Window_index`, `Verifier_table`, `Live_runs`, `Spelling_finder`, `Cut_finder` and `Token_finder`, and
 pretok's `Piece_scanner` and `automata` kit, which builds the verifier, are installed only because every header of a
 library lives under include, as munch keeps none under src; they serve the pipeline and may change in minor releases. So
-may the four accessors through which an `Encoder` serves the streaming encoder, `merger()`, `cuts()`, `class_table()`
-and `token_finder()`, the `serves()`, `find()` and `store()` through which a `Piece_cache` serves the encoders, the
-`piece_end()` through which a `Segmenter` serves the encoder and the `classed()` through which a `Class_table` serves
-the scanner, validate's `json_string()` and `plural()`, which serve the renderings, and its `serialize()` and
-`deserialize()`, which serve the Python package. The corpus probe and the bench under `tools/probes` and the prose in
-`docs/` carry no compatibility promise, and performance numbers are measurements, not contracts.
+may the five accessors through which an `Encoder` serves the streaming encoder and the prefix keeper, `merger()`,
+`cuts()`, `windows()`, `class_table()` and `token_finder()`, the `serves()`, `find()` and `store()` through which a
+`Piece_cache` serves the encoders, the `piece_end()` through which a `Segmenter` serves the encoder and the `classed()`
+through which a `Class_table` serves the scanner, validate's `json_string()` and `plural()`, which serve the renderings,
+and its `serialize()` and `deserialize()`, which serve the Python package. The corpus probe and the bench under
+`tools/probes` and the prose in `docs/` carry no compatibility promise, and performance numbers are measurements, not
+contracts.
 
 **Targets and headers.** The surface includes how a consumer reaches it: the CMake targets `matisse::load`,
 `matisse::pretok`, `matisse::validate`, `matisse::encode`, `matisse::gpt2`, `matisse::cl100k`, `matisse::o200k`,

@@ -20,8 +20,8 @@
  * keeps of it followed by encode() of its bytes from the cut on, which is the kept prefix theorem of docs/design.md, on
  * the proposition of the report on pre-tokenizer certification that a certified cut is a pre-token boundary and the
  * report's lemma that a shared boundary fixes the pieces before it. The keeper decides once, when it is built, that the
- * encoder's definition meets the theorem's hypotheses, and reads the tokens cut out, the window table and the class
- * table that the encoder's accessors give.
+ * encoder's definition meets the theorem's hypotheses, and reads the merger, the tokens cut out, the window table and
+ * the class table that the encoder's accessors give.
  */
 namespace matisse::encode
 {
@@ -174,7 +174,7 @@ private:
             std::string_view text, std::span<const load::Token_id_t> ids, std::size_t cut) const;
 
     /**
-     * @brief The encoder, whose definition, tokens cut out, window table and class table the keeper reads.
+     * @brief The encoder, whose definition, merger, tokens cut out, window table and class table the keeper reads.
      */
     const Encoder& encoder_;
 };

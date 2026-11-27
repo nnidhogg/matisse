@@ -222,7 +222,7 @@ public:
     /**
      * @brief Returns the definition's whole-piece lookup and merge, which a stream merges its pieces by.
      *
-     * It serves the streaming encoder and is not part of matisse's stable surface.
+     * It serves the streaming encoder and the prefix keeper and is not part of matisse's stable surface.
      * @return The merger.
      */
     [[nodiscard]] const Merger& merger() const noexcept;
@@ -237,7 +237,7 @@ public:
      * @brief Returns the tokens cut out of a text, the allowed special tokens and the added ones, in their two passes,
      *        which a stream cuts by.
      *
-     * It serves the streaming encoder and is not part of matisse's stable surface.
+     * It serves the streaming encoder and the prefix keeper and is not part of matisse's stable surface.
      * @return The tokens' finder.
      */
     [[nodiscard]] const Cut_finder& cuts() const noexcept;
@@ -254,7 +254,7 @@ public:
     /**
      * @brief Returns the class table of the pattern's alphabet, which a stream classes its code points by.
      *
-     * It serves the streaming encoder and is not part of matisse's stable surface.
+     * It serves the streaming encoder and the prefix keeper and is not part of matisse's stable surface.
      * @return The class table.
      */
     [[nodiscard]] const pretok::Class_table& class_table() const noexcept;
