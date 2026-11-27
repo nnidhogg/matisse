@@ -668,6 +668,7 @@ class Encoding:
 
         Raises:
             KeyError: If no token is spelled so.
+            TypeError: If text_or_bytes is neither a string nor bytes.
         """
         if isinstance(text_or_bytes, str):
             text_or_bytes = text_or_bytes.encode("utf-8")
