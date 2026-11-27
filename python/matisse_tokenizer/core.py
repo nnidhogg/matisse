@@ -130,11 +130,10 @@ class Encoding:
     ) -> None:
         """Creates an encoding from ranks and special tokens, as tiktoken's Encoding is created.
 
-        The pattern must be one of the four matisse describes, spelled as tiktoken spells gpt2's, cl100k_base's and
-        o200k_base's and as Meta spells Llama 3's, since matisse encodes only under a pattern it has a verified
-        description of. The ranks are written to a rank file in rank order and read back by matisse's loader; when that
-        file is the pinned one byte for byte, the shipped report serves it, and otherwise the pattern's report is
-        decided here.
+        The constructor takes a pattern only when it is one of the four of the rank files, spelled exactly as tiktoken
+        spells gpt2's, cl100k_base's and o200k_base's and as Meta spells Llama 3's. The ranks are written to a rank file
+        in rank order and read back by matisse's loader; when that file is the pinned one byte for byte, the shipped
+        report serves it, and otherwise the pattern's report is decided here.
 
         Args:
             name: The encoding's name.
@@ -144,10 +143,10 @@ class Encoding:
             explicit_n_vocab: The number of tokens, checked against the ranks and the special tokens when given.
 
         Raises:
-            ValueError: If the pattern is not one matisse describes, if one special token's spelling begins another's,
-                if two special tokens share an id in any table but tiktoken's own of o200k_harmony, which is taken, or
-                if matisse's loader or encoder refuses the ranks, which must hold each of the 256 bytes as a token, or
-                the special tokens.
+            ValueError: If the pattern is not one of the four, if one special token's spelling begins another's, if two
+                special tokens share an id in any table but tiktoken's own of o200k_harmony, which is taken, or if
+                matisse's loader or encoder refuses the ranks, which must hold each of the 256 bytes as a token, or the
+                special tokens.
             TypeError: If a rank is not an integer, or a special token's spelling is not a string or its id not an
                 integer, as tiktoken's conversion refuses them.
             OverflowError: If a special token's id is negative or does not fit 32 bits, as tiktoken's conversion
@@ -159,8 +158,8 @@ class Encoding:
         known = [source for source in SOURCES.values() if source.pat_str == pat_str]
         if not known:
             raise ValueError(
-                "matisse encodes only under the patterns of gpt2, cl100k_base, o200k_base and llama3, spelled as "
-                "tiktoken and Meta publish them; this pattern has no description in matisse"
+                "the constructor takes only the patterns of gpt2, cl100k_base, o200k_base and llama3, spelled exactly "
+                "as tiktoken and Meta publish them"
             )
 
         special_tokens = {

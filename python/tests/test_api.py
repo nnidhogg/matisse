@@ -203,7 +203,7 @@ def test_the_constructor_from_ranks_takes_a_known_pattern_and_extends_its_specia
     assert pickle.loads(pickle.dumps(mine)).encode(text, allowed_special="all") == mine.encode(
         text, allowed_special="all"
     )
-    with pytest.raises(ValueError, match="no description in matisse"):
+    with pytest.raises(ValueError, match="takes only the patterns of gpt2"):
         matisse_tokenizer.Encoding("other", pat_str=r"\w+", mergeable_ranks={b"a": 0}, special_tokens={})
 
 
