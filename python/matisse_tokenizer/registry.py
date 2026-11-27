@@ -15,9 +15,8 @@ tekken, qwen2, starcoder, deepseek_v3 or deepseek_coder, named by its pattern al
 from __future__ import annotations
 
 import dataclasses
-import threading
-
 import os
+import threading
 
 from matisse_tokenizer import core, load
 
