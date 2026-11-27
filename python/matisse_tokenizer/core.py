@@ -544,14 +544,7 @@ class Encoding:
         allowed = self._arguments(text, allowed_special, disallowed_special, repaired=False)
         if chunks < 0:
             raise ValueError(f"chunks must not be negative, not {chunks}")
-        import numpy
-
-        stretches, specials = self._split(text, allowed)
-        parts = [self._encoder.encode_parallel_to_numpy(stretches[0], self._share(chunks, stretches[0], text))]
-        for special, stretch in zip(specials, stretches[1:]):
-            parts.append(numpy.array([special], dtype=numpy.uint32))
-            parts.append(self._encoder.encode_parallel_to_numpy(stretch, self._share(chunks, stretch, text)))
-        return parts[0] if len(parts) == 1 else _read_only(numpy.concatenate(parts))
+        return self._encode_parallel_array(text, allowed, chunks)
 
     def stream(self) -> Stream:
         """Returns a stream over the encoding, matisse's streaming encoder, which returns each id once it is final.
@@ -1257,6 +1250,30 @@ class Encoding:
             ids.append(special)
             ids += self._encoder.encode_parallel(stretch, self._share(chunks, stretch, text))
         return ids
+
+    def _encode_parallel_array(self, text: str, allowed: frozenset[str], chunks: int) -> npt.NDArray[np.uint32]:
+        """Returns the ids of a text with special tokens allowed, each stretch encoded in its share of the chunks, as a
+        NumPy array.
+
+        Args:
+            text: The text.
+            allowed: The spellings allowed.
+            chunks: The number of chunks aimed for over the whole text.
+
+        Returns:
+            The ids.
+
+        Raises:
+            UnicodeEncodeError: If the text holds a lone surrogate.
+        """
+        import numpy
+
+        stretches, specials = self._split(text, allowed)
+        parts = [self._encoder.encode_parallel_to_numpy(stretches[0], self._share(chunks, stretches[0], text))]
+        for special, stretch in zip(specials, stretches[1:]):
+            parts.append(numpy.array([special], dtype=numpy.uint32))
+            parts.append(self._encoder.encode_parallel_to_numpy(stretch, self._share(chunks, stretch, text)))
+        return parts[0] if len(parts) == 1 else _read_only(numpy.concatenate(parts))
 
     @staticmethod
     def _share(chunks: int, stretch: str, text: str) -> int:
