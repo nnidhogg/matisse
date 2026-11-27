@@ -180,7 +180,7 @@ struct Tokenizer
 struct Options
 {
     /**
-     * @brief The mode: single, prompts, parallel or batch.
+     * @brief The mode: single, prompts, parallel, batch or stream.
      */
     std::string mode{};
 
@@ -205,7 +205,7 @@ struct Options
     std::filesystem::path file{};
 
     /**
-     * @brief The worker or thread counts.
+     * @brief The worker or thread counts, or the push sizes of stream.
      */
     std::vector<std::size_t> counts{};
 };
