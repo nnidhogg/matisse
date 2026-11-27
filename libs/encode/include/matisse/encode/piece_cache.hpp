@@ -108,7 +108,7 @@ public:
      * @param piece The piece's bytes.
      * @param ids The piece's ids, as the merge gives them.
      */
-    void store(std::string_view piece, std::vector<load::Token_id_t> ids);
+    void store(std::string_view piece, const std::vector<load::Token_id_t>& ids);
 
 private:
     /**

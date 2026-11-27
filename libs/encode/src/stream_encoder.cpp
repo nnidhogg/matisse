@@ -10,7 +10,6 @@
 #include <string>
 #include <string_view>
 #include <tuple>
-#include <utility>
 #include <vector>
 
 #include "matisse/normalize/nfc.hpp"
@@ -607,11 +606,11 @@ void Stream_encoder::append_ids(const std::string_view piece, std::vector<load::
         return;
     }
 
-    auto merged{encoder_.merger().merged(piece)};
+    const auto merged{encoder_.merger().merged(piece)};
 
     ids.insert(ids.end(), merged.begin(), merged.end());
 
-    cache_.store(piece, std::move(merged));
+    cache_.store(piece, merged);
 }
 
 void Stream_encoder::flush(std::vector<load::Token_id_t>& ids)

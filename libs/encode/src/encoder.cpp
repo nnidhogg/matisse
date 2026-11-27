@@ -512,11 +512,11 @@ std::vector<load::Token_id_t> Encoder::encode_chunk(
             return;
         }
 
-        auto merged{merger_.merged(piece)};
+        const auto merged{merger_.merged(piece)};
 
         append(merged);
 
-        cache.store(piece, std::move(merged));
+        cache.store(piece, merged);
     }};
 
     // Encodes the pieces of a stretch, segmented as a complete input, that end at or before a byte of it.

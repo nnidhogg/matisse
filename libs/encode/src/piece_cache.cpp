@@ -70,7 +70,7 @@ std::size_t Piece_cache::slot_of(const std::string_view piece, const std::size_t
     }
 }
 
-void Piece_cache::store(const std::string_view piece, std::vector<load::Token_id_t> ids)
+void Piece_cache::store(const std::string_view piece, const std::vector<load::Token_id_t>& ids)
 {
     if (short_.size() + size_ == capacity_ || piece.size() > longest_cached_piece)
     {
