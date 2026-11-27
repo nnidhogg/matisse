@@ -52,6 +52,19 @@ constant is named bracket_unicode_version:
         bracket_punctuation_ranges=P:3040..30FF,4E00..9FA5 bracket_symbol_ranges=S:3040..30FF,4E00..9FA5 \\
         bracket_unassigned_ranges=Cn:3040..30FF,4E00..9FA5
 
+DeepSeek Coder's Splits name \\p{L}, \\p{P} and \\s and a bracket of U+0800 to U+9FA5 and U+AC00 to U+D7FF, and its
+Digits reads char::is_numeric as StarCoder's does, so libs/deepseek_coder keeps its class tables, the letters, the
+punctuation and the white space within the bracket, and the numbers of 17.0.0:
+
+    tools/unicode/generate_classes.py --version 16.0.0 PropList.txt DerivedGeneralCategory.txt \\
+        libs/deepseek_coder/src/class_ranges.inc letter_ranges=L punctuation_ranges=P white_space_ranges=White_Space
+    tools/unicode/generate_classes.py --version 16.0.0 --version-constant bracket_unicode_version PropList.txt \\
+        DerivedGeneralCategory.txt libs/deepseek_coder/src/bracket_ranges.inc \\
+        bracket_letter_ranges=L:0800..9FA5,AC00..D7FF bracket_punctuation_ranges=P:0800..9FA5,AC00..D7FF \\
+        bracket_white_space_ranges=White_Space:0800..9FA5,AC00..D7FF
+    tools/unicode/generate_classes.py --version 17.0.0 --version-constant numeric_unicode_version PropList.txt \\
+        DerivedGeneralCategory.txt libs/deepseek_coder/src/numeric_ranges.inc numeric_ranges=N
+
 Pass --version to require the database to be a given version, and --version-constant to name the version constant
 otherwise than class_unicode_version.
 

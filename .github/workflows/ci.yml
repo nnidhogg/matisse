@@ -413,9 +413,16 @@ jobs:
                 ucd/PropList.txt ucd/DerivedGeneralCategory.txt libs/deepseek_v3/src/bracket_ranges.inc \
                 bracket_punctuation_ranges=P:3040..30FF,4E00..9FA5 bracket_symbol_ranges=S:3040..30FF,4E00..9FA5 \
                 bracket_unassigned_ranges=Cn:3040..30FF,4E00..9FA5
+          python3 tools/unicode/generate_classes.py --version 16.0.0 ucd/PropList.txt ucd/DerivedGeneralCategory.txt \
+                libs/deepseek_coder/src/class_ranges.inc letter_ranges=L punctuation_ranges=P \
+                white_space_ranges=White_Space
+          python3 tools/unicode/generate_classes.py --version 16.0.0 --version-constant bracket_unicode_version \
+                ucd/PropList.txt ucd/DerivedGeneralCategory.txt libs/deepseek_coder/src/bracket_ranges.inc \
+                bracket_letter_ranges=L:0800..9FA5,AC00..D7FF bracket_punctuation_ranges=P:0800..9FA5,AC00..D7FF \
+                bracket_white_space_ranges=White_Space:0800..9FA5,AC00..D7FF
 
       # The version of char::is_numeric in rustc 1.98.0 and 1.99.0, which built the wheels of Hugging Face tokenizers
-      # 0.23.2 and 0.23.3 and which starcoder's numeric table is pinned to.
+      # 0.23.2 and 0.23.3 and which starcoder's and deepseek_coder's numeric tables are pinned to.
       - name: Fetch the pinned numeric database
         run: |
           mkdir -p ucd17
@@ -427,11 +434,12 @@ jobs:
           echo "d62e5bab70ca74f099343f71224fa051cb1fdd61a1ab45c0488c44cfc0b6102e  DerivedGeneralCategory.txt" \
                 | sha256sum -c -
 
-      - name: Regenerate the numeric table
+      - name: Regenerate the numeric tables
         run: |
-          python3 tools/unicode/generate_classes.py --version 17.0.0 --version-constant numeric_unicode_version \
-                ucd17/PropList.txt ucd17/DerivedGeneralCategory.txt libs/starcoder/src/numeric_ranges.inc \
-                numeric_ranges=N
+          for name in starcoder deepseek_coder; do
+            python3 tools/unicode/generate_classes.py --version 17.0.0 --version-constant numeric_unicode_version \
+                  ucd17/PropList.txt ucd17/DerivedGeneralCategory.txt libs/$name/src/numeric_ranges.inc numeric_ranges=N
+          done
 
       # The version of unicode-normalization-alignments 0.1.12's tables, which Hugging Face tokenizers' NFC reads and
       # normalize's tables are pinned to.
@@ -457,7 +465,9 @@ jobs:
                 libs/llama3/src/class_ranges.inc libs/o200k/src/class_ranges.inc libs/tekken/src/class_ranges.inc \
                 libs/qwen2/src/class_ranges.inc libs/starcoder/src/class_ranges.inc \
                 libs/starcoder/src/numeric_ranges.inc libs/deepseek_v3/src/class_ranges.inc \
-                libs/deepseek_v3/src/bracket_ranges.inc libs/normalize/src/normalization_tables.inc
+                libs/deepseek_v3/src/bracket_ranges.inc libs/deepseek_coder/src/class_ranges.inc \
+                libs/deepseek_coder/src/bracket_ranges.inc libs/deepseek_coder/src/numeric_ranges.inc \
+                libs/normalize/src/normalization_tables.inc
 
       - name: Restore the pinned vocabulary files
         id: vocab
@@ -537,6 +547,7 @@ jobs:
           cat > consumer/main.cpp << 'CPP'
           #include <cstdio>
           #include <matisse/cl100k/tokenizer.hpp>
+          #include <matisse/deepseek_coder/tokenizer.hpp>
           #include <matisse/deepseek_v3/tokenizer.hpp>
           #include <matisse/encode/encoder.hpp>
           #include <matisse/encode/prefix_keeper.hpp>

@@ -54,8 +54,8 @@ struct Tokenizer
 };
 
 /**
- * @brief Returns every tokenizer matisse describes, gpt2, cl100k, o200k, llama3, tekken, qwen2, starcoder and
- *        deepseek_v3.
+ * @brief Returns every tokenizer matisse describes, gpt2, cl100k, o200k, llama3, tekken, qwen2, starcoder,
+ *        deepseek_v3 and deepseek_coder.
  * @return The tokenizers, in that order.
  */
 [[nodiscard]] std::vector<Tokenizer> tokenizers();

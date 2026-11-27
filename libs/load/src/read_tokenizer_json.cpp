@@ -58,6 +58,20 @@ constexpr std::string_view deepseek_v3_spelling{
         "[^\r\n\\p{L}\\p{P}\\p{S}]?[\\p{L}\\p{M}]+| ?[\\p{P}\\p{S}]+[\r\n]*|\\s*[\r\n]+|\\s+(?!\\S)|\\s+"};
 
 /**
+ * @brief DeepSeek Coder's four Splits and its Digits as deepseek_coder::spelling() spells them, each regex as its file
+ *        holds it, raw carriage return and line feed included, the Digits as a Digits of single digits, and a line feed
+ *        between two of them.
+ */
+constexpr std::string_view deepseek_coder_spelling{
+        "[\r\n]\n"
+        R"(\s?\p{L}+)"
+        "\n"
+        R"(\s?\p{P}+)"
+        "\n"
+        "[\u4E00-\u9FA5\u0800-\u4E00\uAC00-\uD7FF]+\n"
+        "a Digits of single digits"};
+
+/**
  * @brief One past the last character of GPT-2's byte map: the 188 printable bytes stand for themselves and the other 68
  *        bytes, in order, for U+0100 to U+0143.
  */
@@ -137,7 +151,7 @@ public:
     /**
      * @brief Returns the pre-tokenizer as recognized.
      * @return The published spelling of its pattern, the member that spells it and what that member holds.
-     * @throws std::invalid_argument If the pre-tokenizer is none of the five the reader recognizes, or its pattern
+     * @throws std::invalid_argument If the pre-tokenizer is none of the six the reader recognizes, or its pattern
      *         holds an interval followed by a plus.
      */
     [[nodiscard]] Recognized recognized() const;
@@ -197,21 +211,25 @@ private:
     [[nodiscard]] Recognized digits(const hopper::json::Object& sequence) const;
 
     /**
-     * @brief Returns the pattern of a Sequence of several Splits followed by a ByteLevel without its regex, as
-     *        recognized: DeepSeek-V3's three Splits, each step compared with the vendor's as its file holds it.
+     * @brief Returns the pattern of a Sequence of several Splits, a Digits among them, followed by a ByteLevel
+     *        without its regex, as recognized: DeepSeek-V3's three Splits or DeepSeek Coder's four Splits and a Digits,
+     *        each step compared with the vendor's as its file holds it.
      * @param sequence The Sequence's object, whose `pretokenizers` is an array of more than two.
      * @return The steps' spelling, the member and what it holds.
      * @throws std::invalid_argument If the last step is not a ByteLevel without its regex, a step before it is not a
-     *         Split isolated and not inverted on a regex, or the steps are not DeepSeek-V3's.
+     *         Split isolated and not inverted on a regex or a Digits with `individual_digits`, or the steps are neither
+     *         DeepSeek-V3's nor DeepSeek Coder's.
      */
     [[nodiscard]] Recognized splits(const hopper::json::Object& sequence) const;
 
     /**
-     * @brief Returns how one step of a chain of Splits is spelled: an isolated Split's regex as the file holds it.
+     * @brief Returns how one step of a chain of Splits is spelled: an isolated Split's regex as the file holds it, or a
+     *        Digits of single digits as `a Digits of single digits`.
      * @param step The step.
      * @param member The step's member, for the refusals.
      * @return The spelling.
-     * @throws std::invalid_argument If the step is not a Split isolated and not inverted on a regex.
+     * @throws std::invalid_argument If the step is neither a Split isolated and not inverted on a regex nor a Digits
+     *         with `individual_digits`.
      */
     [[nodiscard]] std::string chain_step(const hopper::json::Value& step, std::string_view member) const;
 
@@ -1017,7 +1035,7 @@ Recognized Tokenizer_json::recognized() const
     {
         refuse("pre_tokenizer", described(pre_tokenizer),
                "a ByteLevel, or a Sequence of a Split and a ByteLevel without its regex, of a Digits and a ByteLevel "
-               "with its regex, or of DeepSeek-V3's Splits and a ByteLevel without its regex");
+               "with its regex, or of DeepSeek-V3's or DeepSeek Coder's Splits and a ByteLevel without its regex");
     }
 
     const auto& sequence{pre_tokenizer->get().as_object()};
@@ -1084,7 +1102,7 @@ Recognized Tokenizer_json::split(const hopper::json::Object& sequence) const
 
     constexpr std::string_view steps_taken{
             "an array of a Split and a ByteLevel without its regex, of a Digits and a ByteLevel with its regex, or of "
-            "DeepSeek-V3's Splits and a ByteLevel without its regex"};
+            "DeepSeek-V3's or DeepSeek Coder's Splits and a ByteLevel without its regex"};
 
     if (!steps || !is_array(*steps))
     {
@@ -1278,20 +1296,43 @@ Recognized Tokenizer_json::splits(const hopper::json::Object& sequence) const
                 .found = "DeepSeek-V3's three Splits followed by a ByteLevel without its regex"};
     }
 
+    constexpr std::string_view deepseek_coder_found{
+            "DeepSeek Coder's four Splits and a Digits of single digits followed by a ByteLevel without its regex"};
+
+    if (spelling == deepseek_coder_spelling)
+    {
+        return {.spelling = spelling, .member = "pre_tokenizer", .found = std::string{deepseek_coder_found}};
+    }
+
     const auto found{std::format(
             "an array of {}, Splits followed by a ByteLevel without its regex whose steps no pattern matisse describes "
             "runs",
             elements.size())};
 
     refuse("pre_tokenizer.pretokenizers", found,
-           "DeepSeek-V3's three Splits followed by a ByteLevel without its regex");
+           "DeepSeek-V3's three Splits, or DeepSeek Coder's four Splits and a Digits, followed by a ByteLevel without "
+           "its regex");
 }
 
 std::string Tokenizer_json::chain_step(const hopper::json::Value& step, const std::string_view member) const
 {
-    if (type_of(step) != "Split")
+    const auto type{type_of(step)};
+
+    if (type == "Digits")
     {
-        refuse(member, described(std::cref(step)), "a Split");
+        const auto individual{member_of(step.as_object(), "individual_digits")};
+
+        if (!individual || !is_bool(*individual) || !individual->get().as_bool())
+        {
+            refuse(std::format("{}.individual_digits", member), described(individual), "true");
+        }
+
+        return "a Digits of single digits";
+    }
+
+    if (type != "Split")
+    {
+        refuse(member, described(std::cref(step)), "a Split or a Digits");
     }
 
     const auto& split_object{step.as_object()};
@@ -1341,12 +1382,16 @@ void Tokenizer_json::require_published(const Recognized& recognized, const std::
     constexpr std::string_view deepseek_v3_taken{
             "DeepSeek-V3's three Splits followed by a ByteLevel without its regex"};
 
+    constexpr std::string_view deepseek_coder_taken{
+            "DeepSeek Coder's four Splits and a Digits of single digits followed by a ByteLevel without its regex"};
+
     const auto taken{
             published.empty()                 ? std::string{"a ByteLevel without its regex, for the empty spelling"} :
             published == byte_level_spelling  ? std::format("a ByteLevel with its regex, or {}", split_on) :
             published == digits_spelling      ? std::format("{}, or {}", digits_taken, split_on) :
             published == deepseek_v3_spelling ? std::format("{}, or {}", deepseek_v3_taken, split_on) :
-                                                split_on};
+            published == deepseek_coder_spelling ? std::format("{}, or {}", deepseek_coder_taken, split_on) :
+                                                   split_on};
 
     refuse(recognized.member, recognized.found, taken);
 }

@@ -7,9 +7,10 @@ and one outside the byte map or whose key is empty a hole. Seeded small models a
 the tests and read through every call that encodes, a stream pushed in two parts at every place among them; the
 stretches between the tokens are held to the encoding of the same file without its added tokens. A file under Tekken's
 pattern, which no rank file is published under, reads as tekken, one under Qwen2's as qwen2, as do those under StableLM
-2's and Ling's spellings of it, one under StarCoder's Digits and ByteLevel as starcoder, and one under DeepSeek-V3's
-Splits as deepseek_v3, a byte a vocabulary lacks is dropped from its piece by every call, as Hugging Face's model drops
-it, and under an NFC normalizer each stretch the unmarked tokens leave is normalized alone."""
+2's and Ling's spellings of it, one under StarCoder's Digits and ByteLevel as starcoder, and those under DeepSeek-V3's
+Splits and DeepSeek Coder's Splits and Digits as deepseek_v3 and deepseek_coder, a byte a vocabulary lacks is dropped
+from its piece by every call, as Hugging Face's model drops it, and under an NFC normalizer each stretch the unmarked
+tokens leave is normalized alone."""
 
 from __future__ import annotations
 
@@ -65,6 +66,17 @@ DEEPSEEK_V3_SPLITS = {
 }
 """DeepSeek-V3's pre-tokenizer as the tokenizer.json of deepseek-ai/DeepSeek-V3 writes it, three Splits followed by a
 ByteLevel without its regex."""
+
+DEEPSEEK_CODER_SPLITS = {
+    "type": "Sequence",
+    "pretokenizers": [
+        {"type": "Split", "pattern": {"Regex": regex}, "behavior": "Isolated", "invert": False}
+        for regex in ["[\r\n]", r"""\s?\p{L}+""", r"""\s?\p{P}+""", "[\u4e00-\u9fa5\u0800-\u4e00\uac00-\ud7ff]+"]
+    ]
+    + [{"type": "Digits", "individual_digits": True}, BYTE_LEVEL],
+}
+"""DeepSeek Coder's pre-tokenizer as the tokenizer.json of deepseek-ai/deepseek-coder-1.3b-base writes it, four Splits
+and a Digits of single digits followed by a ByteLevel without its regex."""
 
 PIECES = ["a", "b", "<", ">", " ", "é", "!", "\t", "\u3000"]
 """The characters added tokens are spelled with and texts drawn from: letters, marks, a code point of two bytes and
@@ -517,6 +529,7 @@ def test_tokens_marked_lstrip_and_rstrip_take_white_space_under_a_roberta_proces
         ("qwen2", split_on(LING_PATTERN)),
         ("starcoder", DIGITS_THEN_BYTE_LEVEL),
         ("deepseek_v3", DEEPSEEK_V3_SPLITS),
+        ("deepseek_coder", DEEPSEEK_CODER_SPLITS),
     ],
 )
 def test_a_file_under_a_pattern_without_a_rank_file_reads_by_its_name_which_get_encoding_does_not_know(

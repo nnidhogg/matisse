@@ -77,3 +77,4 @@ universe tekken
 universe qwen2
 universe starcoder
 universe deepseek_v3
+universe deepseek_coder
