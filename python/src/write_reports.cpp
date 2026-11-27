@@ -4,7 +4,7 @@
 //
 //     matisse_python_reports DIRECTORY NAME=WIDTH...
 //
-// NAME is one of gpt2, cl100k, o200k and llama3, as lookup::tokenizer() knows them, and each report is written to
+// NAME is a name lookup::tokenizer() knows, the build passing the four pinned ones, and each report is written to
 // DIRECTORY/NAME.report. The exit status is 0 when every report was written and 1 otherwise, the error on stderr.
 
 #include <charconv>
