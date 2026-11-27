@@ -19,6 +19,7 @@
 #include <nanobind/stl/string_view.h>
 #include <nanobind/stl/vector.h>
 #include <ranges>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -51,39 +52,21 @@ using Ids_t = std::vector<matisse::load::Token_id_t>;
 using Id_array_t = nb::ndarray<nb::numpy, const matisse::load::Token_id_t, nb::ndim<1>>;
 
 /**
- * @brief Returns a definition's special tokens, each its spelling and its id.
- * @param definition The definition.
- * @return The special tokens, in the definition's order.
+ * @brief Returns special or added tokens, each its spelling and its id.
+ * @param tokens The tokens.
+ * @return The spellings and ids, in the tokens' order.
  */
-[[nodiscard]] std::vector<std::pair<std::string, matisse::load::Token_id_t>> specials_of(
-        const matisse::load::Definition& definition)
+[[nodiscard]] std::vector<std::pair<std::string, matisse::load::Token_id_t>> pairs_of(
+        const std::span<const matisse::load::Special_token> tokens)
 {
-    std::vector<std::pair<std::string, matisse::load::Token_id_t>> specials{};
+    std::vector<std::pair<std::string, matisse::load::Token_id_t>> pairs{};
 
-    for (const auto& [spelling, id, normalized, lstrip, rstrip] : definition.specials)
+    for (const auto& [spelling, id, normalized, lstrip, rstrip] : tokens)
     {
-        specials.emplace_back(spelling, id);
+        pairs.emplace_back(spelling, id);
     }
 
-    return specials;
-}
-
-/**
- * @brief Returns a definition's added tokens that are not special, each its spelling and its id.
- * @param definition The definition.
- * @return The added tokens, in the definition's order.
- */
-[[nodiscard]] std::vector<std::pair<std::string, matisse::load::Token_id_t>> added_of(
-        const matisse::load::Definition& definition)
-{
-    std::vector<std::pair<std::string, matisse::load::Token_id_t>> added{};
-
-    for (const auto& [spelling, id, normalized, lstrip, rstrip] : definition.added)
-    {
-        added.emplace_back(spelling, id);
-    }
-
-    return added;
+    return pairs;
 }
 
 /**
@@ -646,14 +629,7 @@ void check_text(const nb::handle text)
 {
     const auto described{tokenizer_of(tokenizer)};
 
-    std::vector<std::pair<std::string, matisse::load::Token_id_t>> specials{};
-
-    for (const auto& [spelling, id, normalized, lstrip, rstrip] : described.specials)
-    {
-        specials.emplace_back(spelling, id);
-    }
-
-    return specials;
+    return pairs_of(described.specials);
 }
 
 /**
@@ -835,8 +811,13 @@ NB_MODULE(_core, module)
                     "ordinary_count",
                     [](const matisse::load::Definition& definition) { return definition.spellings.size(); },
                     "One past the greatest ordinary id, a tokenizer.json's holes among the ids counted.")
-            .def_prop_ro("specials", &specials_of, "The special tokens, each a spelling and an id.")
-            .def_prop_ro("added", &added_of, "The added tokens that are not special, each a spelling and an id.")
+            .def_prop_ro(
+                    "specials",
+                    [](const matisse::load::Definition& definition) { return pairs_of(definition.specials); },
+                    "The special tokens, each a spelling and an id.")
+            .def_prop_ro(
+                    "added", [](const matisse::load::Definition& definition) { return pairs_of(definition.added); },
+                    "The added tokens that are not special, each a spelling and an id.")
             .def_prop_ro(
                     "normalized",
                     [](const matisse::load::Definition& definition) {
