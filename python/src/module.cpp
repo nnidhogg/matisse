@@ -453,6 +453,16 @@ template <typename Work>
 }
 
 /**
+ * @brief Returns whether a byte continues a UTF-8 sequence rather than beginning one.
+ * @param byte The byte.
+ * @return True for a continuation byte, `10xxxxxx`.
+ */
+[[nodiscard]] constexpr bool is_continuation(const unsigned char byte) noexcept
+{
+    return (byte & 0xC0U) == 0x80U;
+}
+
+/**
  * @brief Returns the byte at which a code point of a UTF-8 text begins, counted as Python counts a string's characters,
  *        or the text's size for the code point after the last.
  * @param text The text, well-formed UTF-8.
@@ -466,7 +476,7 @@ template <typename Work>
     for (const auto [at, byte] : std::views::enumerate(text))
     {
         // A code point begins at every byte that does not continue one.
-        if ((static_cast<unsigned char>(byte) & 0xC0U) == 0x80U)
+        if (is_continuation(static_cast<unsigned char>(byte)))
         {
             continue;
         }
@@ -525,7 +535,7 @@ void construct_keeper(matisse::encode::Prefix_keeper* keeper, const matisse::enc
         const auto spelled{view.substr(0, bytes)};
 
         const auto points{std::ranges::count_if(
-                spelled, [](const char byte) { return (static_cast<unsigned char>(byte) & 0xC0U) != 0x80U; })};
+                spelled, [](const char byte) { return !is_continuation(static_cast<unsigned char>(byte)); })};
 
         return std::pair{kept, static_cast<std::size_t>(points)};
     });
