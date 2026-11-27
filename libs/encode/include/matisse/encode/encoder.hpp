@@ -410,15 +410,6 @@ private:
             const load::Definition& definition, const Merger& merger, std::span<const load::Token_id_t> sorted);
 
     /**
-     * @brief Returns a text as a normalizing encoder reads it: the first pass's occurrences in the text, each stretch
-     *        they leave normalized, and the second pass's occurrences in the normalized stretches.
-     * @param text The text.
-     * @return The text as read and the occurrences.
-     * @throws std::invalid_argument If a stretch is not well-formed UTF-8, as normalize::nfc() refuses it.
-     */
-    [[nodiscard]] Read_text read_normalized(std::string_view text) const;
-
-    /**
      * @brief Returns the ids of a chunk of a text, its stretches segmented as complete inputs but the last one with the
      *        right context, only its pieces ending at or before the chunk's end kept.
      * @param text The text.
@@ -435,6 +426,15 @@ private:
             Piece_cache& cache) const;
 
     /**
+     * @brief Returns a text as a normalizing encoder reads it: the first pass's occurrences in the text, each stretch
+     *        they leave normalized, and the second pass's occurrences in the normalized stretches.
+     * @param text The text.
+     * @return The text as read and the occurrences.
+     * @throws std::invalid_argument If a stretch is not well-formed UTF-8, as normalize::nfc() refuses it.
+     */
+    [[nodiscard]] Read_text read_normalized(std::string_view text) const;
+
+    /**
      * @brief Returns the boundaries chunk_boundaries() returns, the occurrences of the tokens cut out found.
      * @param text The text.
      * @param found The occurrences of the tokens cut out of the text, as Cut_finder finds them.
@@ -443,18 +443,6 @@ private:
      * @throws std::invalid_argument If the text the walk classes is not well-formed UTF-8, as classes_of() refuses it.
      */
     [[nodiscard]] std::vector<std::size_t> boundaries_of(
-            std::string_view text, std::span<const Cut_finder::Occurrence> found, std::size_t chunks) const;
-
-    /**
-     * @brief Returns the ids encode_parallel() returns of a text read, the occurrences of the tokens cut out found.
-     * @param text The text as read.
-     * @param found The occurrences of the tokens cut out of it.
-     * @param chunks The number of chunks aimed for.
-     * @return The ids.
-     * @throws std::invalid_argument If what a worker classes is not well-formed UTF-8.
-     * @throws std::length_error If a piece is 2^32 bytes or longer, as Merger::merged() refuses it.
-     */
-    [[nodiscard]] std::vector<load::Token_id_t> encode_chunks(
             std::string_view text, std::span<const Cut_finder::Occurrence> found, std::size_t chunks) const;
 
     /**
@@ -470,6 +458,18 @@ private:
     [[nodiscard]] std::optional<std::size_t> next_cut(
             std::string_view text, std::span<const Cut_finder::Occurrence> found, std::size_t previous,
             std::size_t floor) const;
+
+    /**
+     * @brief Returns the ids encode_parallel() returns of a text read, the occurrences of the tokens cut out found.
+     * @param text The text as read.
+     * @param found The occurrences of the tokens cut out of it.
+     * @param chunks The number of chunks aimed for.
+     * @return The ids.
+     * @throws std::invalid_argument If what a worker classes is not well-formed UTF-8.
+     * @throws std::length_error If a piece is 2^32 bytes or longer, as Merger::merged() refuses it.
+     */
+    [[nodiscard]] std::vector<load::Token_id_t> encode_chunks(
+            std::string_view text, std::span<const Cut_finder::Occurrence> found, std::size_t chunks) const;
 
     /**
      * @brief Requires the ids of every text to spell it, so that the kept prefix can place its cut among them: no

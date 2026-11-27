@@ -688,7 +688,7 @@ void check_text(const nb::handle text)
         if (found == described.end())
         {
             throw std::invalid_argument{std::format(
-                    "the pre-tokenizer of {} runs the pattern \"{}\", and no tokenizer matisse describes has that "
+                    R"(the pre-tokenizer of {} runs the pattern "{}", and no tokenizer matisse describes has that )"
                     "pattern",
                     path, spelling)};
         }
@@ -793,7 +793,9 @@ void check_text(const nb::handle text)
 
         if (!refutation)
         {
-            out.append(nb::make_tuple(bytes, origin, nb::none()));
+            const auto unrefuted{nb::none()};
+
+            out.append(nb::make_tuple(bytes, origin, unrefuted));
 
             continue;
         }

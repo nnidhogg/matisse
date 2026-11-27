@@ -2,9 +2,20 @@ cmake_minimum_required(VERSION 3.20.6)
 project(matisse_validate_cli)
 
 # The command: matisse-validate FILE, the loaders and the validator's report behind one program.
-add_executable(${PROJECT_NAME} src/main.cpp)
+add_executable(${PROJECT_NAME}
+        src/command_line.cpp
+        src/main.cpp
+        src/merges.cpp
+)
 
 set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME matisse-validate)
+
+# The command line and the run on a merge table without a pre-tokenizer, their headers under
+# include/matisse/tools/validate.
+target_include_directories(${PROJECT_NAME}
+        PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
 
 # The lookup finds the pattern and the vendor's special tokens a rank file is read under.
 target_link_libraries(${PROJECT_NAME}

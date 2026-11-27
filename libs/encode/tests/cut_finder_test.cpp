@@ -1,10 +1,12 @@
 #include "matisse/encode/cut_finder.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <gtest/gtest.h>
 #include <optional>
 #include <random>
+#include <ranges>
 #include <set>
 #include <string>
 #include <string_view>
@@ -63,7 +65,9 @@ std::vector<Special_token> random_tokens(
     {
         auto spelling{random_string(random, pieces, 1, 4)};
 
-        if (!seen.insert(spelling).second)
+        const auto [where, inserted]{seen.insert(spelling)};
+
+        if (!inserted)
         {
             continue;
         }
@@ -243,14 +247,22 @@ void brute_stripping_pass(
     // The bytes at which the stretch's code points begin, its end last.
     std::vector<std::size_t> starts{};
 
-    for (auto at{begin}; at < end; at += point_at(text, at).second)
+    for (auto at{begin}; at < end;)
     {
         starts.push_back(at);
+
+        const auto [code_point, length]{point_at(text, at)};
+
+        at += length;
     }
 
     starts.push_back(end);
 
-    const auto white_at{[&](const std::size_t point) { return is_white_space(point_at(text, starts[point]).first); }};
+    const auto white_at{[&](const std::size_t point) {
+        const auto [code_point, length]{point_at(text, starts[point])};
+
+        return is_white_space(code_point);
+    }};
 
     std::size_t previous_end{0};
 
@@ -281,8 +293,9 @@ void brute_stripping_pass(
 
         const auto& [spelling, id, marked, lstrip, rstrip]{tokens[*longest]};
 
-        const auto match_end{
-                static_cast<std::size_t>(std::ranges::find(starts, starts[point] + spelling.size()) - starts.begin())};
+        const auto found_end{std::ranges::find(starts, starts[point] + spelling.size())};
+
+        const auto match_end{static_cast<std::size_t>(found_end - starts.begin())};
 
         auto first{point};
 
@@ -314,8 +327,11 @@ void brute_stripping_pass(
  */
 bool strips_into_another(const std::vector<Special_token>& tokens)
 {
-    const auto begins_white{
-            [](const Special_token& token) { return is_white_space(point_at(token.spelling, 0).first); }};
+    const auto begins_white{[](const Special_token& token) {
+        const auto [code_point, length]{point_at(token.spelling, 0)};
+
+        return is_white_space(code_point);
+    }};
 
     for (const auto& stripping : tokens)
     {
@@ -380,15 +396,16 @@ TEST(Cut_finder_test, The_occurrences_and_held_bytes_are_brute_force_s_on_seeded
                 ASSERT_EQ(found[index].token, expected[index].token) << text;
             }
 
-            for (std::size_t from{0}; from <= text.size(); ++from)
-            {
-                for (const auto passes :
-                     {Cut_finder::Passes::both, Cut_finder::Passes::unmarked, Cut_finder::Passes::marked})
-                {
-                    const auto held{finder.held_from(text, from, passes)};
+            const auto froms{std::views::iota(0UZ, text.size() + 1)};
 
-                    ASSERT_EQ(held, brute_held_from(tokens, text, from, passes)) << text << " from " << from;
-                }
+            constexpr std::array all_passes{
+                    Cut_finder::Passes::both, Cut_finder::Passes::unmarked, Cut_finder::Passes::marked};
+
+            for (const auto [from, passes] : std::views::cartesian_product(froms, all_passes))
+            {
+                const auto held{finder.held_from(text, from, passes)};
+
+                ASSERT_EQ(held, brute_held_from(tokens, text, from, passes)) << text << " from " << from;
             }
         }
     }

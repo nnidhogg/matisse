@@ -881,8 +881,9 @@ TEST(Merger_test, Under_the_pair_rule_a_byte_that_is_no_token_is_dropped_and_the
 
     const auto long_piece{std::string(200, 'a') + "\x80" + std::string(200, 'b')};
 
-    const auto expected{
-            ids_of(pair_loop(std::string(200, 'a') + std::string(200, 'b'), pair_ranks_of(definition)), ids)};
+    const auto merged_parts{pair_loop(std::string(200, 'a') + std::string(200, 'b'), pair_ranks_of(definition))};
+
+    const auto expected{ids_of(merged_parts, ids)};
 
     EXPECT_EQ(merger.merged(long_piece), expected);
 }

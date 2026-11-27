@@ -108,7 +108,9 @@ std::vector<char32_t> points_of(const std::string& field)
 
     for (std::string hex{}; stream >> hex;)
     {
-        points.push_back(static_cast<char32_t>(std::stoul(hex, nullptr, 16)));
+        const auto value{std::stoul(hex, nullptr, 16)};
+
+        points.push_back(static_cast<char32_t>(value));
     }
 
     return points;
@@ -174,7 +176,14 @@ int class_of(const char32_t point)
 
     const auto found{classes.find(point)};
 
-    return found == classes.end() ? 0 : found->second;
+    if (found == classes.end())
+    {
+        return 0;
+    }
+
+    const auto& [key, combining_class]{*found};
+
+    return combining_class;
 }
 
 /**
@@ -211,9 +220,11 @@ std::vector<char32_t> reference_decomposition(const char32_t point)
         return {point};
     }
 
+    const auto& [key, mapping]{*found};
+
     std::vector<char32_t> parts{};
 
-    for (const auto part : found->second)
+    for (const auto part : mapping)
     {
         const auto inner{reference_decomposition(part)};
 
@@ -240,7 +251,7 @@ bool excluded(const char32_t point)
         return false;
     }
 
-    const auto& mapping{found->second};
+    const auto& [key, mapping]{*found};
 
     const auto non_starter{class_of(point) != 0 || class_of(mapping.front()) != 0};
 
@@ -291,7 +302,9 @@ std::optional<char32_t> reference_composite(const char32_t first, const char32_t
         return std::nullopt;
     }
 
-    return found->second;
+    const auto& [key, composite]{*found};
+
+    return composite;
 }
 
 /**
@@ -528,7 +541,9 @@ TEST(Nfc_test, The_tables_are_generated_from_the_9_0_0_database_the_tests_hold)
 
     for (const std::string_view name : {"UnicodeData.txt", "CompositionExclusions.txt"})
     {
-        const auto digest{matisse::common::sha256(contents(data_path(name)))};
+        const auto path{data_path(name)};
+
+        const auto digest{matisse::common::sha256(contents(path))};
 
         EXPECT_TRUE(tables.contains(std::format("9.0.0/ucd/{}\n// Source SHA-256: {}", name, digest))) << name;
     }
@@ -586,7 +601,9 @@ TEST(Nfc_test, Every_line_of_the_normalization_test_of_9_0_0_holds_for_nfc)
             continue;
         }
 
-        const auto columns{fields_of(line.substr(0, line.find('#')), ';')};
+        const auto before_comment{line.substr(0, line.find('#'))};
+
+        const auto columns{fields_of(before_comment, ';')};
 
         ASSERT_GE(columns.size(), 5U) << line;
 
@@ -594,7 +611,9 @@ TEST(Nfc_test, Every_line_of_the_normalization_test_of_9_0_0_holds_for_nfc)
 
         for (std::size_t column{0}; column < 5; ++column)
         {
-            texts.push_back(utf8_of(points_of(columns[column])));
+            const auto points{points_of(columns[column])};
+
+            texts.push_back(utf8_of(points));
         }
 
         // c2 == NFC(c1) == NFC(c2) == NFC(c3), and c4 == NFC(c4) == NFC(c5).

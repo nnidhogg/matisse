@@ -73,6 +73,8 @@ std::string json_escaped(const std::string_view spelling)
  */
 std::string tekken_file()
 {
+    const auto spelling{json_escaped(matisse::tekken::spelling())};
+
     return std::format(
             R"({{"version": "1.0", "truncation": null, "padding": null,
                  "added_tokens": [{{"id": 0, "content": "<unk>", "special": true}},
@@ -87,7 +89,7 @@ std::string tekken_file()
                             "byte_fallback": false, "vocab": {{"<unk>": 0, "<s>": 1, "</s>": 2, "a": 3, "b": 4,
                                                                "ab": 5}},
                             "merges": [["a", "b"]]}}}})",
-            json_escaped(matisse::tekken::spelling()));
+            spelling);
 }
 
 } // namespace

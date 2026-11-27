@@ -248,7 +248,9 @@ struct Classed_point
             throw std::invalid_argument{std::format("nfc: the text is not UTF-8 at byte {}", at)};
         }
 
-        points.push_back(decoded(text.substr(at, length)));
+        const auto point{decoded(text.substr(at, length))};
+
+        points.push_back(point);
 
         at += length;
     }

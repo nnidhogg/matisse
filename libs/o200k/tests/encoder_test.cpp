@@ -753,7 +753,9 @@ std::size_t expect_kept(
 
     EXPECT_LE(bytes, changed) << text;
 
-    const auto kept_ids{std::span{ids}.first(std::min(kept, ids.size()))};
+    const auto kept_count{std::min(kept, ids.size())};
+
+    const auto kept_ids{std::span{ids}.first(kept_count)};
 
     EXPECT_EQ(encoder.decode(kept_ids), text.substr(0, bytes)) << text << " changed at " << changed;
 
@@ -865,13 +867,17 @@ std::string head_of(const std::filesystem::path& path, const std::size_t bytes)
 
     stream.read(head.data(), static_cast<std::streamsize>(bytes));
 
-    head.resize(static_cast<std::size_t>(stream.gcount()));
+    const auto read_count{stream.gcount()};
+
+    head.resize(static_cast<std::size_t>(read_count));
 
     const auto begins_point{[](const char byte) { return (static_cast<unsigned char>(byte) & 0xC0U) != 0x80U; }};
 
     const auto last{std::ranges::find_if(head.rbegin(), head.rend(), begins_point)};
 
-    head.erase(last == head.rend() ? 0UZ : static_cast<std::size_t>(head.rend() - last - 1));
+    const auto last_start{last == head.rend() ? 0UZ : static_cast<std::size_t>(head.rend() - last - 1)};
+
+    head.erase(last_start);
 
     return head;
 }

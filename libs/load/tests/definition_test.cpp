@@ -347,7 +347,7 @@ TEST(Definition_test, Read_gpt2_undoes_the_byte_map_in_the_spellings_and_the_mer
     ASSERT_EQ(spellings.size(), 258U);
     EXPECT_EQ(
             (std::vector<std::string>{spellings.begin(), spellings.begin() + 5}),
-            (std::vector<std::string>{"a", " ", " a", "\"", "\xC3\xA9"}));
+            (std::vector<std::string>{"a", " ", " a", R"(")", "\xC3\xA9"}));
     ASSERT_EQ(merges.size(), 2U);
     EXPECT_EQ(merges[0].left, " ");
     EXPECT_EQ(merges[0].right, "a");
@@ -581,8 +581,10 @@ TEST(Definition_test, Read_gpt2_reads_an_id_spelled_minus_zero_as_zero_as_python
 {
     const auto vocab{written("vocab.bpe", "#version: 0.2\n")};
 
-    const auto first{read_gpt2(written("encoder.json", R"({"a": -0, "b": 1)" + other_bytes("ab", 2) + "}"), vocab)};
-    const auto last{read_gpt2(written("encoder.json", R"({"a": 1, "b":-0)" + other_bytes("ab", 2) + "}"), vocab)};
+    const auto first_encoder{written("encoder.json", R"({"a": -0, "b": 1)" + other_bytes("ab", 2) + "}")};
+    const auto first{read_gpt2(first_encoder, vocab)};
+    const auto last_encoder{written("encoder.json", R"({"a": 1, "b":-0)" + other_bytes("ab", 2) + "}")};
+    const auto last{read_gpt2(last_encoder, vocab)};
 
     EXPECT_EQ(
             (std::vector<std::string>{first.spellings.begin(), first.spellings.begin() + 2}),
@@ -1172,9 +1174,9 @@ TEST(Definition_test, Read_tokenizer_json_refuses_every_other_pre_tokenizer_nami
 
 TEST(Definition_test, Read_tokenizer_json_refuses_an_interval_followed_by_a_plus_which_oniguruma_reads_as_repeated)
 {
-    constexpr std::string_view repeated{R"(\p{L}++|\p{N}{1,3}+|\s+)"};
-
     Tokenizer_json_parts parts{};
+
+    constexpr std::string_view repeated{R"(\p{L}++|\p{N}{1,3}+|\s+)"};
 
     parts.pre_tokenizer = split_of(json_escaped(repeated), "Isolated", "false");
 
@@ -1243,7 +1245,9 @@ TEST(Definition_test, Read_tokenizer_json_reads_an_nfc_normalizer_and_a_sequence
 
         parts.normalizer = normalizer;
 
-        return read_tokenizer_json(written("tokenizer.json", text_of(parts)), gpt2_spelling).normalizer;
+        const auto path{written("tokenizer.json", text_of(parts))};
+
+        return read_tokenizer_json(path, gpt2_spelling).normalizer;
     }};
 
     using matisse::load::Normalization;
@@ -1418,7 +1422,7 @@ TEST(Definition_test, Read_tokenizer_json_refuses_a_token_marked_rstrip_beside_o
     }};
 
     // A space, a tab and U+3000 begin the other token, which Hugging Face's scan can find inside the white space.
-    for (const auto other : {" x", "\\tx", "\u3000x"})
+    for (const auto other : {" x", R"(\tx)", "\u3000x"})
     {
         Tokenizer_json_parts parts{};
 
@@ -1450,10 +1454,6 @@ TEST(Definition_test, Read_tokenizer_json_refuses_a_token_marked_rstrip_beside_o
 
 TEST(Definition_test, Read_tokenizer_json_reads_a_byte_that_is_no_token_unless_the_model_s_unk_token_would_be_given)
 {
-    // Every byte but C0, C1 and F5 to FF, which well-formed UTF-8 never holds, so that the unknown token is never
-    // given.
-    const std::string_view outside_utf8{"\xC0\xC1\xF5\xF6\xF7\xF8\xF9\xFA\xFB\xFC\xFD\xFE\xFF"};
-
     const auto model_of_unknown{[](const std::string_view unknown, const std::string_view lacking) {
         return std::format(
                 R"({{"type": "BPE", "unk_token": {}, "vocab": {{"<unk>": 0{}}}, "merges": []}})", unknown,
@@ -1464,15 +1464,23 @@ TEST(Definition_test, Read_tokenizer_json_reads_a_byte_that_is_no_token_unless_t
 
     parts.added_tokens = "[]";
 
+    // Every byte but C0, C1 and F5 to FF, which well-formed UTF-8 never holds, so that the unknown token is never
+    // given.
+    const std::string_view outside_utf8{"\xC0\xC1\xF5\xF6\xF7\xF8\xF9\xFA\xFB\xFC\xFD\xFE\xFF"};
+
     parts.model = model_of_unknown(R"("<unk>")", outside_utf8);
 
-    const auto read{read_tokenizer_json(written("tokenizer.json", text_of(parts)), gpt2_spelling)};
+    const auto path{written("tokenizer.json", text_of(parts))};
+
+    const auto read{read_tokenizer_json(path, gpt2_spelling)};
 
     EXPECT_EQ(read.spellings.size(), 244U);
 
     parts.model = model_of_unknown("null", "\xF1");
 
-    EXPECT_EQ(read_tokenizer_json(written("tokenizer.json", text_of(parts)), gpt2_spelling).spellings.size(), 256U);
+    const auto null_path{written("tokenizer.json", text_of(parts))};
+
+    EXPECT_EQ(read_tokenizer_json(null_path, gpt2_spelling).spellings.size(), 256U);
 
     parts.model = model_of_unknown(R"("<unk>")", "\xF1");
 

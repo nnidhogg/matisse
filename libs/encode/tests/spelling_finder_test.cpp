@@ -57,7 +57,9 @@ std::vector<std::string> random_spellings(
     {
         auto spelling{random_string(random, pieces, 1, 4)};
 
-        if (seen.insert(spelling).second)
+        const auto [where, inserted]{seen.insert(spelling)};
+
+        if (inserted)
         {
             spellings.push_back(std::move(spelling));
         }
@@ -170,6 +172,25 @@ TEST(Spelling_finder_test, The_finder_gives_brute_force_s_occurrences_and_open_e
 
     std::mt19937 random{41};
 
+    const auto expect_from{[](const Spelling_finder& finder, const std::vector<std::string>& spellings,
+                              const std::string& text, const std::size_t from) {
+        const auto expected{brute_first(spellings, text, from)};
+
+        const auto found{finder.first(text, from)};
+
+        ASSERT_EQ(found.has_value(), expected.has_value()) << text << " from " << from;
+
+        if (expected)
+        {
+            ASSERT_EQ(found->at, expected->at) << text << " from " << from;
+            ASSERT_EQ(found->spelling, expected->spelling) << text << " from " << from;
+        }
+
+        const auto end{std::string_view{text}.substr(from)};
+
+        ASSERT_EQ(finder.open_end(end), brute_open_end(spellings, end)) << end;
+    }};
+
     for (std::size_t set{0}; set < 400; ++set)
     {
         const auto spellings{random_spellings(random, pieces, 1 + set % 9)};
@@ -182,21 +203,7 @@ TEST(Spelling_finder_test, The_finder_gives_brute_force_s_occurrences_and_open_e
 
             for (std::size_t from{0}; from <= text.size(); ++from)
             {
-                const auto expected{brute_first(spellings, text, from)};
-
-                const auto found{finder.first(text, from)};
-
-                ASSERT_EQ(found.has_value(), expected.has_value()) << text << " from " << from;
-
-                if (expected)
-                {
-                    ASSERT_EQ(found->at, expected->at) << text << " from " << from;
-                    ASSERT_EQ(found->spelling, expected->spelling) << text << " from " << from;
-                }
-
-                const auto end{std::string_view{text}.substr(from)};
-
-                ASSERT_EQ(finder.open_end(end), brute_open_end(spellings, end)) << end;
+                ASSERT_NO_FATAL_FAILURE(expect_from(finder, spellings, text, from));
             }
         }
     }

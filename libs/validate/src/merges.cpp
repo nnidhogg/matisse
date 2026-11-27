@@ -66,7 +66,9 @@ constexpr std::size_t byte_count{256};
         return std::nullopt;
     }
 
-    return static_cast<unsigned char>(std::ranges::distance(held.begin(), missing));
+    const auto byte{std::ranges::distance(held.begin(), missing)};
+
+    return static_cast<unsigned char>(byte);
 }
 
 /**

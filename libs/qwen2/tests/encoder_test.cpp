@@ -436,11 +436,11 @@ TEST(Encoder_test, The_ids_are_those_of_no_cache_on_a_text_whose_distinct_pieces
 
     // Twenty thousand words of eight to fourteen letters, almost all distinct and few of them tokens, so that most are
     // merged and a cache of 16,384 pieces stops filling at its bound.
-    constexpr std::string_view letters{"abcdefghijklmnopqrstuvwxyz"};
-
     std::mt19937 random{9};
 
     std::uniform_int_distribution<std::size_t> length{8, 14};
+
+    constexpr std::string_view letters{"abcdefghijklmnopqrstuvwxyz"};
 
     std::uniform_int_distribution<std::size_t> letter{0, letters.size() - 1};
 
@@ -538,16 +538,18 @@ TEST(Encoder_test, A_cut_in_white_space_holds_with_the_right_context_each_invent
 
     const Encoder policy{*definition, report, Inventory::policy, {}};
 
+    EXPECT_EQ(report.factorization.right_context, 1U);
+    EXPECT_EQ(report.policy.right_context, 2U);
+
     // The right-context fixture's counterexamples: a worker reading one code point less past the cut before the
     // punctuation, or the one between the tabs, reads the tabs as one piece.
     const std::string before_punctuation{"aaaa\t\t!aaaaa"};
 
-    const std::string between_tabs{"aaaa\t\tAaaaa"};
-
-    EXPECT_EQ(report.factorization.right_context, 1U);
-    EXPECT_EQ(report.policy.right_context, 2U);
     EXPECT_EQ(factorization.chunk_boundaries(before_punctuation, 2), (std::vector<std::size_t>{0, 6, 12}));
     EXPECT_EQ(factorization.encode_parallel(before_punctuation, 2), factorization.encode(before_punctuation));
+
+    const std::string between_tabs{"aaaa\t\tAaaaa"};
+
     EXPECT_EQ(policy.chunk_boundaries(between_tabs, 2), (std::vector<std::size_t>{0, 5, 11}));
     EXPECT_EQ(policy.encode_parallel(between_tabs, 2), policy.encode(between_tabs));
 }

@@ -992,7 +992,7 @@ void require_utf8_bytes(const std::span<const std::string> spellings, const std:
         }
 
         throw std::invalid_argument{std::format(
-                "read_gpt2: the byte \\x{:02X} is no token of {}, which encoder.py's encode() would look up", byte,
+                R"(read_gpt2: the byte \x{:02X} is no token of {}, which encoder.py's encode() would look up)", byte,
                 name)};
     }
 }

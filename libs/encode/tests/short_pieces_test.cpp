@@ -79,11 +79,12 @@ TEST(Short_pieces_test, A_stored_piece_is_found_with_its_ids_whatever_their_numb
 
     EXPECT_FALSE(held(pieces, "ab").has_value());
 
+    pieces.store("none", {});
+    pieces.store("a", std::vector<Token_id_t>{0});
+
     // The greatest id a piece can hold is one below all ones, the id after the last of a slot.
     constexpr Token_id_t greatest{std::numeric_limits<Token_id_t>::max() - 1};
 
-    pieces.store("none", {});
-    pieces.store("a", std::vector<Token_id_t>{0});
     pieces.store("ab", std::vector<Token_id_t>{3, greatest});
     pieces.store("abc", std::vector<Token_id_t>{greatest, 0, 5});
     pieces.store("abcd", std::vector<Token_id_t>{7, 0, greatest, 0});
@@ -154,8 +155,6 @@ TEST(Short_pieces_test, Every_piece_of_every_length_is_found_with_its_ids_as_the
     // the first ids of each; then 20,000 further random strings of up to sixteen are looked up.
     using namespace std::string_view_literals;
 
-    constexpr auto alphabet{"ab\0\xFF"sv};
-
     std::mt19937 random{5};
 
     std::uniform_int_distribution<std::size_t> id_count{0, Short_pieces::most_ids};
@@ -165,6 +164,8 @@ TEST(Short_pieces_test, Every_piece_of_every_length_is_found_with_its_ids_as_the
     Short_pieces pieces{};
 
     std::map<std::string, std::vector<Token_id_t>> first_ids{};
+
+    constexpr auto alphabet{"ab\0\xFF"sv};
 
     for (std::size_t count{0}; count < 20000; ++count)
     {

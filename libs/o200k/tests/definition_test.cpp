@@ -339,7 +339,9 @@ TEST(Definition_test, The_pinned_o200k_tokenizer_json_reads_as_the_rank_file_wit
         EXPECT_EQ(spellings[special.id], special.spelling);
     }
 
-    const auto holes{std::ranges::count(spellings | std::views::drop(o200k->spellings.size()), std::string{})};
+    const auto after_o200k{spellings | std::views::drop(o200k->spellings.size())};
+
+    const auto holes{std::ranges::count(after_o200k, std::string{})};
 
     EXPECT_EQ(holes, 200019 - 199998 - 2);
 }

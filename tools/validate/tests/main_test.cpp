@@ -236,11 +236,11 @@ void write_bytes_tokenizer_json(
         const std::filesystem::path& path, const std::string_view pre_tokenizer, const std::string_view normalizer,
         const std::span<const Written_merge> merges = {})
 {
-    constexpr unsigned byte_count{256};
-
     std::string vocab{};
 
     unsigned next{0x100};
+
+    constexpr unsigned byte_count{256};
 
     for (unsigned byte{0}; byte < byte_count; ++byte)
     {
@@ -644,12 +644,13 @@ TEST(Command_line_test, A_merge_table_that_recreates_a_token_exits_one_with_the_
 
     const auto [status, out, err]{run({file, "--input", input})};
 
+    EXPECT_EQ(status, 1);
+    EXPECT_EQ(err, "");
+
     const auto refusal{
             R"(token_automaton: the merge ("cc", "c") at rank 3 recreates the token "ccc", which the alphabet or an )"
             "earlier merge already carries"};
 
-    EXPECT_EQ(status, 1);
-    EXPECT_EQ(err, "");
     EXPECT_EQ(out, std::format("== {}\nrefused: {}\n", file, refusal));
 
     const auto [json_status, json_out, json_err]{run({file, "--input", input, "--json"})};
@@ -678,10 +679,11 @@ TEST(Command_line_test, A_merge_table_whose_vocabulary_does_not_hold_every_byte_
 
     const auto [status, out, err]{run({file, "--input", input})};
 
-    constexpr std::string_view refusal{R"(validate_merges: the byte "\x00" is not a token of the definition)"};
-
     EXPECT_EQ(status, 1);
     EXPECT_EQ(err, "");
+
+    constexpr std::string_view refusal{R"(validate_merges: the byte "\x00" is not a token of the definition)"};
+
     EXPECT_EQ(out, std::format("== {}\nrefused: {}\n", file, refusal));
 
     std::filesystem::remove_all(dir);

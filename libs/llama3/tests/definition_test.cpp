@@ -404,7 +404,9 @@ TEST(Definition_test, The_pinned_cl100k_tokenizer_json_reads_under_llama3_s_spel
         EXPECT_EQ(spellings[id], spelling);
     }
 
-    const auto holes{std::ranges::count(spellings | std::views::drop(cl100k.spellings.size()), std::string{})};
+    const auto after_cl100k{spellings | std::views::drop(cl100k.spellings.size())};
+
+    const auto holes{std::ranges::count(after_cl100k, std::string{})};
 
     EXPECT_EQ(holes, 100277 - 100256 - 7);
 }

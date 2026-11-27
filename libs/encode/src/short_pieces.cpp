@@ -74,15 +74,13 @@ std::optional<std::span<const load::Token_id_t>> Short_pieces::find(const std::s
 
 Short_pieces::Key Short_pieces::key_of(const std::string_view piece) noexcept
 {
-    constexpr std::size_t word_bytes{8};
-
-    constexpr std::size_t half_bytes{4};
-
-    constexpr unsigned byte_bits{8};
-
     const auto size{piece.size()};
 
     const auto length{static_cast<std::uint64_t>(size) << length_shift};
+
+    constexpr std::size_t word_bytes{8};
+
+    constexpr unsigned byte_bits{8};
 
     // Eight bytes or more are read as the first eight and the last eight, which overlap, the last shifted down to the
     // bytes after the first eight in two steps, since a piece of eight bytes shifts all 64 bits out.
@@ -100,6 +98,8 @@ Short_pieces::Key Short_pieces::key_of(const std::string_view piece) noexcept
 
         return {.head = first, .tail = after_first | length};
     }
+
+    constexpr std::size_t half_bytes{4};
 
     // Four to seven bytes are read as the first four and the last four, which overlap.
     if (size >= half_bytes)

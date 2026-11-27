@@ -134,14 +134,6 @@ private:
     static constexpr std::uint32_t no_node{std::numeric_limits<std::uint32_t>::max()};
 
     /**
-     * @brief Returns the node a node's edge by a byte leads to.
-     * @param node The node.
-     * @param byte The byte.
-     * @return The node led to, no_node when the node has no edge by the byte.
-     */
-    [[nodiscard]] std::uint32_t child(std::uint32_t node, unsigned char byte) const noexcept;
-
-    /**
      * @brief Returns the node reached from a node by a byte: its edge by the byte, or that of the nearest node along
      *        its failure links that has one, or the root.
      * @param node The node.
@@ -149,6 +141,14 @@ private:
      * @return The node reached.
      */
     [[nodiscard]] std::uint32_t step(std::uint32_t node, unsigned char byte) const noexcept;
+
+    /**
+     * @brief Returns the node a node's edge by a byte leads to.
+     * @param node The node.
+     * @param byte The byte.
+     * @return The node led to, no_node when the node has no edge by the byte.
+     */
+    [[nodiscard]] std::uint32_t child(std::uint32_t node, unsigned char byte) const noexcept;
 
     /**
      * @brief The nodes, the root first.

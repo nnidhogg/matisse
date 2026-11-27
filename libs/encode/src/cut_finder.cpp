@@ -267,6 +267,35 @@ void Cut_finder::find(
     }
 }
 
+std::optional<std::size_t> Cut_finder::span_held_from(
+        const std::string_view text, const std::size_t from, const Passes passes) const
+{
+    const auto held{held_from(text, from, passes)};
+
+    const auto unmarked_lstrip{passes != Passes::marked && unmarked_.lstrip};
+
+    const auto marked_lstrip{passes != Passes::unmarked && marked_.lstrip};
+
+    const auto lstrip{unmarked_lstrip || marked_lstrip};
+
+    if (!lstrip)
+    {
+        return held;
+    }
+
+    // A token marked lstrip can begin at the prefix or after the text, a sequence the text ends inside among it.
+    const auto anchor{held ? *held : complete_length(text)};
+
+    const auto start{white_space_start(text, anchor, from)};
+
+    if (start == text.size())
+    {
+        return std::nullopt;
+    }
+
+    return start;
+}
+
 std::optional<std::size_t> Cut_finder::held_from(
         const std::string_view text, const std::size_t from, const Passes passes) const
 {
@@ -302,35 +331,6 @@ std::optional<std::size_t> Cut_finder::open_from(const std::string_view text, co
     }
 
     return text.size() - length;
-}
-
-std::optional<std::size_t> Cut_finder::span_held_from(
-        const std::string_view text, const std::size_t from, const Passes passes) const
-{
-    const auto held{held_from(text, from, passes)};
-
-    const auto unmarked_lstrip{passes != Passes::marked && unmarked_.lstrip};
-
-    const auto marked_lstrip{passes != Passes::unmarked && marked_.lstrip};
-
-    const auto lstrip{unmarked_lstrip || marked_lstrip};
-
-    if (!lstrip)
-    {
-        return held;
-    }
-
-    // A token marked lstrip can begin at the prefix or after the text, a sequence the text ends inside among it.
-    const auto anchor{held ? *held : complete_length(text)};
-
-    const auto start{white_space_start(text, anchor, from)};
-
-    if (start == text.size())
-    {
-        return std::nullopt;
-    }
-
-    return start;
 }
 
 std::optional<std::size_t> Cut_finder::token_of(const load::Token_id_t id, const std::string_view before) const

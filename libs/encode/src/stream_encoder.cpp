@@ -432,11 +432,11 @@ std::size_t Stream_encoder::read_raw(const std::string_view text, const bool end
 
     const auto tokens{cuts.tokens()};
 
-    constexpr auto unmarked{Cut_finder::Passes::unmarked};
-
     const auto found{cuts.pass_occurrences(text, false)};
 
     std::size_t from{0};
+
+    constexpr auto unmarked{Cut_finder::Passes::unmarked};
 
     for (const auto& [begin, end, token, at] : found)
     {

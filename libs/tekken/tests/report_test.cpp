@@ -352,14 +352,14 @@ void expect_suffix(Fixture_check& check, std::istringstream& fields, const std::
  */
 std::string text_of(const std::string_view symbols)
 {
+    std::string text{};
+
     constexpr std::array<std::pair<char, std::string_view>, 4> least{{
             {'#', "\u00AA"},
             {'$', "\u01C5"},
             {'%', "\u02B0"},
             {'&', "\u0300"},
     }};
-
-    std::string text{};
 
     for (const auto symbol : symbols)
     {

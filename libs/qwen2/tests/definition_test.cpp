@@ -111,7 +111,9 @@ TEST(Definition_test, Qwen2_publishes_no_rank_file_so_its_special_tokens_of_one_
 
 TEST(Definition_test, A_tokenizer_json_written_as_qwen2_s_reads_under_its_spelling_with_its_added_tokens)
 {
-    const auto path{written("tokenizer.json", qwen2_file(matisse::qwen2::spelling()))};
+    const auto text{qwen2_file(matisse::qwen2::spelling())};
+
+    const auto path{written("tokenizer.json", text)};
 
     EXPECT_EQ(tokenizer_json_spelling(path), matisse::qwen2::spelling());
 

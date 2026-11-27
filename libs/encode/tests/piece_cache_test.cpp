@@ -175,12 +175,12 @@ TEST(Piece_cache_test, The_bound_counts_the_pieces_of_both_kinds_together)
 
 TEST(Piece_cache_test, The_pieces_no_slot_takes_stop_filling_at_16384_while_the_short_ones_fill_on)
 {
-    constexpr std::size_t others{16384};
-
     Piece_cache cache{test_encoder(), piece_cache_capacity};
 
     // Pieces of sixteen bytes and more, each the index's digits after a run of a.
     const auto other_piece{[](const std::size_t index) { return std::string(16, 'a') + std::to_string(index); }};
+
+    constexpr std::size_t others{16384};
 
     for (std::size_t index{0}; index <= others; ++index)
     {

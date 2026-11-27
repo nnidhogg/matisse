@@ -402,6 +402,24 @@ std::size_t white_space_at(const std::string_view text, const std::size_t at)
 std::vector<std::pair<Span, std::size_t>> cut_spans(
         const std::string_view text, const std::vector<Special_token>& tokens)
 {
+    const auto longest_at{[&](const std::string_view stretch, const std::size_t at, const bool normalized) {
+        std::optional<std::size_t> longest{};
+
+        for (std::size_t index{0}; index < tokens.size(); ++index)
+        {
+            const auto& spelling{tokens[index].spelling};
+
+            const auto longer{!longest || spelling.size() > tokens[*longest].spelling.size()};
+
+            if (tokens[index].normalized == normalized && stretch.substr(at).starts_with(spelling) && longer)
+            {
+                longest = index;
+            }
+        }
+
+        return longest;
+    }};
+
     // One pass over a stretch, of the tokens with the mark or without it.
     const auto pass{[&](const std::size_t begin, const std::size_t end, const bool normalized) {
         std::vector<std::pair<Span, std::size_t>> found{};
@@ -415,27 +433,15 @@ std::vector<std::pair<Span, std::size_t>> cut_spans(
 
         for (auto at{begin}; at < end;)
         {
-            std::optional<std::size_t> longest{};
+            const auto longest{longest_at(stretch, at, normalized)};
 
-            for (std::size_t index{0}; index < tokens.size(); ++index)
+            if (!longest && !is_continuation(stretch[at]))
             {
-                const auto& spelling{tokens[index].spelling};
-
-                const auto longer{!longest || spelling.size() > tokens[*longest].spelling.size()};
-
-                if (tokens[index].normalized == normalized && stretch.substr(at).starts_with(spelling) && longer)
-                {
-                    longest = index;
-                }
+                starts.push_back(at);
             }
 
             if (!longest)
             {
-                if (!is_continuation(stretch[at]))
-                {
-                    starts.push_back(at);
-                }
-
                 ++at;
 
                 continue;
@@ -445,16 +451,14 @@ std::vector<std::pair<Span, std::size_t>> cut_spans(
 
             auto span_begin{at};
 
-            for (std::size_t back{0}; back < starts.size(); ++back)
+            auto back{starts.size()};
+
+            while (lstrip && back > 0 && starts[back - 1] >= previous_end &&
+                   white_space_at(stretch, starts[back - 1]) > 0)
             {
-                const auto start{starts[starts.size() - 1 - back]};
+                --back;
 
-                if (!lstrip || start < previous_end || white_space_at(stretch, start) == 0)
-                {
-                    break;
-                }
-
-                span_begin = start;
+                span_begin = starts[back];
             }
 
             auto span_end{at + spelling.size()};
@@ -482,13 +486,15 @@ std::vector<std::pair<Span, std::size_t>> cut_spans(
 
     for (const auto& occurrence : pass(0, text.size(), false))
     {
-        const auto inner{pass(begin, occurrence.first.begin, true)};
+        const auto& [span, index]{occurrence};
+
+        const auto inner{pass(begin, span.begin, true)};
 
         found.insert(found.end(), inner.begin(), inner.end());
 
         found.push_back(occurrence);
 
-        begin = occurrence.first.end;
+        begin = span.end;
     }
 
     const auto last{pass(begin, text.size(), true)};
@@ -845,7 +851,9 @@ std::size_t expect_kept(
 
     EXPECT_LE(bytes, changed) << text;
 
-    const auto kept_ids{std::span{ids}.first(std::min(kept, ids.size()))};
+    const auto kept_count{std::min(kept, ids.size())};
+
+    const auto kept_ids{std::span{ids}.first(kept_count)};
 
     EXPECT_EQ(encoder.decode(kept_ids), text.substr(0, bytes)) << text << " changed at " << changed;
 
@@ -1268,8 +1276,8 @@ TEST(Encoder_test, Special_tokens_marked_normalized_are_cut_out_of_the_stretches
     }};
 
     // Hugging Face cuts bc out of abc before ab, which begins earlier, and leaves a.
-    EXPECT_EQ(encoder.encode("abc"), (std::vector<Token_id_t>{Token_id_t{'a'}, id_of("bc")}));
-    EXPECT_EQ(encoder.encode("abd"), (std::vector<Token_id_t>{id_of("ab"), Token_id_t{'d'}}));
+    EXPECT_EQ(encoder.encode("abc"), (std::vector{Token_id_t{'a'}, id_of("bc")}));
+    EXPECT_EQ(encoder.encode("abd"), (std::vector{id_of("ab"), Token_id_t{'d'}}));
 
     // The ids by brute force: the unmarked tokens cut out of the text, then the marked ones out of each stretch left.
     const auto two_passes{[&](const std::string_view text) {
@@ -1284,7 +1292,9 @@ TEST(Encoder_test, Special_tokens_marked_normalized_are_cut_out_of_the_stretches
 
                 ids.insert(ids.end(), before.begin(), before.end());
 
-                ids.push_back(id_of(stretch.substr(begin, end - begin)));
+                const auto spelling{stretch.substr(begin, end - begin)};
+
+                ids.push_back(id_of(spelling));
 
                 start = end;
             }
@@ -1300,7 +1310,9 @@ TEST(Encoder_test, Special_tokens_marked_normalized_are_cut_out_of_the_stretches
         {
             append_stretch(text.substr(start, begin - start));
 
-            ids.push_back(id_of(text.substr(begin, end - begin)));
+            const auto spelling{text.substr(begin, end - begin)};
+
+            ids.push_back(id_of(spelling));
 
             start = end;
         }
@@ -1310,10 +1322,10 @@ TEST(Encoder_test, Special_tokens_marked_normalized_are_cut_out_of_the_stretches
         return ids;
     }};
 
+    std::mt19937 random{29};
+
     constexpr std::array<std::string_view, 12> shapes{"a",  "b",  "c",  "ab", "bc", "<t>",
                                                       "<t", ">a", "c<", " ",  "d",  "<"};
-
-    std::mt19937 random{29};
 
     std::uniform_int_distribution<std::size_t> shape{0, shapes.size() - 1};
 
@@ -1366,11 +1378,11 @@ TEST(Encoder_test, Special_tokens_marked_normalized_are_cut_out_of_the_stretches
 
 TEST(Encoder_test, Added_tokens_are_cut_out_whatever_is_allowed_as_two_passes_by_brute_force_cut_them_however_encoded)
 {
+    std::mt19937 random{53};
+
     // Spellings over a few letters, marks, a space and a code point of two bytes, so that they overlap, one begins
     // another and one ends inside another's, and the stretches between them hold pieces the pattern segments.
     constexpr std::array<std::string_view, 7> pieces{"a", "b", "<", ">", " ", "é", "!"};
-
-    std::mt19937 random{53};
 
     std::uniform_int_distribution<std::size_t> piece{0, pieces.size() - 1};
 
@@ -1379,6 +1391,14 @@ TEST(Encoder_test, Added_tokens_are_cut_out_whatever_is_allowed_as_two_passes_by
     std::bernoulli_distribution marked{0.5};
 
     std::size_t compared{0};
+
+    const auto expect_parallel{
+            [](const Encoder& encoder, const std::string& text, const std::vector<Token_id_t>& expected) {
+                for (const std::size_t chunks : {2UZ, 3UZ, text.size() + 1})
+                {
+                    ASSERT_EQ(encoder.encode_parallel(text, chunks), expected) << text << " in " << chunks;
+                }
+            }};
 
     for (std::size_t model{0}; model < 40; ++model)
     {
@@ -1401,7 +1421,9 @@ TEST(Encoder_test, Added_tokens_are_cut_out_whatever_is_allowed_as_two_passes_by
                 spelling += pieces[piece(random)];
             }
 
-            if (!spelled.insert(spelling).second)
+            const auto [where, inserted]{spelled.insert(spelling)};
+
+            if (!inserted)
             {
                 continue;
             }
@@ -1440,14 +1462,17 @@ TEST(Encoder_test, Added_tokens_are_cut_out_whatever_is_allowed_as_two_passes_by
 
             std::vector<Special_token> cut{};
 
-            for (const auto [index, special] : std::views::enumerate(definition.specials))
-            {
-                if ((subset >> index & 1U) != 0)
-                {
-                    allowed.push_back(special.spelling);
+            const auto in_subset{[subset](const std::size_t index) { return (subset >> index & 1U) != 0; }};
 
-                    cut.push_back(special);
-                }
+            const auto indices{std::views::iota(0UZ, definition.specials.size())};
+
+            for (const auto index : indices | std::views::filter(in_subset))
+            {
+                const auto& special{definition.specials[index]};
+
+                allowed.push_back(special.spelling);
+
+                cut.push_back(special);
             }
 
             cut.insert(cut.end(), definition.added.begin(), definition.added.end());
@@ -1461,10 +1486,7 @@ TEST(Encoder_test, Added_tokens_are_cut_out_whatever_is_allowed_as_two_passes_by
                 ASSERT_EQ(encoder.encode(text), expected) << text;
                 ASSERT_EQ(encoder.decode(expected), text);
 
-                for (const std::size_t chunks : {2UZ, 3UZ, text.size() + 1})
-                {
-                    ASSERT_EQ(encoder.encode_parallel(text, chunks), expected) << text << " in " << chunks;
-                }
+                ASSERT_NO_FATAL_FAILURE(expect_parallel(encoder, text, expected));
 
                 expect_streamed(encoder, text, expected);
 
@@ -1478,11 +1500,11 @@ TEST(Encoder_test, Added_tokens_are_cut_out_whatever_is_allowed_as_two_passes_by
 
 TEST(Encoder_test, Tokens_that_strip_white_space_are_cut_out_with_it_as_two_passes_by_brute_force_cut_them)
 {
+    std::mt19937 random{59};
+
     // White space of one, two and three bytes beside the letters and marks, so that runs of it stand on both sides of
     // the spellings, between two of them and inside them.
     constexpr std::array<std::string_view, 8> pieces{"a", "b", "<", ">", " ", "\t", "\xE3\x80\x80", "é"};
-
-    std::mt19937 random{59};
 
     std::uniform_int_distribution<std::size_t> piece{0, pieces.size() - 1};
 
@@ -1491,6 +1513,14 @@ TEST(Encoder_test, Tokens_that_strip_white_space_are_cut_out_with_it_as_two_pass
     std::bernoulli_distribution flag{0.5};
 
     std::size_t compared{0};
+
+    const auto expect_parallel{
+            [](const Encoder& encoder, const std::string& text, const std::vector<Token_id_t>& expected) {
+                for (const std::size_t chunks : {2UZ, 3UZ, text.size() + 1})
+                {
+                    ASSERT_EQ(encoder.encode_parallel(text, chunks), expected) << text << " in " << chunks;
+                }
+            }};
 
     for (std::size_t model{0}; model < 120; ++model)
     {
@@ -1511,7 +1541,9 @@ TEST(Encoder_test, Tokens_that_strip_white_space_are_cut_out_with_it_as_two_pass
                 spelling += pieces[piece(random)];
             }
 
-            if (!spelled.insert(spelling).second)
+            const auto [where, inserted]{spelled.insert(spelling)};
+
+            if (!inserted)
             {
                 continue;
             }
@@ -1568,14 +1600,17 @@ TEST(Encoder_test, Tokens_that_strip_white_space_are_cut_out_with_it_as_two_pass
 
             std::vector<Special_token> cut{};
 
-            for (const auto [index, special] : std::views::enumerate(definition.specials))
-            {
-                if ((subset >> index & 1U) != 0)
-                {
-                    allowed.push_back(special.spelling);
+            const auto in_subset{[subset](const std::size_t index) { return (subset >> index & 1U) != 0; }};
 
-                    cut.push_back(special);
-                }
+            const auto indices{std::views::iota(0UZ, definition.specials.size())};
+
+            for (const auto index : indices | std::views::filter(in_subset))
+            {
+                const auto& special{definition.specials[index]};
+
+                allowed.push_back(special.spelling);
+
+                cut.push_back(special);
             }
 
             cut.insert(cut.end(), definition.added.begin(), definition.added.end());
@@ -1588,10 +1623,7 @@ TEST(Encoder_test, Tokens_that_strip_white_space_are_cut_out_with_it_as_two_pass
 
                 ASSERT_EQ(encoder.encode(text), expected) << text;
 
-                for (const std::size_t chunks : {2UZ, 3UZ, text.size() + 1})
-                {
-                    ASSERT_EQ(encoder.encode_parallel(text, chunks), expected) << text << " in " << chunks;
-                }
+                ASSERT_NO_FATAL_FAILURE(expect_parallel(encoder, text, expected));
 
                 expect_streamed(encoder, text, expected);
 
@@ -1645,7 +1677,7 @@ TEST(Encoder_test, An_added_token_is_refused_when_empty_not_utf_8_listed_twice_o
 
     const auto encoder{encoder_of(definition)};
 
-    EXPECT_EQ(encoder.encode("a<t>"), (std::vector<Token_id_t>{Token_id_t{'a'}, next}));
+    EXPECT_EQ(encoder.encode("a<t>"), (std::vector{Token_id_t{'a'}, next}));
     EXPECT_EQ(encoder.decode(std::vector<Token_id_t>{next}), "<t>");
 }
 
@@ -1795,10 +1827,10 @@ TEST(Encoder_test, A_byte_that_is_no_token_is_dropped_from_its_piece_alike_seria
 
     const matisse::pretok::Segmenter segmenter{pattern};
 
+    std::mt19937 random{29};
+
     constexpr std::array<std::string_view, 9> shapes{"ab",        "c",         " a", "\u00E9", "\u00E0b",
                                                      "a\u00E9bc", " \u00E9ab", "x",  "  "};
-
-    std::mt19937 random{29};
 
     std::uniform_int_distribution<std::size_t> shape{0, shapes.size() - 1};
 
@@ -1923,10 +1955,9 @@ TEST(Encoder_test, Under_nfc_each_stretch_the_unmarked_tokens_leave_is_normalize
             {
                 auto before{text.substr(from, at - from)};
 
-                if (lstrip)
-                {
-                    before.erase(before.find_last_not_of(' ') + 1);
-                }
+                const auto kept{lstrip ? before.find_last_not_of(' ') + 1 : before.size()};
+
+                before.erase(kept);
 
                 const auto stretch{plain.encode(matisse::normalize::nfc(before))};
 
@@ -1934,15 +1965,16 @@ TEST(Encoder_test, Under_nfc_each_stretch_the_unmarked_tokens_leave_is_normalize
 
                 expected.push_back(ae);
 
-                from = at + 2;
+                const auto after_token{at + 2};
 
-                while (rstrip && from < text.size() && text[from] == ' ')
-                {
-                    ++from;
-                }
+                const auto after_spaces{std::min(text.find_first_not_of(' ', after_token), text.size())};
+
+                from = rstrip ? after_spaces : after_token;
             }
 
-            const auto last{plain.encode(matisse::normalize::nfc(text.substr(from)))};
+            const auto rest{text.substr(from)};
+
+            const auto last{plain.encode(matisse::normalize::nfc(rest))};
 
             expected.insert(expected.end(), last.begin(), last.end());
 
@@ -2620,7 +2652,9 @@ TEST(Encoder_test, Kept_prefix_refuses_a_normalizer_a_token_that_strips_white_sp
 
     EXPECT_TRUE(refusal.contains(R"(the byte \xC3, which well-formed UTF-8 holds, is no token)")) << refusal;
 
-    EXPECT_TRUE(kept_prefix_refusal(encoder_of(test_definition()), "ab", 2).empty());
+    const auto plain{test_definition()};
+
+    EXPECT_TRUE(kept_prefix_refusal(encoder_of(plain), "ab", 2).empty());
 }
 
 TEST(Encoder_test, Kept_prefix_refuses_bytes_it_classes_that_are_not_utf_8_as_classes_of_refuses_them)

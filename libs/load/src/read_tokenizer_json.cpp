@@ -149,15 +149,6 @@ private:
     [[nodiscard]] const hopper::json::Object& root() const noexcept;
 
     /**
-     * @brief Refuses the file at a member.
-     * @param member The member.
-     * @param found What it holds.
-     * @param taken What the reader takes there.
-     * @throws std::invalid_argument Always.
-     */
-    [[noreturn]] void refuse(std::string_view member, std::string_view found, std::string_view taken) const;
-
-    /**
      * @brief Returns whether a ByteLevel pre-tokenizer applies its regex, after requiring it to add no prefix space.
      * @param byte_level The ByteLevel's object.
      * @param member The ByteLevel's member, for the refusals.
@@ -165,6 +156,15 @@ private:
      * @throws std::invalid_argument If `add_prefix_space` is not false or `use_regex` not a boolean.
      */
     [[nodiscard]] bool applies_regex(const hopper::json::Object& byte_level, std::string_view member) const;
+
+    /**
+     * @brief Refuses the file at a member.
+     * @param member The member.
+     * @param found What it holds.
+     * @param taken What the reader takes there.
+     * @throws std::invalid_argument Always.
+     */
+    [[noreturn]] void refuse(std::string_view member, std::string_view found, std::string_view taken) const;
 
     /**
      * @brief Returns the pattern of a Sequence of a Split and a ByteLevel without its regex, as recognized.
@@ -402,11 +402,11 @@ private:
  */
 [[nodiscard]] constexpr Byte_map_t byte_map_of()
 {
-    constexpr unsigned byte_count{256};
-
     Byte_map_t map{};
 
     char32_t next{0x100};
+
+    constexpr unsigned byte_count{256};
 
     for (unsigned byte{0}; byte < byte_count; ++byte)
     {
@@ -868,10 +868,6 @@ constexpr Byte_map_t byte_map{byte_map_of()};
  */
 [[nodiscard]] bool begins_with_white_space(const std::string_view text) noexcept
 {
-    constexpr std::array<char32_t, 25> white_space{
-            0x09,   0x0A,   0x0B,   0x0C,   0x0D,   0x20,   0x85,   0xA0,   0x1680, 0x2000, 0x2001, 0x2002, 0x2003,
-            0x2004, 0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200A, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000};
-
     if (text.empty())
     {
         return false;
@@ -879,7 +875,18 @@ constexpr Byte_map_t byte_map{byte_map_of()};
 
     const auto first{character_at(text, 0)};
 
-    return first && std::ranges::contains(white_space, first->first);
+    if (!first)
+    {
+        return false;
+    }
+
+    const auto [character, length]{*first};
+
+    constexpr std::array<char32_t, 25> white_space{
+            0x09,   0x0A,   0x0B,   0x0C,   0x0D,   0x20,   0x85,   0xA0,   0x1680, 0x2000, 0x2001, 0x2002, 0x2003,
+            0x2004, 0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200A, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000};
+
+    return std::ranges::contains(white_space, character);
 }
 
 /**
@@ -918,6 +925,41 @@ Tokenizer_json::Tokenizer_json(const std::filesystem::path& path) : name_{path.s
         throw std::invalid_argument{
                 std::format("read_tokenizer_json: {} is {}, where the reader takes an object", name_, found)};
     }
+}
+
+Definition Tokenizer_json::definition(const std::string_view published) const
+{
+    require_published(recognized(), published);
+
+    auto steps{normalizer()};
+
+    require_null("truncation");
+
+    require_null("padding");
+
+    require_post_processor();
+
+    const auto& bpe{model()};
+
+    const auto lookup{ignores_merges(bpe)};
+
+    const auto& vocab{vocabulary(bpe)};
+
+    auto tokens{added_tokens(vocab, steps)};
+
+    auto spellings{ordinary(vocab, tokens)};
+
+    require_unknown_unused(bpe, spellings);
+
+    auto table{merges(bpe)};
+
+    return {.merge_rule = Merge_rule::pairs,
+            .whole_piece_lookup = lookup,
+            .spellings = std::move(spellings),
+            .merges = std::move(table),
+            .specials = std::move(tokens.specials),
+            .added = std::move(tokens.added),
+            .normalizer = std::move(steps)};
 }
 
 Recognized Tokenizer_json::recognized() const
@@ -966,51 +1008,9 @@ Recognized Tokenizer_json::recognized() const
     return digits_first ? digits(sequence) : split(sequence);
 }
 
-Definition Tokenizer_json::definition(const std::string_view published) const
-{
-    require_published(recognized(), published);
-
-    auto steps{normalizer()};
-
-    require_null("truncation");
-
-    require_null("padding");
-
-    require_post_processor();
-
-    const auto& bpe{model()};
-
-    const auto lookup{ignores_merges(bpe)};
-
-    const auto& vocab{vocabulary(bpe)};
-
-    auto tokens{added_tokens(vocab, steps)};
-
-    auto spellings{ordinary(vocab, tokens)};
-
-    require_unknown_unused(bpe, spellings);
-
-    auto table{merges(bpe)};
-
-    return {.merge_rule = Merge_rule::pairs,
-            .whole_piece_lookup = lookup,
-            .spellings = std::move(spellings),
-            .merges = std::move(table),
-            .specials = std::move(tokens.specials),
-            .added = std::move(tokens.added),
-            .normalizer = std::move(steps)};
-}
-
 const hopper::json::Object& Tokenizer_json::root() const noexcept
 {
     return std::get<hopper::json::Object>(root_.node());
-}
-
-void Tokenizer_json::refuse(
-        const std::string_view member, const std::string_view found, const std::string_view taken) const
-{
-    throw std::invalid_argument{
-            std::format("read_tokenizer_json: {} of {} is {}, where the reader takes {}", member, name_, found, taken)};
 }
 
 bool Tokenizer_json::applies_regex(const hopper::json::Object& byte_level, const std::string_view member) const
@@ -1035,6 +1035,13 @@ bool Tokenizer_json::applies_regex(const hopper::json::Object& byte_level, const
     }
 
     return regex->get().as_bool();
+}
+
+void Tokenizer_json::refuse(
+        const std::string_view member, const std::string_view found, const std::string_view taken) const
+{
+    throw std::invalid_argument{
+            std::format("read_tokenizer_json: {} of {} is {}, where the reader takes {}", member, name_, found, taken)};
 }
 
 Recognized Tokenizer_json::split(const hopper::json::Object& sequence) const
@@ -1153,8 +1160,9 @@ Recognized Tokenizer_json::digits(const hopper::json::Object& sequence) const
 
     if (elements.size() != 2)
     {
-        refuse("pre_tokenizer.pretokenizers", described(std::cref(steps)),
-               "an array of a Digits and a ByteLevel with its regex");
+        const auto found{described(std::cref(steps))};
+
+        refuse("pre_tokenizer.pretokenizers", found, "an array of a Digits and a ByteLevel with its regex");
     }
 
     const auto& [digits_step, byte_level_step]{[&] {
@@ -1776,11 +1784,20 @@ std::vector<std::string> Tokenizer_json::ordinary(const hopper::json::Object& vo
             refuse_holding(member(), bytes.error());
         }
 
-        if (shared && *bytes != token->second)
+        if (!shared)
+        {
+            entries.emplace_back(std::move(*bytes), *id);
+
+            continue;
+        }
+
+        const auto& [token_id, spelling]{*token};
+
+        if (*bytes != spelling)
         {
             const auto found{std::format(
                     "{}, the id of the added token {}, whose bytes the entry does not spell", *id,
-                    quoted_text(token->second))};
+                    quoted_text(spelling))};
 
             refuse(member(), found, "an entry that spells its added token, since the id would decode two ways");
         }
@@ -1905,7 +1922,7 @@ void Tokenizer_json::require_unknown_unused(
         }
 
         const auto taken{std::format(
-                "null while the byte \\x{:02X}, which well-formed UTF-8 holds, is no token, since Hugging Face would "
+                R"(null while the byte \x{:02X}, which well-formed UTF-8 holds, is no token, since Hugging Face would )"
                 "give the unknown token for it where the merge drops it",
                 byte)};
 

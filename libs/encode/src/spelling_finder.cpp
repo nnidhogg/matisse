@@ -29,7 +29,9 @@ Spelling_finder::Spelling_finder(const std::span<const std::string> spellings)
         {
             const auto value{static_cast<unsigned char>(byte)};
 
-            const auto [found, inserted]{children[node].try_emplace(value, static_cast<std::uint32_t>(nodes_.size()))};
+            const auto new_node{static_cast<std::uint32_t>(nodes_.size())};
+
+            const auto [found, inserted]{children[node].try_emplace(value, new_node)};
 
             if (inserted)
             {
@@ -40,7 +42,9 @@ Spelling_finder::Spelling_finder(const std::span<const std::string> spellings)
                 children.emplace_back();
             }
 
-            node = found->second;
+            const auto& [key, target]{*found};
+
+            node = target;
         }
 
         nodes_[node].spelling = static_cast<std::uint32_t>(index);
@@ -140,22 +144,6 @@ std::size_t Spelling_finder::open_end(const std::string_view text) const noexcep
     return 0;
 }
 
-std::uint32_t Spelling_finder::child(const std::uint32_t node, const unsigned char byte) const noexcept
-{
-    const auto& [failure, depth, output, spelling, edges_begin, edges_end]{nodes_[node]};
-
-    const std::span edges{edges_.begin() + edges_begin, edges_.begin() + edges_end};
-
-    const auto found{std::ranges::lower_bound(edges, byte, {}, &Edge::byte)};
-
-    if (found == edges.end() || found->byte != byte)
-    {
-        return no_node;
-    }
-
-    return found->target;
-}
-
 std::uint32_t Spelling_finder::step(std::uint32_t node, const unsigned char byte) const noexcept
 {
     while (true)
@@ -174,6 +162,22 @@ std::uint32_t Spelling_finder::step(std::uint32_t node, const unsigned char byte
 
         node = nodes_[node].failure;
     }
+}
+
+std::uint32_t Spelling_finder::child(const std::uint32_t node, const unsigned char byte) const noexcept
+{
+    const auto& [failure, depth, output, spelling, edges_begin, edges_end]{nodes_[node]};
+
+    const std::span edges{edges_.begin() + edges_begin, edges_.begin() + edges_end};
+
+    const auto found{std::ranges::lower_bound(edges, byte, {}, &Edge::byte)};
+
+    if (found == edges.end() || found->byte != byte)
+    {
+        return no_node;
+    }
+
+    return found->target;
 }
 
 } // namespace matisse::encode

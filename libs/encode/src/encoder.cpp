@@ -25,32 +25,6 @@ namespace matisse::encode
 namespace
 {
 /**
- * @brief Returns a text normalized by a normalizer's steps in order, normalize::nfc() for each NFC step.
- * @param normalizer The steps.
- * @param text The text.
- * @return The text normalized, the text itself for no step.
- * @throws std::invalid_argument If a step refuses the text, as normalize::nfc() refuses one that is not UTF-8.
- */
-[[nodiscard]] std::string normalized_by(
-        const std::span<const load::Normalization> normalizer, const std::string_view text)
-{
-    std::string normalized{text};
-
-    for (const auto step : normalizer)
-    {
-        switch (step)
-        {
-        case load::Normalization::nfc:
-            normalized = normalize::nfc(normalized);
-
-            break;
-        }
-    }
-
-    return normalized;
-}
-
-/**
  * @brief The equal-division targets of a text, the offsets size * index / parts for index 1, 2 and so on, in turn.
  *
  * The product overflows for a large text divided very finely, and so does any form that multiplies the remainder by the
@@ -116,6 +90,32 @@ private:
      */
     std::size_t carry_{0};
 };
+
+/**
+ * @brief Returns a text normalized by a normalizer's steps in order, normalize::nfc() for each NFC step.
+ * @param normalizer The steps.
+ * @param text The text.
+ * @return The text normalized, the text itself for no step.
+ * @throws std::invalid_argument If a step refuses the text, as normalize::nfc() refuses one that is not UTF-8.
+ */
+[[nodiscard]] std::string normalized_by(
+        const std::span<const load::Normalization> normalizer, const std::string_view text)
+{
+    std::string normalized{text};
+
+    for (const auto step : normalizer)
+    {
+        switch (step)
+        {
+        case load::Normalization::nfc:
+            normalized = normalize::nfc(normalized);
+
+            break;
+        }
+    }
+
+    return normalized;
+}
 
 /**
  * @brief Returns the window table of an inventory in a report.
@@ -556,47 +556,6 @@ std::vector<load::Token_id_t> Encoder::encode(const std::string_view text, Piece
     return encode_chunk(read, found, 0, read.size(), cache);
 }
 
-std::string Encoder::normalized(const std::string_view text) const
-{
-    if (definition_.normalizer.empty())
-    {
-        return std::string{text};
-    }
-
-    return read_normalized(text).text;
-}
-
-Encoder::Read_text Encoder::read_normalized(const std::string_view text) const
-{
-    const auto first_pass{cuts_.pass_occurrences(text, false)};
-
-    std::string read{};
-
-    std::vector<Cut_finder::Occurrence> moved{};
-
-    std::size_t from{0};
-
-    // Each stretch is normalized apart and each occurrence copied as it stands, its offsets moved to the text read.
-    for (const auto& [begin, end, token, at] : first_pass)
-    {
-        read += normalized_by(definition_.normalizer, text.substr(from, begin - from));
-
-        const auto read_begin{read.size()};
-
-        read += text.substr(begin, end - begin);
-
-        moved.push_back({.begin = read_begin, .end = read.size(), .token = token, .at = read_begin + (at - begin)});
-
-        from = end;
-    }
-
-    read += normalized_by(definition_.normalizer, text.substr(from));
-
-    auto found{cuts_.with_second_pass(read, moved)};
-
-    return {.text = std::move(read), .found = std::move(found)};
-}
-
 std::vector<load::Token_id_t> Encoder::encode_chunk(
         const std::string_view text, const std::span<const Cut_finder::Occurrence> found, const std::size_t begin,
         const std::size_t end, Piece_cache& cache) const
@@ -678,6 +637,47 @@ std::vector<load::Token_id_t> Encoder::encode_chunk(
     encode_stretch(text.substr(start, context_end - start), end - start);
 
     return ids;
+}
+
+Encoder::Read_text Encoder::read_normalized(const std::string_view text) const
+{
+    const auto first_pass{cuts_.pass_occurrences(text, false)};
+
+    std::string read{};
+
+    std::vector<Cut_finder::Occurrence> moved{};
+
+    std::size_t from{0};
+
+    // Each stretch is normalized apart and each occurrence copied as it stands, its offsets moved to the text read.
+    for (const auto& [begin, end, token, at] : first_pass)
+    {
+        read += normalized_by(definition_.normalizer, text.substr(from, begin - from));
+
+        const auto read_begin{read.size()};
+
+        read += text.substr(begin, end - begin);
+
+        moved.push_back({.begin = read_begin, .end = read.size(), .token = token, .at = read_begin + (at - begin)});
+
+        from = end;
+    }
+
+    read += normalized_by(definition_.normalizer, text.substr(from));
+
+    auto found{cuts_.with_second_pass(read, moved)};
+
+    return {.text = std::move(read), .found = std::move(found)};
+}
+
+std::string Encoder::normalized(const std::string_view text) const
+{
+    if (definition_.normalizer.empty())
+    {
+        return std::string{text};
+    }
+
+    return read_normalized(text).text;
 }
 
 std::vector<std::size_t> Encoder::chunk_boundaries(const std::string_view text, const std::size_t chunks) const
@@ -955,10 +955,10 @@ void Encoder::require_spelled() const
                 quoted_spelling(spelling), id, lstrip ? "lstrip" : "rstrip")};
     }
 
-    constexpr unsigned byte_count{256};
-
     // Well-formed UTF-8 holds every byte but C0, C1 and F5 to FF.
     const auto in_utf8{[](const unsigned byte) { return byte < 0xC0U || (byte >= 0xC2U && byte <= 0xF4U); }};
+
+    constexpr unsigned byte_count{256};
 
     for (unsigned byte{0}; byte < byte_count; ++byte)
     {
@@ -970,7 +970,7 @@ void Encoder::require_spelled() const
         }
 
         throw std::invalid_argument{std::format(
-                "Encoder::kept_prefix: the byte \\x{:02X}, which well-formed UTF-8 holds, is no token, and the merge "
+                R"(Encoder::kept_prefix: the byte \x{:02X}, which well-formed UTF-8 holds, is no token, and the merge )"
                 "drops it from its piece",
                 byte)};
     }
