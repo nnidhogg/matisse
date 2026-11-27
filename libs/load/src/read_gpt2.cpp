@@ -207,11 +207,11 @@ private:
  */
 [[nodiscard]] constexpr Byte_map_t byte_map_of()
 {
-    constexpr unsigned byte_count{256};
-
     Byte_map_t map{};
 
     char32_t next{0x100};
+
+    constexpr unsigned byte_count{256};
 
     for (unsigned byte{0}; byte < byte_count; ++byte)
     {
