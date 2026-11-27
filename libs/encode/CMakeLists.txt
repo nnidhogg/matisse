@@ -35,8 +35,8 @@ target_include_directories(${PROJECT_NAME}
 # The encoder is built from a definition, a report and the pattern it segments by, and munch arrives through them.
 target_link_libraries(${PROJECT_NAME}
         PRIVATE
-        # Build-interface only: the join table hashes with Boost's header-only container_hash, which munch fetches, and
-        # a consumer of the installed package never needs it.
+        # Build-interface only: the join table, the backtracker and the short pieces hash with Boost's header-only
+        # container_hash, which munch fetches, and a consumer of the installed package never needs it.
         $<BUILD_INTERFACE:munch_boost>
         # The normalizer of a definition that has one, which no header of encode names.
         matisse_normalize
