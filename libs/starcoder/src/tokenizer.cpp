@@ -23,17 +23,20 @@ using munch::regex::text;
 using munch::regex::utf8::Code_point_range;
 
 #include "class_ranges.inc"
+#include "numeric_ranges.inc"
 
 /**
  * @brief The symbol of every class, ascending: the white space that is no literal, the space, everything else, the
- *        apostrophe, the numbers, the letters that are no literal and the contraction letters.
+ *        code points `char::is_numeric` holds that are no number of the class tables, the apostrophe, the numbers, the
+ *        letters that are no literal and the contraction letters.
  */
-constexpr std::string_view symbols{"\t !'0Adelmrstv"};
+constexpr std::string_view symbols{"\t !#'0Adelmrstv"};
 
 /**
- * @brief The class symbols of the white space, `\s`, and of the numbers, `\p{N}`, the gate of `(?![^\s\p{N}])`.
+ * @brief The class symbols of the white space, `\s`, and of every code point `char::is_numeric` holds, `\p{N}`, the
+ *        gate of `(?![^\s\p{N}])`.
  */
-constexpr std::string_view white_space_and_number_symbols{"\t 0"};
+constexpr std::string_view white_space_and_number_symbols{"\t #0"};
 
 /**
  * @brief The space, a literal.
@@ -87,7 +90,8 @@ constexpr std::array<Code_point_range, 1> v_points{{{.first = U'v', .last = U'v'
 
 /**
  * @brief Returns the sets the classes read, in the order a code point is classed by them: the literals, the white
- *        space, the letters and the numbers.
+ *        space, the letters, the numbers and `char::is_numeric`, which the numbers before it leave the 13 code points
+ *        Unicode 17.0.0 adds to them.
  * @return The sets.
  */
 [[nodiscard]] std::vector<pretok::Code_point_set> sets()
@@ -106,11 +110,13 @@ constexpr std::array<Code_point_range, 1> v_points{{{.first = U'v', .last = U'v'
             {.symbol = '\t', .ranges = {white_space_ranges.begin(), white_space_ranges.end()}},
             {.symbol = 'A', .ranges = {letter_ranges.begin(), letter_ranges.end()}},
             {.symbol = '0', .ranges = {number_ranges.begin(), number_ranges.end()}},
+            {.symbol = '#', .ranges = {numeric_ranges.begin(), numeric_ranges.end()}},
     };
 }
 
 /**
- * @brief Returns StarCoder's alphabet, GPT-2's: the space, the apostrophe and the contraction letters of
+ * @brief Returns StarCoder's alphabet, GPT-2's and a class of the code points `char::is_numeric` holds that are no
+ *        number of the class tables: the space, the apostrophe and the contraction letters of
  *        `'s|'t|'re|'ve|'m|'ll|'d` are literals, case sensitive, each a class of its one code point, and the rest of
  *        the code points are classed by the Unicode sets or are `!`.
  * @return The alphabet.
@@ -142,12 +148,14 @@ constexpr std::array<Code_point_range, 1> v_points{{{.first = U'v', .last = U'v'
 }
 
 /**
- * @brief Returns one symbol of the numbers, `\p{N}`: `0`.
+ * @brief Returns one symbol of the code points the Digits isolates, `\p{N}`: `0`, the numbers, or `#`, the code points
+ *        `char::is_numeric` holds beyond them, which GPT-2's pattern reads as other and which, each a part of its own,
+ *        it makes a piece as it makes a number.
  * @return The number.
  */
 [[nodiscard]] Regex number()
 {
-    return any_of(Set{'0'});
+    return any_of(Set{'#', '0'});
 }
 
 /**
@@ -170,9 +178,9 @@ constexpr std::array<Code_point_range, 1> v_points{{{.first = U'v', .last = U'v'
 
 /**
  * @brief Returns StarCoder's pattern alternative by alternative over its classes, each below the alternative of
- *        spelling() it describes: the letters are `A` and the contraction letters, the numbers `0`, the white space
- *        `\t` and the space, and everything else `!` and the apostrophe. The run `\s+(?![^\s\p{N}])` passes only before
- *        white space or a number, and every other alternative is ungated, its gate every symbol.
+ *        spelling() it describes: the letters are `A` and the contraction letters, the numbers `0` and `#`, the white
+ *        space `\t` and the space, and everything else `!` and the apostrophe. The run `\s+(?![^\s\p{N}])` passes only
+ *        before white space or a number, and every other alternative is ungated, its gate every symbol.
  * @return The alternatives, in the order of spelling().
  */
 [[nodiscard]] std::vector<pretok::Alternative> alternatives()

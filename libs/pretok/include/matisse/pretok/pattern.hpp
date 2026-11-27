@@ -71,7 +71,8 @@ struct Alphabet
     char other{};
 
     /**
-     * @brief The Unicode version the sets' tables were generated from.
+     * @brief The Unicode version the sets' tables were generated from, that of the class tables where a set is read
+     *        from a table of another, as StarCoder's `char::is_numeric` is.
      */
     std::string unicode_version{};
 };

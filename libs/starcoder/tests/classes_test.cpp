@@ -126,12 +126,13 @@ std::string encoded(const char32_t point)
 /**
  * @brief Returns the lines of a checked-in table as the fixture digests them, "FIRST LAST\n" per range in lowercase
  *        hex.
- * @param name The table's name in StarCoder's class_ranges.inc.
+ * @param source The file in StarCoder's src that holds the table, class_ranges.inc or numeric_ranges.inc.
+ * @param name The table's name in the file.
  * @return The lines, and how many ranges they hold.
  */
-std::pair<std::string, std::size_t> table_lines(const std::string_view name)
+std::pair<std::string, std::size_t> table_lines(const std::string_view source, const std::string_view name)
 {
-    std::ifstream file{std::string{SOURCE_DIR} + "/libs/starcoder/src/class_ranges.inc"};
+    std::ifstream file{std::format("{}/libs/starcoder/src/{}", SOURCE_DIR, source)};
 
     std::string lines{};
 
@@ -168,7 +169,7 @@ std::pair<std::string, std::size_t> table_lines(const std::string_view name)
 }
 
 /**
- * @brief Checks a unicode line: StarCoder's tables are generated from the version it names.
+ * @brief Checks a unicode line: StarCoder's class tables are generated from the version it names.
  * @param fields The line after its first word.
  * @param context The line.
  */
@@ -220,8 +221,8 @@ void expect_class(Fixture_check& check, std::istringstream& fields, const std::s
 }
 
 /**
- * @brief Checks a ranges line: StarCoder's checked-in table of the set it names, letters, numbers or white space, holds
- *        its number of ranges and its digest.
+ * @brief Checks a ranges line: StarCoder's checked-in table of the set it names, letters, numbers, white space or
+ *        numeric, `char::is_numeric`, holds its number of ranges and its digest.
  * @param check The fixture under check.
  * @param fields The line after its first word.
  * @param context The line.
@@ -236,9 +237,15 @@ void expect_ranges(Fixture_check& check, std::istringstream& fields, const std::
 
     fields >> name >> count >> digest;
 
-    const auto table{name == "letters" ? "letter_ranges" : name == "numbers" ? "number_ranges" : "white_space_ranges"};
+    const auto table{
+            name == "letters" ? "letter_ranges" :
+            name == "numbers" ? "number_ranges" :
+            name == "numeric" ? "numeric_ranges" :
+                                "white_space_ranges"};
 
-    const auto [lines, ranges]{table_lines(table)};
+    const auto source{name == "numeric" ? "numeric_ranges.inc" : "class_ranges.inc"};
+
+    const auto [lines, ranges]{table_lines(source, table)};
 
     EXPECT_EQ(ranges, count) << context;
     EXPECT_EQ(matisse::common::sha256(lines), digest) << context;
@@ -359,16 +366,20 @@ char symbol_of(const Alphabet& alphabet, const char32_t point)
 
 } // namespace
 
-TEST(Classes_test, Starcoder_has_its_class_count_and_symbols_and_a_symbol_is_a_member_of_its_class)
+TEST(Classes_test, Starcoder_has_its_class_count_and_symbols_and_a_symbol_with_an_ascii_member_is_a_member_of_its_class)
 {
     const auto alphabet{matisse::starcoder::pattern().alphabet};
 
     const auto symbols{alphabet.symbols};
 
-    EXPECT_EQ(symbols.size(), 14U);
-    EXPECT_EQ(symbols, "\t !'0Adelmrstv");
+    EXPECT_EQ(symbols.size(), 15U);
+    EXPECT_EQ(symbols, "\t !#'0Adelmrstv");
 
-    const auto classes{classes_of(alphabet, symbols)};
+    // The class with no ASCII member is written by a byte of everything else and read here by its least code point,
+    // U+11DE0, a Tolong Siki digit that char::is_numeric holds at Unicode 17.0.0.
+    const std::string_view members{"\t !\U00011DE0'0Adelmrstv"};
+
+    const auto classes{classes_of(alphabet, members)};
 
     ASSERT_EQ(classes.size(), symbols.size());
 
@@ -376,6 +387,10 @@ TEST(Classes_test, Starcoder_has_its_class_count_and_symbols_and_a_symbol_is_a_m
     {
         EXPECT_EQ(classes[index], index) << symbols[index];
     }
+
+    const auto other{static_cast<Class_t>(symbols.find('!'))};
+
+    EXPECT_EQ(classes_of(alphabet, "#"), (std::vector<Class_t>{other}));
 }
 
 TEST(Classes_test, The_contraction_letters_are_case_sensitive_for_starcoder)
@@ -404,9 +419,9 @@ TEST(Classes_test, The_tables_and_the_classes_give_the_reference_answers_at_ever
     }
 
     EXPECT_EQ(check.counts.universes, 1U);
-    EXPECT_EQ(check.counts.classes, 14U);
-    EXPECT_EQ(check.counts.ranges, 3U);
-    EXPECT_EQ(check.counts.points, 2837U);
+    EXPECT_EQ(check.counts.classes, 15U);
+    EXPECT_EQ(check.counts.ranges, 4U);
+    EXPECT_EQ(check.counts.points, 2845U);
 }
 
 TEST(Classes_test, The_class_table_gives_every_scalar_value_the_symbol_of_the_first_set_holding_it)

@@ -169,8 +169,8 @@ construction reads is in the description, so `split_verifier()` and `factorizati
 else.
 
 Each tokenizer library declares the same three functions in `matisse/<name>/tokenizer.hpp`. `pattern()` is the
-description of the pattern over its classes, 14 for GPT-2 and StarCoder, 16 for cl100k, Llama 3 and Qwen2, 30 for o200k
-and 13 for Tekken. Each alternative is built with munch's combinators, below a comment quoting the alternative of
+description of the pattern over its classes, 14 for GPT-2, 15 for StarCoder, 16 for cl100k, Llama 3 and Qwen2, 30 for
+o200k and 13 for Tekken. Each alternative is built with munch's combinators, below a comment quoting the alternative of
 `spelling()` it describes, from small documented pieces of the library's source, each one symbol of a set or literal the
 pattern names, such as `letter()` for `\p{L}` and `white_space()` for `\s`, or the contractions, so that what the
 alternatives share is written once. Its sets are copied from constants of the library's source, among them the Unicode
@@ -219,13 +219,13 @@ symbols instead of the code points.
 
 `pretok::Class_table` holds the class symbol of every code point under an alphabet, built once from its sets: a table of
 the ASCII bytes, and a table of blocks of 256 code points with each distinct block kept once and every block's index
-among them. A code point's symbol is then two loads and an ASCII byte's one. GPT-2's, and StarCoder's, which is GPT-2's,
-have 133 distinct blocks, cl100k's, Llama 3's and Qwen2's 134, 39 KB a table, and o200k's and Tekken's 141, 41 KB.
-`symbols()` returns a text's class string and `classes()` its classes, and `classes_of()` is `classes()` on a table
-built for the one text; the `Segmenter`, the encoder and `supply()` each build a table of their own. Malformed UTF-8 is
-refused with its byte offset, since the model is defined on code points and invalid text is outside it. The UTF-8
-decoder is a small one of pretok's own, duplicated rather than shared. The tokenizer libraries' tests hold the table to
-the first set holding each of the 1,112,064 scalar values.
+among them. A code point's symbol is then two loads and an ASCII byte's one. GPT-2's and StarCoder's have 133 distinct
+blocks, cl100k's, Llama 3's and Qwen2's 134, 39 KB a table, and o200k's and Tekken's 141, 41 KB. `symbols()` returns a
+text's class string and `classes()` its classes, and `classes_of()` is `classes()` on a table built for the one text;
+the `Segmenter`, the encoder and `supply()` each build a table of their own. Malformed UTF-8 is refused with its byte
+offset, since the model is defined on code points and invalid text is outside it. The UTF-8 decoder is a small one of
+pretok's own, duplicated rather than shared. The tokenizer libraries' tests hold the table to the first set holding each
+of the 1,112,064 scalar values.
 
 The Unicode tables are generated, not ported by hand. tools/unicode/generate_classes.py is munch's generator of the same
 name, duplicated and changed to emit the sets named on its command line, each a general category or a property of
@@ -233,9 +233,13 @@ PropList.txt under the name of its table, with the source digests and the `--ver
 each tokenizer library's src/class_ranges.inc, which is checked in, so the build never touches the network. GPT-2's,
 cl100k's, Llama 3's, Qwen2's and StarCoder's tables are the same file generated five times from L, N and White_Space,
 duplicated rather than shared, so that a tokenizer whose pattern names other sets brings its own, as o200k brings Lu,
-Ll, Lt, Lm, Lo, M, N and White_Space, and Tekken the same file again. This follows munch-audit's precedent for logos,
-whose reader keeps tables of the Unicode version logos is locked to rather than the library's. munch's own tables are of
-Unicode 17.0.0 and have no L or N, and matisse does not use them.
+Ll, Lt, Lm, Lo, M, N and White_Space, and Tekken the same file again. StarCoder's library keeps a second file,
+src/numeric_ranges.inc, of N at Unicode 17.0.0, generated with its version constant named `numeric_unicode_version`,
+since its Digits reads Rust's `char::is_numeric`, whose tables are those of the compiler that built Hugging Face's
+wheels, rustc 1.98.0 and 1.99.0 for tokenizers 0.23.2 and 0.23.3, of Unicode 17.0.0; listed after the numbers of 16.0.0,
+it leaves its class `#` the 13 code points 17.0.0 adds, which the Digits isolates and GPT-2's pattern reads as other.
+This follows munch-audit's precedent for logos, whose reader keeps tables of the Unicode version logos is locked to
+rather than the library's. munch's own tables are of Unicode 17.0.0 and have no L or N, and matisse does not use them.
 
 The tables are pinned to Unicode 16.0.0, the version of the tables tiktoken 0.14.0's regex engine carries, so that
 matisse classes every code point as tiktoken does, and the version of Python 3.14's unicodedata, which the Python
@@ -371,7 +375,7 @@ five in 245 s and 2.9 GB. Width four adds to width three's factorization anchors
 twitter.json or wiki-zh, while the policy inventory gains 20,484 there, from 97.18 to 99.28 percent of the boundaries.
 o200k's tests, the corpus probe and the bench, which time the factorization inventory, therefore decide its report to
 width three, the width of its windows fixture. Tekken's 13 classes are fewer than cl100k's, Qwen2's are cl100k's and
-StarCoder's GPT-2's, and their reports are decided at the default width, as GPT-2's is.
+StarCoder's 15 are GPT-2's and one more, and their reports are decided at the default width, as GPT-2's is.
 
 Each table carries the right context its inventory needs, decided by munch's `right_context()` on the split verifier,
 with the shortest truncation at every context that fails. It is asked of the windows that hold no shorter certified
@@ -461,15 +465,18 @@ regex's matches and drops what lies between them, nothing under a total pattern,
 Sequence of a Digits with `individual_digits` followed by a ByteLevel with its regex, as StarCoder2's, Granite 3.0's,
 SmolLM's and SmolLM2's files write it, makes every code point Rust's `char::is_numeric` holds a part of its own and runs
 GPT-2's pattern on each part (pre_tokenizers/digits.rs and byte_level.rs). That is one pattern, GPT-2's with `\p{N}` for
-` ?\p{N}+`, since a number is a part alone, and with the numbers in the gate of `\s+(?!\S)`, since a run of white space
-before a number ends at its part's end, where the lookahead passes; no other alternative holds a number, so none reaches
-past a part's end. No vendor spells that pattern, and the Sequence is recognized under the spelling
-`starcoder::spelling()` gives it, as a ByteLevel with its regex is recognized under GPT-2's. The equivalence rests on
-`char::is_numeric` holding the numbers of the class tables, as [limits.md](limits.md) says of the Unicode version. The
-empty spelling reads a ByteLevel without its regex alone, which maps the bytes and splits nothing, for a merge table
-without a pre-tokenizer, which the next section certifies. A null pre-tokenizer is none of them, since Hugging Face's
-BPE then merges a text's characters and not its bytes: under GPT-2's vocabulary, whose space is the character `Ġ`, it
-drops every space.
+` ?\p{N}+`, `\p{N}` standing for every code point `char::is_numeric` holds, since each is a part alone, and with them in
+the gate of `\s+(?!\S)`, since a run of white space before one ends at its part's end, where the lookahead passes; no
+other alternative holds one, so none reaches past a part's end. No vendor spells that pattern, and the Sequence is
+recognized under the spelling `starcoder::spelling()` gives it, as a ByteLevel with its regex is recognized under
+GPT-2's. The equivalence rests on the description's `char::is_numeric` being the wheel's, which is of the Unicode
+version of the compiler that built it, 17.0.0 for the wheels of tokenizers 0.23.2 and 0.23.3, which rustc 1.98.0 and
+1.99.0 built: the class tables' numbers of 16.0.0 and a class of the 13 code points 17.0.0 adds, which GPT-2's pattern,
+under Oniguruma's tables of 16.0.0, reads as other, as [limits.md](limits.md) says of the Unicode version. The empty
+spelling reads a ByteLevel without its regex alone, which maps the bytes and splits nothing, for a merge table without a
+pre-tokenizer, which the next section certifies. A null pre-tokenizer is none of them, since Hugging Face's BPE then
+merges a text's characters and not its bytes: under GPT-2's vocabulary, whose space is the character `Ġ`, it drops every
+space.
 
 A spelling is the vendor's regex, and the description describes it under the vendor's engine, so a spelling is read only
 where Hugging Face's engine reads it as published. Oniguruma, the engine of Hugging Face's tokenizers, reads the
@@ -583,7 +590,7 @@ files, Qwen2.5's, Qwen3's and Hunyuan's among them, are read under `qwen2::spell
 cl100k_base's rank file read under Qwen2's pattern. StarCoder's files, StarCoder2's, Granite 3.0's, SmolLM's and
 SmolLM2's, are read under `starcoder::spelling()`, and starcoder's encoder tests run on GPT-2's encoder.json and
 vocab.bpe read under StarCoder's pattern; the Python reference the fixtures are written by composes the Digits and the
-ByteLevel as Hugging Face does.
+ByteLevel as Hugging Face does, its Digits reading `char::is_numeric` at Unicode 17.0.0.
 
 StableLM 2's and Ling's files on the Hugging Face Hub spell Qwen2's pattern otherwise, and qwen2 lists both spellings
 beside its own. StableLM 2's writes each `\r` and `\n` of Qwen2's as the raw carriage return and line feed, which
@@ -1270,20 +1277,20 @@ script writes it, under the tests/data of the stage its subject belongs to, and 
 lines of its own universe and skip the rest. The fixtures, one per subject:
 
 - **Classes**: the Unicode version, the class numbering by symbol, the range count and SHA-256 of each set the tables
-  hold, L, N and White_Space, for o200k and Tekken Lu, Ll, Lt, Lm, Lo and M in place of L, and the class of every code
-  point on either side of a change of class.
-- **Segmentation**: the engine's segmentation of every class string of lengths zero to four (41,371 strings for GPT-2
-  and for StarCoder and 69,905 for cl100k, for Llama 3 and for Qwen2, the script's default length; to five, the gate
-  check's own population, they would be 579,195 and 1,118,481), of lengths zero to three for o200k, 27,931 strings, and
-  of lengths zero to four for Tekken, 30,941 strings, 7.5 MB in all, against which the `Segmenter` is held, and the
-  boundaries of the three corpora's class projections as digests.
+  hold, L, N and White_Space, for o200k and Tekken Lu, Ll, Lt, Lm, Lo and M in place of L, for StarCoder N at Unicode
+  17.0.0 besides, and the class of every code point on either side of a change of class.
+- **Segmentation**: the engine's segmentation of every class string of lengths zero to four (41,371 strings for GPT-2,
+  54,241 for StarCoder and 69,905 for cl100k, for Llama 3 and for Qwen2, the script's default length; to five, the gate
+  check's own population, they would be 579,195, 813,616 and 1,118,481), of lengths zero to three for o200k, 27,931
+  strings, and of lengths zero to four for Tekken, 30,941 strings, 7.8 MB in all, against which the `Segmenter` is held,
+  and the boundaries of the three corpora's class projections as digests.
 - **Verifier**: the table munch's constructor makes of the minimized M (trimmed, start first, breadth-first over the
   marked symbols ascending), the script applying the same renumbering, so the C++ construction must produce the
   identical table state for state; and the reference's decisions that M is functional and total and that the pattern
   covers every nonempty residual.
 - **Windows**: every certified window to width four under both certificates with its origin (18,357 and 32,218 for
-  GPT-2, 30,576 and 58,580 for cl100k and for Llama 3, 14,713 and 26,327 for Tekken, 30,849 and 58,583 for Qwen2, 18,779
-  and 32,221 for StarCoder), and to width three for o200k (10,365 and 17,888), and every refused one by count. The
+  GPT-2, 30,576 and 58,580 for cl100k and for Llama 3, 14,713 and 26,327 for Tekken, 30,849 and 58,583 for Qwen2, 28,438
+  and 44,889 for StarCoder), and to width three for o200k (10,365 and 17,888), and every refused one by count. The
   tokenizers' report tests decide theirs at the fixture's width to hold them to it, the default being five.
 - **Right context**: the decided R of each inventory, and the counterexample of each failing R with its replay
   (`"\t\t!"` at cut two for R = 0, and `"\t !"`, `"\t\tA"` and, for o200k and Tekken, the tabs before the other letter

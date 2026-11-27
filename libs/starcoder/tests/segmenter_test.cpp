@@ -95,6 +95,55 @@ std::string bytes_of(const std::string_view field)
 }
 
 /**
+ * @brief Returns the text a class string stands for: every symbol of a class with an ASCII member is one of its
+ *        members, and `#`, the symbol of the class with none, is replaced by its class's least code point, U+11DE0.
+ * @param symbols The class string.
+ * @return The text, well-formed UTF-8.
+ */
+std::string text_of(const std::string_view symbols)
+{
+    std::string text{};
+
+    for (const auto symbol : symbols)
+    {
+        if (symbol != '#')
+        {
+            text += symbol;
+
+            continue;
+        }
+
+        text += "\U00011DE0";
+    }
+
+    return text;
+}
+
+/**
+ * @brief Returns the code point offsets of byte offsets into a UTF-8 text.
+ * @param text The text.
+ * @param ends The byte offsets, each at the start of a code point or the text's end.
+ * @return The offsets in code points.
+ */
+std::vector<std::size_t> points_of(const std::string_view text, const std::vector<std::size_t>& ends)
+{
+    const auto begins_one{[](const char byte) { return (static_cast<unsigned char>(byte) & 0xC0U) != 0x80U; }};
+
+    std::vector<std::size_t> points{};
+
+    for (const auto end : ends)
+    {
+        const auto prefix{text.substr(0, end)};
+
+        const auto prefix_points{std::ranges::count_if(prefix, begins_one)};
+
+        points.push_back(static_cast<std::size_t>(prefix_points));
+    }
+
+    return points;
+}
+
+/**
  * @brief Returns the UTF-8 sequence of a code point.
  * @param point The code point, a scalar value.
  * @return Its one to four bytes.
@@ -222,8 +271,8 @@ void start_universe(Fixture_check& check, std::istringstream& fields)
 }
 
 /**
- * @brief Checks a segment line: StarCoder's segmenter ends the pieces of its class string, written in hex, at its
- *        offsets.
+ * @brief Checks a segment line: StarCoder's segmenter ends the pieces of the text its class string, written in hex,
+ *        stands for at its offsets, counted in code points.
  * @param check The fixture under check.
  * @param fields The line after its first word.
  * @param context The line.
@@ -241,10 +290,10 @@ void expect_segment(Fixture_check& check, std::istringstream& fields, const std:
         ends.push_back(end);
     }
 
-    const auto spelled{bytes_of(text)};
+    const auto spelled{text_of(bytes_of(text))};
 
-    EXPECT_EQ(check.segmenter.boundaries(spelled), ends) << context;
-    EXPECT_EQ(walked(check.segmenter, spelled), ends) << context;
+    EXPECT_EQ(points_of(spelled, check.segmenter.boundaries(spelled)), ends) << context;
+    EXPECT_EQ(points_of(spelled, walked(check.segmenter, spelled)), ends) << context;
 
     ++check.counts.segments;
 }
@@ -304,17 +353,18 @@ TEST(Segmenter_test, Starcoder_ends_the_pieces_of_a_text_where_its_engine_does)
     EXPECT_TRUE(starcoder.boundaries("").empty());
 }
 
-TEST(Segmenter_test, Every_code_point_of_the_numbers_table_is_a_piece_by_itself_as_digits_makes_every_numeric_one)
+TEST(Segmenter_test, Every_code_point_of_the_numeric_table_is_a_piece_by_itself_as_digits_makes_every_numeric_one)
 {
     const auto pattern{matisse::starcoder::pattern()};
 
     const auto& sets{pattern.alphabet.sets};
 
-    const auto numbers{std::ranges::find(sets, '0', &Code_point_set::symbol)};
+    const auto numbers{std::ranges::find(sets, '#', &Code_point_set::symbol)};
 
     ASSERT_NE(numbers, sets.end());
 
-    // Hugging Face's Digits isolates what Rust's char::is_numeric holds, read as the table's numbers at 16.0.0.
+    // Hugging Face's Digits isolates what Rust's char::is_numeric holds, read from a table of 17.0.0, the classes
+    // from tables of 16.0.0.
     EXPECT_EQ(pattern.alphabet.unicode_version, "16.0.0");
 
     const Segmenter starcoder{pattern};
@@ -396,6 +446,6 @@ TEST(Segmenter_test, The_segmenter_gives_the_engine_s_segmentation_of_every_clas
     }
 
     EXPECT_EQ(check.counts.universes, 1U);
-    EXPECT_EQ(check.counts.segments, 41371U);
+    EXPECT_EQ(check.counts.segments, 54241U);
     EXPECT_EQ(check.counts.corpora, 3U);
 }

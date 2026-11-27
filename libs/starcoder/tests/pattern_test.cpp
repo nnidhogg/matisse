@@ -21,7 +21,11 @@ namespace
  *        pattern, each the alternative of spelling() read over the classes.
  */
 constexpr std::array<std::string_view, 12> spellings{
-        "'s",           "'t",           "'re", "'ve", "'m", "'ll", "'d", R"(\x20?[Adelmrstv]+)", "0", R"(\x20?[!']+)",
+        "'s",           "'t",
+        "'re",          "'ve",
+        "'m",           "'ll",
+        "'d",           R"(\x20?[Adelmrstv]+)",
+        "[#0]",         R"(\x20?[!']+)",
         R"([\t\x20]+)", R"([\t\x20]+)",
 };
 

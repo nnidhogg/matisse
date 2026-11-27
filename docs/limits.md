@@ -222,9 +222,9 @@ inventory's anchors reach 57.30 to 92.88 percent of the pre-token boundaries and
 The width is five by default, `validate::default_width`, for two reasons. The walk over the windows decides width five
 in 1.1 seconds for GPT-2 and 2.4 for cl100k, and at width five GPT-2's policy anchors are complete, every cut a wider
 window certifies being one of them, as the report on pre-tokenizer certification proves. The windows of a width are
-every string of that length over the class symbols, 14 for GPT-2 and StarCoder, 16 for cl100k, Llama 3 and Qwen2, 30 for
-o200k and 13 for Tekken, so each further symbol multiplies them, and `matisse-validate` takes widths two to five. The
-walk decides o200k to width three in 1.5 seconds, to four in 16 and to five in 245, holding 2.9 GB. Width four adds
+every string of that length over the class symbols, 14 for GPT-2, 15 for StarCoder, 16 for cl100k, Llama 3 and Qwen2, 30
+for o200k and 13 for Tekken, so each further symbol multiplies them, and `matisse-validate` takes widths two to five.
+The walk decides o200k to width three in 1.5 seconds, to four in 16 and to five in 245, holding 2.9 GB. Width four adds
 almost no factorization anchor to width three's, 23 on munch's C++ sources and none on twitter.json or wiki-zh, where
 the policy inventory gains 20,484 on munch's C++ sources, from 97.18 to 99.28 percent of the boundaries. o200k's tests,
 the corpus probe and the bench, which time the factorization inventory, therefore decide its report to width three.
@@ -394,16 +394,20 @@ number, and the two can segment it differently. Hugging Face tokenizers' and the
 their own, and on the fourteen corpora no id differs wherever each ran. Moving the pin can change the ids of some texts,
 so it happens only in a major release, as the README's Versioning and Stability section says.
 
-StarCoder's pre-tokenizer reads one table more, and matisse assumes its version. Hugging Face's Digits makes every code
-point Rust's `char::is_numeric` holds a piece of its own, the general categories Nd, Nl and No of the tables in the
-standard library of the compiler that built the wheel, whose Unicode version the package does not state, and matisse
-reads it as the numbers of its class tables, those categories at Unicode 16.0.0; starcoder's tests hold its description
-to that table, every code point of it a piece by itself and no other. The manylinux wheels of tokenizers 0.23.2 and
-0.23.3, whose bindings/python/rust-toolchain names the stable toolchain, were built by rustc 1.98.0 and 1.99.0, and
-their `char::is_numeric` is of Unicode 17.0.0, which adds 13 numbers to 16.0.0's, all unassigned in 16.0.0: the Tolong
-Siki digits U+11DE0 to U+11DE9 and the Yangqin signs U+16FF4 to U+16FF6. Those wheels make each of them a piece of its
-own where matisse reads it in the other class, so a text holding one beside a code point that is no letter, number or
-white space, after a space or after two white space characters is segmented otherwise by them, and its ids can differ.
+StarCoder's pre-tokenizer reads one table more, of the version of the compiler that built the wheels. Hugging Face's
+Digits makes every code point Rust's `char::is_numeric` holds a piece of its own, the general categories Nd, Nl and No
+of the tables in the standard library of the compiler that built the wheel, whose Unicode version the package does not
+state. The manylinux wheels of tokenizers 0.23.2 and 0.23.3, whose bindings/python/rust-toolchain names the stable
+toolchain, were built by rustc 1.98.0 and 1.99.0, whose `char::is_numeric` is of Unicode 17.0.0, which adds 13 numbers
+to 16.0.0's, all unassigned in 16.0.0: the Tolong Siki digits U+11DE0 to U+11DE9 and the Yangqin signs U+16FF4 to
+U+16FF6. matisse reads `char::is_numeric` at Unicode 17.0.0, from a table tools/unicode/generate_classes.py generates
+from 17.0.0's DerivedGeneralCategory.txt into libs/starcoder/src/numeric_ranges.inc, so that its description is those
+wheels' exactly: the 13 code points are a class of their own in StarCoder's alphabet, numbers to the Digits, which makes
+each a piece by itself, and other to GPT-2's pattern, whose Oniguruma tables are of 16.0.0, and every other class is
+read from the class tables of 16.0.0. starcoder's tests hold its description to that table, every code point of it a
+piece by itself and no other, and the Python reference the fixtures are written by isolates what 17.0.0's table holds as
+the wheels do. A wheel built by a compiler of another Unicode version segments otherwise a text holding a code point
+whose `char::is_numeric` differs between the two, and its ids can differ.
 
 The model is defined on code points. A code point's class is the class of the first set of the pattern's alphabet that
 holds it, the sets GPT-2's, cl100k's, Llama 3's, Qwen2's and StarCoder's patterns name being L, N, White_Space and the
@@ -467,10 +471,10 @@ to classes does, and with it the ids of a text holding a code point whose class 
   these figures, and a cache kept across calls or a `Stream_encoder`'s keeps what it has filled until it is destroyed.
 - A `pretok::Class_table` keeps one table per distinct block of 256 code points and refuses an alphabet with more
   distinct blocks than a byte indexes; GPT-2's, cl100k's, o200k's, Llama 3's, Tekken's and Qwen2's have 133, 134, 141,
-  134, 141 and 134 blocks, and StarCoder's, which is GPT-2's, 133. Class symbols are bytes, as munch's verifier alphabet
-  is, which holds every class alphabet in sight. munch 3.1.0's `token_automaton(merges, alphabet)` reads a
-  character-level merge table over an alphabet of characters, so character-level SentencePiece waits on a loader that
-  supplies the alphabet and handles SentencePiece's normalizer and byte fallback, as the open questions of
+  134, 141 and 134 blocks, and StarCoder's, GPT-2's classes and one more, 133. Class symbols are bytes, as munch's
+  verifier alphabet is, which holds every class alphabet in sight. munch 3.1.0's `token_automaton(merges, alphabet)`
+  reads a character-level merge table over an alphabet of characters, so character-level SentencePiece waits on a loader
+  that supplies the alphabet and handles SentencePiece's normalizer and byte fallback, as the open questions of
   [design.md](design.md) describe.
 - `validate()` refuses a width of zero, a pattern that is not total, as `split_verifier()` refuses it, a certified
   window whose right context is unbounded, and a factorization window the split verifier does not certify.

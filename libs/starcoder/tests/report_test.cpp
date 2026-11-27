@@ -579,8 +579,8 @@ TEST(Report_test, Starcoder_s_report_holds_the_windows_and_right_context_fixture
     EXPECT_EQ(check.counts.failing["policy"], policy.failing.size());
     EXPECT_EQ(check.counts.rights["factorization"], 1U);
     EXPECT_EQ(check.counts.rights["policy"], 1U);
-    EXPECT_EQ(check.counts.bases["factorization"], 89U);
-    EXPECT_EQ(check.counts.bases["policy"], 541U);
+    EXPECT_EQ(check.counts.bases["factorization"], 118U);
+    EXPECT_EQ(check.counts.bases["policy"], 606U);
     EXPECT_EQ(check.counts.open["factorization"], 11U);
     EXPECT_EQ(check.counts.open["policy"], 11U);
 

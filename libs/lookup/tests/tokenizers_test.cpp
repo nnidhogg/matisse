@@ -49,7 +49,7 @@ TEST(Tokenizers_test, A_name_finds_its_tokenizer_s_pattern_and_special_tokens)
     EXPECT_EQ(tekken->specials.size(), 0U);
     EXPECT_EQ(qwen2->pattern.alphabet.symbols, "\t\n\r !'0Adelmrstv");
     EXPECT_EQ(qwen2->specials.size(), 0U);
-    EXPECT_EQ(starcoder->pattern.alphabet.symbols, "\t !'0Adelmrstv");
+    EXPECT_EQ(starcoder->pattern.alphabet.symbols, "\t !#'0Adelmrstv");
     EXPECT_EQ(starcoder->specials.size(), 0U);
 }
 

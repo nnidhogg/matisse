@@ -13,9 +13,9 @@ them share a code point is refused. The generated file is checked in, so buildin
 rerun this script against a newer database to move the pinned Unicode version.
 
 Each tokenizer library keeps its own output, libs/<name>/src/class_ranges.inc, with the sets its pattern names. GPT-2's,
-cl100k's, Llama 3's, Qwen2's and StarCoder's patterns name \\p{L}, \\p{N} and \\s, and every table is pinned to Unicode
-16.0.0, the version tiktoken's regex engine reads, so that matisse classes every code point as tiktoken does, and the
-version the Python reference the fixtures are written by reads, so that the fixtures replay:
+cl100k's, Llama 3's, Qwen2's and StarCoder's patterns name \\p{L}, \\p{N} and \\s, and every class table is pinned to
+Unicode 16.0.0, the version tiktoken's regex engine reads, so that matisse classes every code point as tiktoken does,
+and the version the Python reference the fixtures are written by reads, so that the fixtures replay:
 
     tools/unicode/generate_classes.py --version 16.0.0 PropList.txt DerivedGeneralCategory.txt \\
         libs/gpt2/src/class_ranges.inc letter_ranges=L number_ranges=N white_space_ranges=White_Space
@@ -30,10 +30,18 @@ and \\s:
 
 and the same for libs/tekken/src/class_ranges.inc, since Tekken's pattern names o200k's sets.
 
-Pass --version to require the database to be a given version.
+StarCoder's Digits reads Rust's char::is_numeric, the numbers of the Unicode version of the compiler that built Hugging
+Face's wheels, 17.0.0 for tokenizers 0.23.2 and 0.23.3, so libs/starcoder keeps a second table beside its class tables,
+whose version constant is named numeric_unicode_version:
 
-Usage: tools/unicode/generate_classes.py [--version X.Y.Z] <PropList.txt> <DerivedGeneralCategory.txt> <output.inc>
-       TABLE=SET...
+    tools/unicode/generate_classes.py --version 17.0.0 --version-constant numeric_unicode_version PropList.txt \\
+        DerivedGeneralCategory.txt libs/starcoder/src/numeric_ranges.inc numeric_ranges=N
+
+Pass --version to require the database to be a given version, and --version-constant to name the version constant
+otherwise than class_unicode_version.
+
+Usage: tools/unicode/generate_classes.py [--version X.Y.Z] [--version-constant NAME] <PropList.txt>
+       <DerivedGeneralCategory.txt> <output.inc> TABLE=SET...
 """
 
 import hashlib
@@ -125,6 +133,14 @@ def main() -> None:
 
         required, arguments = arguments[1], arguments[2:]
 
+    constant = "class_unicode_version"
+
+    if arguments and arguments[0] == "--version-constant":
+        if len(arguments) < 2:
+            sys.exit(__doc__)
+
+        constant, arguments = arguments[1], arguments[2:]
+
     if len(arguments) < 4:
         sys.exit(__doc__)
 
@@ -171,7 +187,7 @@ def main() -> None:
         "// The ranges derive from the Unicode Character Database, (c) Unicode, Inc., used under the Unicode\n"
         "// License v3; the complete notice is in THIRD_PARTY_NOTICES.md at the repository root.\n"
         "\n"
-        f'constexpr std::string_view class_unicode_version{{"{version}"}};\n'
+        f'constexpr std::string_view {constant}{{"{version}"}};\n'
         "\n"
     )
 

@@ -76,8 +76,9 @@ matisse::encode` for cl100k:
   Qwen2.5's, Qwen3's and Hunyuan's tokenizer.json files, and StableLM 2's and Ling's, which spell the pattern otherwise;
   it supplies no special tokens either.
 - **starcoder** describes StarCoder's pre-tokenizer, a Digits that makes every number a piece of its own followed by
-  GPT-2's ByteLevel, as one pattern over GPT-2's classes, under which load reads StarCoder2's, Granite 3.0's, SmolLM's
-  and SmolLM2's tokenizer.json files; it supplies no special tokens either.
+  GPT-2's ByteLevel, as one pattern over GPT-2's classes and a class of the numbers of Unicode 17.0.0 that 16.0.0 lacks,
+  under which load reads StarCoder2's, Granite 3.0's, SmolLM's and SmolLM2's tokenizer.json files; it supplies no
+  special tokens either.
 
 The **lookup** library finds the tokenizer libraries by name, for the command line and any choice made at run time.
 
@@ -250,9 +251,10 @@ with its constructor, `push()` and `finish()`; each tokenizer library's `pattern
 qwen2's `spellings()`; lookup's `Tokenizer`, `tokenizers()` and `tokenizer()`; the `matisse-validate` command line with
 its JSON document, as munch puts `munch-audit` on its surface; and normalize's `nfc()` and `last_boundary()`, load's
 `Normalization` and `Definition::normalizer`, and encode's `Encoder::normalized()`. The class tables are pinned to
-Unicode 16.0.0 and the normalization tables to Unicode 9.0.0, as [docs/limits.md](docs/limits.md) describes, and moving
-a pin can change the ids of a text that holds a code point whose class or normalization differs between the two
-versions, so a pin moves only in a major release.
+Unicode 16.0.0, StarCoder's `char::is_numeric` to Unicode 17.0.0, that of the wheels of Hugging Face tokenizers 0.23.2
+and 0.23.3, and the normalization tables to Unicode 9.0.0, as [docs/limits.md](docs/limits.md) describes, and moving a
+pin can change the ids of a text that holds a code point whose class or normalization differs between the two versions,
+so a pin moves only in a major release.
 
 The classes the encoders are built from, `Merger`, `Backtracker`, `Join_table`, `Spelling_table`, `Short_pieces`,
 `Token_trie`, `Window_index`, `Verifier_table`, `Live_runs`, `Spelling_finder` and `Cut_finder`, and pretok's
