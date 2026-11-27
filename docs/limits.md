@@ -340,15 +340,15 @@ bytes not yet returned and not with how long the runs have been apart. Ill-forme
 
 ## **Kept Prefix: The Ids Every New Text Begins With**
 
-`Encoder::kept_prefix(text, ids, changed)` returns how many of a text's ids every well-formed text that agrees with it
-before the byte `changed` begins with, and the byte they spell up to, which is at most `changed`. Every such text
-encodes as the kept ids followed by `encode()` of its bytes from that byte on. The cut is one the window table certifies
-in the bytes from the last token cut out to the hold, the earliest byte from which the bytes before the change can still
-begin a token cut out, the last that the walk back from the hold finds, or the end of the last token cut out that no
-completion of the bytes before the change can move, so it needs no right context: no byte from the change on enters the
-cut. The claim is the kept prefix theorem of [design.md](design.md), and the tests hold it on the tests' pattern against
-brute force and seeded edits, and under cl100k_base, o200k_base and Llama 3 on the families and the corpora design.md
-names, special tokens allowed and not.
+`Prefix_keeper::kept_prefix(text, ids, changed)` returns how many of a text's ids every well-formed text that agrees
+with it before the byte `changed` begins with, and the byte they spell up to, which is at most `changed`. Every such
+text encodes as the kept ids followed by `encode()` of its bytes from that byte on. The cut is one the window table
+certifies in the bytes from the last token cut out to the hold, the earliest byte from which the bytes before the change
+can still begin a token cut out, the last that the walk back from the hold finds, or the end of the last token cut out
+that no completion of the bytes before the change can move, so it needs no right context: no byte from the change on
+enters the cut. The claim is the kept prefix theorem of [design.md](design.md), and the tests hold it on the tests'
+pattern against brute force and seeded edits, and under cl100k_base, o200k_base and Llama 3 on the families and the
+corpora design.md names, special tokens allowed and not.
 
 No fixed back-off gives this. A back-off of one id fails under cl100k_base on " acquisitio" completed by "n", four ids
 to one, and the completions of the tables' tokens need back-offs of up to seven ids under cl100k_base, six under
@@ -361,18 +361,19 @@ After a long run of letters, or of white space alone between two pieces, no wind
 the run's start. A caller that wants the exact count adds the ids a stream returns after reading the bytes from the cut
 to the change alone, at the cost of merging them.
 
-The call refuses three things with `std::invalid_argument`, each because the ids then do not spell the text: a
-definition with a normalizer, under which they spell it normalized and a change can compose with the code points before
-it, so that Qwen2.5's and Qwen3's files, which carry NFC, are refused; a token cut out marked `lstrip` or `rstrip`,
-whose occurrence takes white space its id does not spell; and a byte that well-formed UTF-8 holds and that is no token,
-which the merge drops from its piece. A token marked `single_word`, which is matched by the characters beside it too, is
-refused already by `read_tokenizer_json()`. Bytes the call classes that are not well-formed UTF-8 are refused as
-`classes_of()` refuses them. Two tokens cut out that share an id are read apart by the text where neither spelling ends
-the other, as on o200k_harmony's two; a definition where one ends the other, which no vendor's has, is refused, the
-message naming the two, since the text then does not tell which the id stands for. Ids that are not `encode()`'s of the
-text are not detected, which would cost the encoding the call saves, and the result for them is meaningless; an id the
-call reads that is neither an ordinary token nor a token cut out whose spelling the text holds there, as the ids of an
-encoder that allows other special tokens can hold, is refused, the message naming it.
+A `Prefix_keeper` refuses three things with `std::invalid_argument` when it is built, each because the ids then do not
+spell the text: a definition with a normalizer, under which they spell it normalized and a change can compose with the
+code points before it, so that Qwen2.5's and Qwen3's files, which carry NFC, are refused; a token cut out marked
+`lstrip` or `rstrip`, whose occurrence takes white space its id does not spell; and a byte that well-formed UTF-8 holds
+and that is no token, which the merge drops from its piece. A token marked `single_word`, which is matched by the
+characters beside it too, is refused already by `read_tokenizer_json()`. Bytes the call classes that are not well-formed
+UTF-8 are refused as `classes_of()` refuses them. Two tokens cut out that share an id are read apart by the text where
+neither spelling ends the other, as on o200k_harmony's two; a definition where one ends the other, which no vendor's
+has, is refused when the keeper is built, the message naming the two, since the text then does not tell which the id
+stands for. Ids that are not `encode()`'s of the text are not detected, which would cost the encoding the call saves,
+and the result for them is meaningless; an id the call reads that is neither an ordinary token nor a token cut out whose
+spelling the text holds there, as the ids of an encoder that allows other special tokens can hold, is refused, the
+message naming it.
 
 The call reads the spellings of the tokens cut out over the last bytes before the change, the bytes back from the change
 to the cut, a block of 256 bytes at a time, and the ids back from the text's end to the cut, and on to the last token
@@ -507,12 +508,14 @@ to classes does, and with it the ids of a text holding a code point whose class 
   it and must not be moved while the stream reads it, and it serves any number of streams on as many threads, each
   stream keeping its runs, its held bytes and its piece cache to itself with no lock. The tests run four streams on four
   threads over one encoder.
+- A `Prefix_keeper` is not changed by any call, so one keeper serves any number of threads. The encoder it is made from
+  must outlive it and must not be moved while the keeper reads it.
 - A copy of an `Encoder` encodes as the original does and is an encoder of its own, so `encode(text, cache)` on the copy
   refuses a cache made for the original. An encoder is never assigned to, both assignments deleted, so a cache made for
   it never meets another definition at its address.
-- An `Encoder`, a `Piece_cache` or a `Stream_encoder` that has been moved from may only be destroyed. None of the three
-  can be assigned a fresh value, the encoder's assignments being deleted and the cache and the stream holding a
-  reference to their encoder, and no other call on one is defined.
+- An `Encoder`, a `Piece_cache`, a `Stream_encoder` or a `Prefix_keeper` that has been moved from may only be destroyed.
+  None of the four can be assigned a fresh value, the encoder's assignments being deleted and the cache, the stream and
+  the keeper holding a reference to their encoder, and no other call on one is defined.
 
 ## **Construction Cost**
 

@@ -26,6 +26,7 @@
 #include "matisse/common/sha256.hpp"
 #include "matisse/encode/merger.hpp"
 #include "matisse/encode/piece_cache.hpp"
+#include "matisse/encode/prefix_keeper.hpp"
 #include "matisse/encode/stream_encoder.hpp"
 #include "matisse/encode/window_index.hpp"
 #include "matisse/pretok/classes.hpp"
@@ -730,7 +731,9 @@ std::size_t expect_kept(
 {
     const auto ids{encoder.encode(text)};
 
-    const auto [kept, bytes]{encoder.kept_prefix(text, ids, changed)};
+    const Prefix_keeper keeper{encoder};
+
+    const auto [kept, bytes]{keeper.kept_prefix(text, ids, changed)};
 
     EXPECT_LE(bytes, changed) << text;
 
@@ -1223,7 +1226,9 @@ TEST(Encoder_test, The_counterexample_acquisitio_keeps_no_id_where_a_back_off_of
     EXPECT_EQ(encoder.encode(" acquisition"), (std::vector<Token_id_t>{24279}));
     EXPECT_EQ(streamed_count(encoder, text), 0U);
 
-    const auto [kept, bytes]{encoder.kept_prefix(text, ids, text.size())};
+    const Prefix_keeper keeper{encoder};
+
+    const auto [kept, bytes]{keeper.kept_prefix(text, ids, text.size())};
 
     EXPECT_EQ(kept, 0U);
     EXPECT_EQ(bytes, 0U);

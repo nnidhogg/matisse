@@ -311,6 +311,7 @@ class Encoding:
 
         self._encoder = _core.Encoder(self._definition, self._report, [])
         self._local = threading.local()
+        self._keeper: _core.Prefix_keeper | None = None
 
     def __repr__(self) -> str:
         """Returns the encoding as tiktoken shows it.
@@ -640,7 +641,7 @@ class Encoding:
         later = found[len(settled) : len(settled) + 1]
         stop = tokens.index(self._cut_tokens[later[0][2]], index) if later else len(tokens)
         stretch_end = later[0][0] if later else len(text)
-        kept, at = self._encoder.kept_prefix(text[start:stretch_end], tokens[index:stop], max(0, held - start))
+        kept, at = self._prefix_keeper.kept_prefix(text[start:stretch_end], tokens[index:stop], max(0, held - start))
         return index + kept, start + at
 
     def encode_with_unstable(self, text: str, **kwargs: object) -> NoReturn:
@@ -1056,6 +1057,14 @@ class Encoding:
             if index == 0:
                 allowed = self._allowed_for(allowed_special, each, repaired)
         return texts, allowed, _threads(pool, len(texts))
+
+    @property
+    def _prefix_keeper(self) -> _core.Prefix_keeper:
+        """The encoder's prefix keeper, built on first use, so that the definition is checked once; a definition the
+        keeper refuses is refused on every use, with ValueError."""
+        if self._keeper is None:
+            self._keeper = _core.Prefix_keeper(self._encoder)
+        return self._keeper
 
     def _cache(self) -> _core.Piece_cache:
         """Returns the calling thread's piece cache, made on its first call.

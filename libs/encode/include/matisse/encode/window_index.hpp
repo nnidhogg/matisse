@@ -75,7 +75,7 @@ public:
      * of the block after it, so that a window across the edge between two blocks is read whole, and stops at the first
      * that holds an anchor or at the stretch's start; an occurrence across that block's left edge is not read, so a
      * greater anchor can stand just after the edge. Every anchor is a pre-token boundary of every text the stretch
-     * stands in, which is all Encoder::kept_prefix() needs of the one returned.
+     * stands in, which is all Prefix_keeper::kept_prefix() needs of the one returned.
      * @param class_table The class table of the alphabet of the pattern the table was decided of.
      * @param stretch The stretch, well-formed UTF-8.
      * @return The anchor, std::nullopt when the stretch has none.

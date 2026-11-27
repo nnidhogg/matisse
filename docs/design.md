@@ -1093,16 +1093,18 @@ every streamed corpus to `encode()`'s ids.
 
 ## **The ids a changed text keeps**
 
-`Encoder::kept_prefix()` answers what a prefix cache asks when a text it has encoded changes from a byte on: how many of
-the old ids every new text that agrees with the old one before that byte begins with. It takes the text, the ids
-`encode()` returned of it and `changed`, the first byte at which a new text may differ, and returns a `Kept_prefix`, the
-number `ids` of leading ids kept and the byte `bytes` they spell up to. Every well-formed text that agrees with the old
-one before `changed` encodes as the kept ids followed by `encode()` of its own bytes from `bytes` on, and `bytes` is at
-most `changed`, so a caller that keeps a session's text and ids has a new text's ids from the kept ones and the encoding
-of the rest. The text is not encoded and no id is compared: the call reads the spellings of the tokens cut out over the
-last bytes before the change, the ids back from the text's end to the cut, and on to the last token cut out before the
-hold where the encoder cuts any out, and the bytes back from the change to the cut, a block at a time, and it segments
-and merges nothing.
+`Prefix_keeper::kept_prefix()` answers what a prefix cache asks when a text it has encoded changes from a byte on: how
+many of the old ids every new text that agrees with the old one before that byte begins with. A `Prefix_keeper` is made
+from an `Encoder` it borrows, which must outlive it and not be moved while the keeper reads it, so the constructor
+taking a temporary encoder is deleted, as for a stream, and the constructor checks the definition once against the
+hypotheses below. The call takes the text, the ids `encode()` returned of it and `changed`, the first byte at which a
+new text may differ, and returns a `Kept_prefix`, the number `ids` of leading ids kept and the byte `bytes` they spell
+up to. Every well-formed text that agrees with the old one before `changed` encodes as the kept ids followed by
+`encode()` of its own bytes from `bytes` on, and `bytes` is at most `changed`, so a caller that keeps a session's text
+and ids has a new text's ids from the kept ones and the encoding of the rest. The text is not encoded and no id is
+compared: the call reads the spellings of the tokens cut out over the last bytes before the change, the ids back from
+the text's end to the cut, and on to the last token cut out before the hold where the encoder cuts any out, and the
+bytes back from the change to the cut, a block at a time, and it segments and merges nothing.
 
 A fixed back-off does not give this. Under cl100k_base, " acquisitio" encodes as the four ids 1645, 9383, 275 and 822,
 spelled " ac", "quis", "it" and "io", and " acquisition" as the one id 24279, so a one-byte append replaces four ids by
@@ -1132,10 +1134,10 @@ Each token cut out is one id among the ids, so the ids show where the tokens cut
 cut out with that id whose spelling the text ends in where the id ends, `Cut_finder::token_of()`, and as an ordinary
 token otherwise, so the two special tokens o200k_harmony gives one id are told apart by the text. That holds where
 neither of two spellings that share an id ends the other, as neither of o200k_harmony's does; where one does, the ids do
-not say which the text holds, and the call refuses the definition. An id that is neither an ordinary token nor a token
-cut out whose spelling the text holds where it ends is refused. The ids are walked back to the last token of the first
-pass that begins before h₁, the tokens of the second pass that begin before it on the way kept, and not at all where the
-encoder cuts out no token, as on a rank file with no special token allowed.
+not say which the text holds, and the keeper refuses the definition when it is built. An id that is neither an ordinary
+token nor a token cut out whose spelling the text holds where it ends is refused. The ids are walked back to the last
+token of the first pass that begins before h₁, the tokens of the second pass that begin before it on the way kept, and
+not at all where the encoder cuts out no token, as on a rank file with no special token allowed.
 
 The second hold is needed because the first pass cuts the stretches the second reads. With the marked tokens ab and abcd
 and the unmarked cdX, the text abcdX with the change at its fifth byte puts h₁ at the second byte, where cd may begin
@@ -1160,12 +1162,12 @@ the report's context, which `encode_parallel()` rests on too.
 The proof uses five hypotheses beside the pattern's description: no normalizer moves the text's bytes, no token cut out
 is marked `lstrip` or `rstrip`, and every byte that well-formed UTF-8 holds is a token, so that the ids spell the text,
 and of two tokens cut out that share an id neither spelling ends the other, so that the text tells which an id stands
-for, and the call refuses a definition that fails one of these; and every token cut out is matched by its bytes alone,
-which `read_tokenizer_json()` gives by refusing a token marked `single_word`. Every spelling of a token cut out is
-well-formed UTF-8, which the encoder requires, so h₁, h and e are starts of code points and the stretch from e to h is
-well-formed. The cut needs no right context, the window's own last code point being the one at the cut, so cl100k's
-unbounded context at arbitrary boundaries does not enter, and the call keeps only ids before the change, those after it
-sitting at positions that change.
+for, and a `Prefix_keeper` refuses a definition that fails one of these when it is built; and every token cut out is
+matched by its bytes alone, which `read_tokenizer_json()` gives by refusing a token marked `single_word`. Every spelling
+of a token cut out is well-formed UTF-8, which the encoder requires, so h₁, h and e are starts of code points and the
+stretch from e to h is well-formed. The cut needs no right context, the window's own last code point being the one at
+the cut, so cl100k's unbounded context at arbitrary boundaries does not enter, and the call keeps only ids before the
+change, those after it sitting at positions that change.
 
 The kept ids are at most the ids a `Stream_encoder` returns after reading the text up to the change, which but for the
 stream's exceptions are the most any rule can keep of every new text. They fall short of them by the ids between the cut
@@ -1179,13 +1181,14 @@ from the cut to the change alone, at the cost of merging those bytes.
 
 `Encoding.kept_prefix()` counts in characters, as tiktoken's calls do, and returns the number of tokens kept and the
 character they spell up to. Its encoder allows no special token, so with special tokens allowed it holds and cuts their
-spellings and the added tokens' itself, as `encode()` cuts them, and asks the encoder for the kept prefix of the stretch
-from the last token cut out before the hold. The guarantee is for the tokens `encode()` returns with the same
-`allowed_special` and the disallowed check off, since the splice encodes the characters from the cut alone. A text
-holding a lone surrogate is refused, as `encode_to_numpy()` refuses it: tiktoken's repair of a lone surrogate does not
-keep a prefix, a string that ends in a high surrogate being read as one that ends in U+FFFD and the same string with its
-low surrogate after it as one that ends in the code point they make, and a pair written as two characters is read as one
-code point. A new text may hold one from the cut on, which `encode()` repairs there as it would in the whole text.
+spellings and the added tokens' itself, as `encode()` cuts them, and asks a `Prefix_keeper`, built once over its
+encoder, for the kept prefix of the stretch from the last token cut out before the hold. The guarantee is for the tokens
+`encode()` returns with the same `allowed_special` and the disallowed check off, since the splice encodes the characters
+from the cut alone. A text holding a lone surrogate is refused, as `encode_to_numpy()` refuses it: tiktoken's repair of
+a lone surrogate does not keep a prefix, a string that ends in a high surrogate being read as one that ends in U+FFFD
+and the same string with its low surrogate after it as one that ends in the code point they make, and a pair written as
+two characters is read as one code point. A new text may hold one from the cut on, which `encode()` repairs there as it
+would in the whole text.
 
 ### **How the kept prefix is tested**
 
@@ -1206,14 +1209,14 @@ these tests.
 
 ## **How exactness is guaranteed**
 
-The encoder claims two things. The first is that for every text the definition accepts, `encode_parallel()` returns the
-ids `encode()` returns, at every chunk count. That is the splice theorem of the report on pre-tokenizer certification,
-with the proposition that a certified cut transfers from class strings to the text and with the decided right context.
-It holds given the theorem's four hypotheses (N), (S), (P) and (B), which the loaders' refusals enforce, and given that
-the `Segmenter` is the engine's segmentation. The second is the kept prefix theorem of the section before, which rests
-on the same report's results and hypotheses, the call refusing a definition under which its ids do not spell the text.
-The construction behind the verifier, the gate-sufficiency proposition, the transfer of a cut and the splice theorem are
-results of that report, which is not yet published.
+The encoder and its prefix keeper claim two things. The first is that for every text the definition accepts,
+`encode_parallel()` returns the ids `encode()` returns, at every chunk count. That is the splice theorem of the report
+on pre-tokenizer certification, with the proposition that a certified cut transfers from class strings to the text and
+with the decided right context. It holds given the theorem's four hypotheses (N), (S), (P) and (B), which the loaders'
+refusals enforce, and given that the `Segmenter` is the engine's segmentation. The second is the kept prefix theorem of
+the section before, which rests on the same report's results and hypotheses, the keeper refusing a definition under
+which its ids do not spell the text. The construction behind the verifier, the gate-sufficiency proposition, the
+transfer of a cut and the splice theorem are results of that report, which is not yet published.
 
 The rest of the chain is held in the code and its tests. The loaders refuse what they cannot take exactly. The segmenter
 is held to the engine's own segmentation of every short class string. The merge is exact on every table and piece by the

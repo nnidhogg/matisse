@@ -244,18 +244,18 @@ the contracts their headers and [docs/limits.md](docs/limits.md) state. It holds
 with its constructor, `symbols()` and `classes()`, `classes_of()`, `Segmenter` with its constructor and `boundaries()`,
 `split_verifier()` and `factorization_lexer()`; validate's `Inventory`, `default_width`, `Certified_window`,
 `Window_table`, `Report`, `validate()`, `render()`, `json()`, `Gaps`, `Anchors`, `Supply`, `supply()`, `supply_json()`,
-`supply_section()`, `Merge_window`, `validate_merges()`, `render_merges()` and `merges_json()`; encode's `Kept_prefix`,
-`Encoder` with its constructor, both `encode()`, `chunk_boundaries()`, `encode_parallel()`, `decode()`, `kept_prefix()`,
-`definition()` and `allowed()`, `Piece_cache` with its constructor, the bounds `piece_cache_capacity` and
-`longest_cached_piece`, and `Stream_encoder` with its constructor, `push()` and `finish()`; each tokenizer library's
-`pattern()`, `spelling()` and `specials()`, and qwen2's `spellings()`; lookup's `Tokenizer`, `Tokenizer::spellings`,
-`tokenizers()` and `tokenizer()`; the `matisse-validate` command line with its JSON document, as munch puts
-`munch-audit` on its surface; and normalize's `nfc()` and `last_boundary()`, load's `Normalization` and
-`Definition::normalizer`, and encode's `Encoder::normalized()`. The class tables are pinned to Unicode 16.0.0,
-StarCoder's `char::is_numeric` to Unicode 17.0.0, that of the wheels of Hugging Face tokenizers 0.23.2 and 0.23.3, and
-the normalization tables to Unicode 9.0.0, as [docs/limits.md](docs/limits.md) describes, and moving a pin can change
-the ids of a text that holds a code point whose class or normalization differs between the two versions, so a pin moves
-only in a major release.
+`supply_section()`, `Merge_window`, `validate_merges()`, `render_merges()` and `merges_json()`; encode's `Encoder` with
+its constructor, both `encode()`, `chunk_boundaries()`, `encode_parallel()`, `decode()`, `definition()` and `allowed()`,
+`Piece_cache` with its constructor, the bounds `piece_cache_capacity` and `longest_cached_piece`, `Stream_encoder` with
+its constructor, `push()` and `finish()`, and `Prefix_keeper` with its constructor and `kept_prefix()`, which returns a
+`Kept_prefix`; each tokenizer library's `pattern()`, `spelling()` and `specials()`, and qwen2's `spellings()`; lookup's
+`Tokenizer`, `Tokenizer::spellings`, `tokenizers()` and `tokenizer()`; the `matisse-validate` command line with its JSON
+document, as munch puts `munch-audit` on its surface; and normalize's `nfc()` and `last_boundary()`, load's
+`Normalization` and `Definition::normalizer`, and encode's `Encoder::normalized()`. The class tables are pinned to
+Unicode 16.0.0, StarCoder's `char::is_numeric` to Unicode 17.0.0, that of the wheels of Hugging Face tokenizers 0.23.2
+and 0.23.3, and the normalization tables to Unicode 9.0.0, as [docs/limits.md](docs/limits.md) describes, and moving a
+pin can change the ids of a text that holds a code point whose class or normalization differs between the two versions,
+so a pin moves only in a major release.
 
 The classes the encoders are built from, `Merger`, `Backtracker`, `Join_table`, `Spelling_table`, `Short_pieces`,
 `Token_trie`, `Window_index`, `Verifier_table`, `Live_runs`, `Spelling_finder` and `Cut_finder`, and pretok's
@@ -275,20 +275,20 @@ contracts.
 `matisse::normalize`, with the umbrella `matisse::matisse` that links them all, the same names under `add_subdirectory`
 and in an installed package, and the include paths of the headers that declare the surface,
 `matisse/load/definition.hpp`, `matisse/pretok/pattern.hpp`, `classes.hpp`, `segmenter.hpp` and `verifier.hpp`,
-`matisse/validate/report.hpp`, `supply.hpp` and `merges.hpp`, `matisse/encode/encoder.hpp`, `piece_cache.hpp` and
-`stream_encoder.hpp`, each tokenizer's `matisse/<name>/tokenizer.hpp`, `matisse/lookup/tokenizers.hpp` and
-`matisse/normalize/nfc.hpp`. A target is renamed or a header moved only in a major release, as munch's 3.0.0 moved its
-verifier to a library and an include path of its own.
+`matisse/validate/report.hpp`, `supply.hpp` and `merges.hpp`, `matisse/encode/encoder.hpp`, `piece_cache.hpp`,
+`stream_encoder.hpp` and `prefix_keeper.hpp`, each tokenizer's `matisse/<name>/tokenizer.hpp`,
+`matisse/lookup/tokenizers.hpp` and `matisse/normalize/nfc.hpp`. A target is renamed or a header moved only in a major
+release, as munch's 3.0.0 moved its verifier to a library and an include path of its own.
 
 **Copies and moves.** An `Encoder` is copied and moved and never assigned to, both assignments deleted, since nothing
 changes it after construction: a copy is an encoder of its own, which refuses a piece cache made for the original. A
 `Report` is copied and moved whole, a move copying its `const` members, and never assigned to, so it keeps the pattern
-its window tables were decided of. A `Piece_cache` and a `Stream_encoder` borrow their encoder, are copied and moved and
-are not assigned to: a copy borrows the same encoder, a copied cache holds the same pieces, and a copied stream reads on
-from where the original stood, apart from it. A cache or a stream reads the encoder object it was made for, so that
-encoder must outlive it and must not be moved while it is in use. An `Encoder`, a `Piece_cache` or a `Stream_encoder`
-that has been moved from may only be destroyed: none of the three can be assigned a fresh value, and no other call on
-one is defined.
+its window tables were decided of. A `Piece_cache`, a `Stream_encoder` and a `Prefix_keeper` borrow their encoder, are
+copied and moved and are not assigned to: a copy borrows the same encoder, a copied cache holds the same pieces, and a
+copied stream reads on from where the original stood, apart from it. A cache, a stream or a keeper reads the encoder
+object it was made for, so that encoder must outlive it and must not be moved while it is in use. An `Encoder`, a
+`Piece_cache`, a `Stream_encoder` or a `Prefix_keeper` that has been moved from may only be destroyed: none of the four
+can be assigned a fresh value, and no other call on one is defined.
 
 **Errors.** A function refuses content it cannot take with `std::invalid_argument`, the message naming what it refuses,
 among them ill-formed UTF-8 at its byte offset, a definition the merge cannot take, a special token the definition does

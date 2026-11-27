@@ -29,6 +29,7 @@
 
 #include "matisse/encode/encoder.hpp"
 #include "matisse/encode/piece_cache.hpp"
+#include "matisse/encode/prefix_keeper.hpp"
 #include "matisse/encode/stream_encoder.hpp"
 #include "matisse/load/definition.hpp"
 #include "matisse/lookup/tokenizers.hpp"
@@ -499,9 +500,22 @@ template <typename Work>
 }
 
 /**
+ * @brief Builds a prefix keeper in place over an encoder, which the Python object keeps alive for as long as the
+ *        keeper.
+ * @param keeper Where the keeper is constructed.
+ * @param encoder The encoder.
+ * @throws std::invalid_argument If the keeper refuses the encoder's definition, as the Prefix_keeper constructor
+ *         refuses it.
+ */
+void construct_keeper(matisse::encode::Prefix_keeper* keeper, const matisse::encode::Encoder& encoder)
+{
+    new (keeper) matisse::encode::Prefix_keeper{encoder};
+}
+
+/**
  * @brief Returns how many of a text's ids every text agreeing with it before a character begins with, and the character
  *        they spell up to, each offset counted in the text's code points, with the interpreter lock released.
- * @param encoder The encoder.
+ * @param keeper The prefix keeper.
  * @param text The text.
  * @param tokens The ids encode() returns of the text, a sequence of integers.
  * @param changed The first character at which a new text may differ, at most the text's length.
@@ -509,11 +523,11 @@ template <typename Work>
  * @throws nb::builtin_exception A TypeError if the text is not a string or the ids are a string or not a sequence.
  * @throws nb::python_error If the text holds a lone surrogate.
  * @throws std::overflow_error If an id is negative or does not fit 32 bits.
- * @throws std::invalid_argument If the encoder refuses the definition or the text, as Encoder::kept_prefix() refuses
+ * @throws std::invalid_argument If the keeper refuses the text or the ids, as Prefix_keeper::kept_prefix() refuses
  *         them.
  */
 [[nodiscard]] std::pair<std::size_t, std::size_t> kept_prefix(
-        const matisse::encode::Encoder& encoder, const nb::handle text, const nb::handle tokens,
+        const matisse::encode::Prefix_keeper& keeper, const nb::handle text, const nb::handle tokens,
         const std::size_t changed)
 {
     const auto view{utf8_of(text)};
@@ -523,7 +537,7 @@ template <typename Work>
     return released([&] {
         const auto changed_byte{byte_of_point(view, changed)};
 
-        const auto [kept, bytes]{encoder.kept_prefix(view, ids, changed_byte)};
+        const auto [kept, bytes]{keeper.kept_prefix(view, ids, changed_byte)};
 
         const auto spelled{view.substr(0, bytes)};
 
@@ -865,9 +879,7 @@ NB_MODULE(_core, module)
                  "The ids of every text, encoded by a pool of threads.")
             .def("encode_batch_to_numpy", &encode_batch_arrays, nb::arg("texts"), nb::arg("threads"),
                  "The ids of every text, encoded by a pool of threads, as arrays.")
-            .def("decode_bytes", &decode_bytes, nb::arg("tokens"), "The bytes a run of ids spells.")
-            .def("kept_prefix", &kept_prefix, nb::arg("text").none(), nb::arg("tokens"), nb::arg("changed"),
-                 "The ids every text agreeing before a character begins with, and the character they end at.");
+            .def("decode_bytes", &decode_bytes, nb::arg("tokens"), "The bytes a run of ids spells.");
 
     nb::class_<matisse::encode::Piece_cache>(module, "Piece_cache", "A piece cache one thread keeps across its calls.")
             .def("__init__", &construct_cache, nb::arg("encoder"), nb::keep_alive<1, 2>());
@@ -877,6 +889,11 @@ NB_MODULE(_core, module)
             .def("__init__", &construct_stream, nb::arg("encoder"), nb::keep_alive<1, 2>())
             .def("push", &stream_push, nb::arg("part").none(), "The ids a part makes final.")
             .def("finish", &stream_finish, "The rest of the text's ids.");
+
+    nb::class_<matisse::encode::Prefix_keeper>(module, "Prefix_keeper", "matisse's prefix keeper over an encoder.")
+            .def("__init__", &construct_keeper, nb::arg("encoder"), nb::keep_alive<1, 2>())
+            .def("kept_prefix", &kept_prefix, nb::arg("text").none(), nb::arg("tokens"), nb::arg("changed"),
+                 "The ids every text agreeing before a character begins with, and the character they end at.");
 
     module.def("check_text", &check_text, nb::arg("text").none(), "Refuses a text no encoding call takes.");
     module.def(

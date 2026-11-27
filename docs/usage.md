@@ -270,12 +270,16 @@ keeps.
 ## **Keeping a prefix**
 
 ```cpp
+#include <matisse/encode/prefix_keeper.hpp>
+
+const matisse::encode::Prefix_keeper keeper{encoder};
+
 const auto old_ids{encoder.encode(old_text)};
 
 // An append: the new text is the old one followed by more, so it may differ from the old one's end on.
 const auto changed{old_text.size()};
 
-const auto [kept, bytes]{encoder.kept_prefix(old_text, old_ids, changed)};
+const auto [kept, bytes]{keeper.kept_prefix(old_text, old_ids, changed)};
 
 std::vector new_ids(old_ids.begin(), old_ids.begin() + static_cast<std::ptrdiff_t>(kept));
 
@@ -284,18 +288,21 @@ const auto rest{encoder.encode(std::string_view{new_text}.substr(bytes))};
 new_ids.insert(new_ids.end(), rest.begin(), rest.end());
 ```
 
-`kept_prefix(text, ids, changed)` takes a text, the ids `encode()` returned of it and the first byte at which a new text
-may differ, at most the text's size, which is an append, and returns a `Kept_prefix`: the number `ids` of leading ids
-that every well-formed text agreeing with this one before that byte begins with, and the byte `bytes` they spell up to,
-at most `changed`. Such a text encodes as those ids followed by `encode()` of its bytes from `bytes` on, so a cache of a
-session's ids reuses the kept ones and encodes the rest. A byte inside a code point is read as the code point's start.
-The ids are not checked against the text, which would cost the encoding the call saves. The call reads the text near the
-change and the ids after the cut, and on to the last token cut out before the change where the encoder cuts any out,
-encoding nothing, and refuses with `std::invalid_argument` a definition with a normalizer, a token cut out marked
-`lstrip` or `rstrip`, or a byte that well-formed UTF-8 holds and that is no token, under which the ids do not spell the
-text, a definition with two tokens cut out that share an id where the one's spelling ends the other's, under which the
-text does not tell which the id stands for, and an id it reads that is neither an ordinary token nor a token cut out
-whose spelling the text holds there. [limits.md](limits.md) gives what the kept ids give up against a stream's.
+A `Prefix_keeper` borrows an encoder, which must outlive it and must not be moved while the keeper reads it, and cuts
+out the encoder's tokens. Its constructor refuses with `std::invalid_argument` a definition with a normalizer, a token
+cut out marked `lstrip` or `rstrip`, or a byte that well-formed UTF-8 holds and that is no token, under which the ids do
+not spell the text, and a definition with two tokens cut out that share an id where the one's spelling ends the other's,
+under which the text does not tell which the id stands for, so that the definition is checked once and not on every
+call. `kept_prefix(text, ids, changed)` takes a text, the ids `encode()` returned of it and the first byte at which a
+new text may differ, at most the text's size, which is an append, and returns a `Kept_prefix`: the number `ids` of
+leading ids that every well-formed text agreeing with this one before that byte begins with, and the byte `bytes` they
+spell up to, at most `changed`. Such a text encodes as those ids followed by `encode()` of its bytes from `bytes` on, so
+a cache of a session's ids reuses the kept ones and encodes the rest. A byte inside a code point is read as the code
+point's start. The ids are not checked against the text, which would cost the encoding the call saves. The call reads
+the text near the change and the ids after the cut, and on to the last token cut out before the change where the encoder
+cuts any out, encoding nothing, and refuses with `std::invalid_argument` an id it reads that is neither an ordinary
+token nor a token cut out whose spelling the text holds there. No call changes a keeper, so one serves any number of
+threads at once. [limits.md](limits.md) gives what the kept ids give up against a stream's.
 
 ## **Describing a pattern**
 

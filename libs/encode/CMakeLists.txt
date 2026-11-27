@@ -11,6 +11,7 @@ add_library(${PROJECT_NAME}
         src/live_runs.cpp
         src/merger.cpp
         src/piece_cache.cpp
+        src/prefix_keeper.cpp
         src/short_pieces.cpp
         src/spelling_finder.cpp
         src/spelling_table.cpp
@@ -53,6 +54,7 @@ if (MATISSE_BUILD_TESTS)
             tests/live_runs_test.cpp
             tests/merger_test.cpp
             tests/piece_cache_test.cpp
+            tests/prefix_keeper_test.cpp
             tests/short_pieces_test.cpp
             tests/spelling_finder_test.cpp
             tests/spelling_table_test.cpp
