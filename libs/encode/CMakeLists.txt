@@ -16,6 +16,7 @@ add_library(${PROJECT_NAME}
         src/spelling_finder.cpp
         src/spelling_table.cpp
         src/stream_encoder.cpp
+        src/token_finder.cpp
         src/token_trie.cpp
         src/verifier_table.cpp
         src/window_index.cpp

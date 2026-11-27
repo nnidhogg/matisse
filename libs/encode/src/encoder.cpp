@@ -18,7 +18,6 @@
 #include <vector>
 
 #include "matisse/normalize/nfc.hpp"
-#include "matisse/pretok/verifier.hpp"
 
 namespace matisse::encode
 {
@@ -322,9 +321,7 @@ Encoder::Encoder(
     , windows_{table_of(report, inventory)}
     , right_context_{table_of(report, inventory).right_context}
     , class_table_{report.pattern.alphabet}
-    , verifier_{pretok::split_verifier(report.pattern), report.pattern.alphabet}
-    , spellings_sorted_{sorted_of(definition_.spellings)}
-    , unformed_sorted_{unformed_of(definition_, merger_, spellings_sorted_)}
+    , token_finder_{definition_, merger_, report.pattern}
 {}
 
 std::vector<load::Special_token> Encoder::allowed_of(
@@ -458,57 +455,6 @@ std::vector<load::Special_token> Encoder::cut_tokens_of(
     }
 
     return tokens;
-}
-
-std::vector<load::Token_id_t> Encoder::sorted_of(const std::span<const std::string> spellings)
-{
-    std::vector<load::Token_id_t> sorted{};
-
-    for (const auto [id, spelling] : std::views::enumerate(spellings))
-    {
-        if (!spelling.empty())
-        {
-            sorted.push_back(static_cast<load::Token_id_t>(id));
-        }
-    }
-
-    const auto spelling_of{[spellings](const load::Token_id_t id) { return std::string_view{spellings[id]}; }};
-
-    std::ranges::stable_sort(sorted, std::less{}, spelling_of);
-
-    return sorted;
-}
-
-std::vector<load::Token_id_t> Encoder::unformed_of(
-        const load::Definition& definition, const Merger& merger, const std::span<const load::Token_id_t> sorted)
-{
-    std::vector<load::Token_id_t> unformed{};
-
-    if (!definition.whole_piece_lookup)
-    {
-        return unformed;
-    }
-
-    for (const auto id : sorted)
-    {
-        const auto& spelling{definition.spellings[id]};
-
-        if (spelling.size() < 2)
-        {
-            continue;
-        }
-
-        const auto merged{merger.merged(spelling)};
-
-        const auto forms_itself{merged.size() == 1 && merged.front() == id};
-
-        if (!forms_itself)
-        {
-            unformed.push_back(id);
-        }
-    }
-
-    return unformed;
 }
 
 std::vector<load::Token_id_t> Encoder::encode(const std::string_view text) const
@@ -918,19 +864,9 @@ const pretok::Class_table& Encoder::class_table() const noexcept
     return class_table_;
 }
 
-const Verifier_table& Encoder::verifier() const noexcept
+const Token_finder& Encoder::token_finder() const noexcept
 {
-    return verifier_;
-}
-
-std::span<const load::Token_id_t> Encoder::spellings_sorted() const noexcept
-{
-    return spellings_sorted_;
-}
-
-std::span<const load::Token_id_t> Encoder::unformed_sorted() const noexcept
-{
-    return unformed_sorted_;
+    return token_finder_;
 }
 
 } // namespace matisse::encode

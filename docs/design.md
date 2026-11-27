@@ -1092,14 +1092,14 @@ bytes and its piece cache to itself and reads the encoder through `const` access
 ### **What the encoder builds for a stream**
 
 The encoder builds what a stream reads once, beside the `Segmenter`: the class table of the pattern's alphabet, the
-split verifier M of `split_verifier()` as a `Verifier_table`, the `Cut_finder` of the tokens cut out, the ids of the
-ordinary tokens in the order of their spellings, and, where the definition looks pieces up whole, the tokens of two or
-more bytes that the merge does not form from their own bytes, Llama 3's 588. The `Verifier_table` is a flat array of M's
-steps by state, class and mark, with the states that accept and the dead ends, the accepting states with no move.
-Building these adds 9, 36, 69 and 49 milliseconds to building GPT-2's, cl100k's, o200k's and Llama 3's encoders, and a
-stream is then made in about ten nanoseconds. A step of the table returns a state, `no_state` where M has no move,
-rather than an empty `std::optional`. GCC 13 returns an optional through a byte and a word stored apart and read back as
-one word, which stalls every step.
+`Cut_finder` of the tokens cut out, and a `Token_finder` of the split verifier M of `split_verifier()` as a
+`Verifier_table`, the ids of the ordinary tokens in the order of their spellings, and, where the definition looks pieces
+up whole, the tokens of two or more bytes that the merge does not form from their own bytes, Llama 3's 588. The
+`Verifier_table` is a flat array of M's steps by state, class and mark, with the states that accept and the dead ends,
+the accepting states with no move. Building these adds 9, 36, 69 and 49 milliseconds to building GPT-2's, cl100k's,
+o200k's and Llama 3's encoders, and a stream is then made in about ten nanoseconds. A step of the table returns a state,
+`no_state` where M has no move, rather than an empty `std::optional`. GCC 13 returns an optional through a byte and a
+word stored apart and read back as one word, which stalls every step.
 
 ### **The three layers**
 

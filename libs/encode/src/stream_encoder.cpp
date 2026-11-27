@@ -135,54 +135,6 @@ constexpr std::size_t least_erased{64};
 }
 
 /**
- * @brief Returns the first of a run of an encoder's ordinary tokens, in the order of their spellings, whose spelling is
- *        not before a string.
- * @param encoder The encoder.
- * @param sorted The ids searched, in the order of their spellings.
- * @param key The string.
- * @return Where the token stands among the sorted ids, their end when every spelling is before the string.
- */
-[[nodiscard]] std::span<const load::Token_id_t>::iterator first_not_before(
-        const Encoder& encoder, const std::span<const load::Token_id_t> sorted, const std::string_view key)
-{
-    const auto& spellings{encoder.definition().spellings};
-
-    const auto spelling_of{[&spellings](const load::Token_id_t id) { return std::string_view{spellings[id]}; }};
-
-    return std::ranges::lower_bound(sorted, key, std::less{}, spelling_of);
-}
-
-/**
- * @brief Returns whether a string is an ordinary token of an encoder's definition.
- * @param encoder The encoder.
- * @param text The string.
- * @return True when some token spells it.
- */
-[[nodiscard]] bool is_token(const Encoder& encoder, const std::string_view text)
-{
-    const auto sorted{encoder.spellings_sorted()};
-
-    const auto found{first_not_before(encoder, sorted, text)};
-
-    return found != sorted.end() && encoder.definition().spellings[*found] == text;
-}
-
-/**
- * @brief Returns whether some ordinary token the merge does not form begins with a string.
- * @param encoder The encoder.
- * @param text The string.
- * @return True when the spelling of such a token has the string as a prefix, itself included.
- */
-[[nodiscard]] bool begins_unformed(const Encoder& encoder, const std::string_view text)
-{
-    const auto unformed{encoder.unformed_sorted()};
-
-    const auto found{first_not_before(encoder, unformed, text)};
-
-    return found != unformed.end() && encoder.definition().spellings[*found].starts_with(text);
-}
-
-/**
  * @brief Returns whether no token can straddle a boundary of a piece's merge: no token is a suffix of the token before
  *        the boundary that is itself a token, followed by a nonempty prefix of the bytes after it or by all of them and
  *        more.
@@ -191,18 +143,18 @@ constexpr std::size_t least_erased{64};
  * token that is a suffix of the one before the boundary, to a part beginning there, so with no such token no join
  * crosses it, whatever follows the piece. Every suffix that is a token is tried, which holds every part of the right
  * spine of the token before the boundary.
- * @param encoder The encoder.
+ * @param token_finder The encoder's token finder.
+ * @param spellings The bytes of every ordinary token, by id.
  * @param piece The piece's bytes.
  * @param at The boundary, the byte after the token before it.
  * @param before The token before the boundary.
  * @return True when no token straddles the boundary.
  */
 [[nodiscard]] bool no_token_straddles(
-        const Encoder& encoder, const std::string_view piece, const std::size_t at, const load::Token_id_t before)
+        const Token_finder& token_finder, const std::span<const std::string> spellings, const std::string_view piece,
+        const std::size_t at, const load::Token_id_t before)
 {
-    const auto& spellings{encoder.definition().spellings};
-
-    const auto sorted{encoder.spellings_sorted()};
+    const auto sorted{token_finder.spellings_sorted()};
 
     const std::string_view left{spellings[before]};
 
@@ -212,7 +164,7 @@ constexpr std::size_t least_erased{64};
     {
         const auto suffix{left.substr(left.size() - length)};
 
-        if (!is_token(encoder, suffix))
+        if (!token_finder.is_token(spellings, suffix))
         {
             continue;
         }
@@ -226,7 +178,7 @@ constexpr std::size_t least_erased{64};
         {
             const auto candidate{std::string_view{reach}.substr(0, length + taken)};
 
-            auto found{first_not_before(encoder, sorted, candidate)};
+            auto found{Token_finder::first_not_before(spellings, sorted, candidate)};
 
             if (taken == 0 && found != sorted.end() && spellings[*found] == candidate)
             {
@@ -258,23 +210,24 @@ constexpr std::size_t least_erased{64};
  * By the projection of the merge every continuation's merge begins with the merge of the piece followed by one of these
  * up to its first boundary at or after the piece's end, so the boundary holds for every continuation exactly when it
  * holds for them. The test stops at the first that crosses it.
- * @param encoder The encoder.
+ * @param token_finder The encoder's token finder.
+ * @param merger The encoder's merger.
+ * @param spellings The bytes of every ordinary token, by id.
  * @param piece The piece's bytes.
  * @param at The boundary.
  * @param whole_piece Whether a piece that is a token is looked up whole.
  * @return True when every one of them keeps the boundary.
  */
 [[nodiscard]] bool straddlers_keep(
-        const Encoder& encoder, const std::string_view piece, const std::size_t at, const bool whole_piece)
+        const Token_finder& token_finder, const Merger& merger, const std::span<const std::string> spellings,
+        const std::string_view piece, const std::size_t at, const bool whole_piece)
 {
-    const auto& spellings{encoder.definition().spellings};
-
-    const auto sorted{encoder.spellings_sorted()};
+    const auto sorted{token_finder.spellings_sorted()};
 
     const auto keeps{[&](const std::string_view text) {
         if (whole_piece)
         {
-            if (const auto whole{encoder.merger().whole_piece(text)})
+            if (const auto whole{merger.whole_piece(text)})
             {
                 const std::array single{*whole};
 
@@ -282,7 +235,7 @@ constexpr std::size_t least_erased{64};
             }
         }
 
-        const auto merged{encoder.merger().merged(text)};
+        const auto merged{merger.merged(text)};
 
         return has_boundary(spellings, merged, at);
     }};
@@ -298,7 +251,7 @@ constexpr std::size_t least_erased{64};
     {
         const auto suffix{piece.substr(start)};
 
-        for (auto found{first_not_before(encoder, sorted, suffix)}; found != sorted.end(); ++found)
+        for (auto found{Token_finder::first_not_before(spellings, sorted, suffix)}; found != sorted.end(); ++found)
         {
             const std::string_view token{spellings[*found]};
 
@@ -334,22 +287,23 @@ constexpr std::size_t least_erased{64};
  * Where pieces are looked up whole, no id is stable while a token the merge does not form begins with the piece, since
  * a continuation can then make the whole piece that one token. No id is stable in a piece whose merge drops a byte, one
  * that is no token, whose ids then spell fewer bytes than the piece, before the piece closes.
- * @param encoder The encoder.
+ * @param token_finder The encoder's token finder.
+ * @param merger The encoder's merger.
+ * @param spellings The bytes of every ordinary token, by id.
  * @param piece The piece's bytes.
  * @param whole_piece Whether a piece that is a token is looked up whole.
  * @return The ids, a prefix of the piece's merge.
  */
 [[nodiscard]] std::vector<load::Token_id_t> stable_ids(
-        const Encoder& encoder, const std::string_view piece, const bool whole_piece)
+        const Token_finder& token_finder, const Merger& merger, const std::span<const std::string> spellings,
+        const std::string_view piece, const bool whole_piece)
 {
-    if (piece.empty() || encoder.merger().drops(piece) || (whole_piece && begins_unformed(encoder, piece)))
+    if (piece.empty() || merger.drops(piece) || (whole_piece && token_finder.begins_unformed(spellings, piece)))
     {
         return {};
     }
 
-    const auto& spellings{encoder.definition().spellings};
-
-    const auto merged{encoder.merger().merged(piece)};
+    const auto merged{merger.merged(piece)};
 
     std::vector<std::size_t> ends{};
 
@@ -367,8 +321,8 @@ constexpr std::size_t least_erased{64};
         const auto at{ends[kept - 1]};
 
         const auto stable{
-                no_token_straddles(encoder, piece, at, merged[kept - 1]) ||
-                straddlers_keep(encoder, piece, at, whole_piece)};
+                no_token_straddles(token_finder, spellings, piece, at, merged[kept - 1]) ||
+                straddlers_keep(token_finder, merger, spellings, piece, at, whole_piece)};
 
         if (stable)
         {
@@ -383,7 +337,7 @@ constexpr std::size_t least_erased{64};
 
 Stream_encoder::Stream_encoder(const Encoder& encoder)
     : encoder_{encoder}
-    , runs_{encoder.verifier()}
+    , runs_{encoder.token_finder().verifier()}
     , cache_{encoder, piece_cache_capacity}
     , erased_bytes_{0}
     , closed_end_{0}
@@ -801,13 +755,19 @@ std::vector<load::Token_id_t> Stream_encoder::run_ids(const Live_runs::Marking& 
         return listed;
     }
 
+    const auto& token_finder{encoder_.token_finder()};
+
+    const auto& merger{encoder_.merger()};
+
+    const auto& spellings{encoder_.definition().spellings};
+
     // The open piece adds its stable ids, or where the cursor stands inside it, by the same projection, the stable ids
     // of the rest after the cursor.
     if (start < covered_)
     {
         const auto rest{stretch.substr(covered_ - erased_bytes_)};
 
-        const auto rest_ids{stable_ids(encoder_, rest, false)};
+        const auto rest_ids{stable_ids(token_finder, merger, spellings, rest, false)};
 
         append(rest_ids);
 
@@ -818,7 +778,7 @@ std::vector<load::Token_id_t> Stream_encoder::run_ids(const Live_runs::Marking& 
 
     const auto open_piece{stretch.substr(start - erased_bytes_)};
 
-    const auto open_ids{stable_ids(encoder_, open_piece, whole_piece)};
+    const auto open_ids{stable_ids(token_finder, merger, spellings, open_piece, whole_piece)};
 
     append(open_ids);
 

@@ -11,7 +11,7 @@
 #include "matisse/encode/cut_finder.hpp"
 #include "matisse/encode/merger.hpp"
 #include "matisse/encode/piece_cache.hpp"
-#include "matisse/encode/verifier_table.hpp"
+#include "matisse/encode/token_finder.hpp"
 #include "matisse/encode/window_index.hpp"
 #include "matisse/load/definition.hpp"
 #include "matisse/pretok/classes.hpp"
@@ -37,9 +37,9 @@
  * which is the splice theorem of the report on pre-tokenizer certification with the proposition that a certified cut is
  * a pre-token boundary and the decided right context. The encoder also builds what the streaming encoder of
  * stream_encoder.hpp and the prefix keeper of prefix_keeper.hpp read, once for every stream and keeper over it: the
- * class table of the pattern's alphabet, the pattern's split verifier as a Verifier_table, in verifier_table.hpp, the
- * tokens cut out, the inventory's window table, the ordinary tokens in the order of their spellings and the tokens the
- * merge does not form, which its accessors give.
+ * class table of the pattern's alphabet, the tokens cut out, the inventory's window table, and a Token_finder, in
+ * token_finder.hpp, of the pattern's split verifier as a Verifier_table, the ordinary tokens in the order of their
+ * spellings and the tokens the merge does not form, which its accessors give.
  */
 namespace matisse::encode
 {
@@ -260,31 +260,13 @@ public:
     [[nodiscard]] const pretok::Class_table& class_table() const noexcept;
 
     /**
-     * @brief Returns the pattern's split verifier M in a flat table, which a stream steps its live runs by.
+     * @brief Returns the pattern's split verifier M in a flat table and the ordinary tokens in the order of their
+     *        spellings, which a stream steps its live runs by and finds the tokens that begin with a string in.
      *
      * It serves the streaming encoder and is not part of matisse's stable surface.
-     * @return The verifier's table.
+     * @return The token finder.
      */
-    [[nodiscard]] const Verifier_table& verifier() const noexcept;
-
-    /**
-     * @brief Returns the ids of the ordinary tokens in the order of their spellings, bytewise ascending, which a stream
-     *        finds the tokens that begin with a string in.
-     *
-     * It serves the streaming encoder and is not part of matisse's stable surface.
-     * @return The ids.
-     */
-    [[nodiscard]] std::span<const load::Token_id_t> spellings_sorted() const noexcept;
-
-    /**
-     * @brief Returns the ids of the ordinary tokens of two or more bytes that the merge does not form from their own
-     *        bytes, which only the whole-piece lookup gives, in the order of their spellings; none when the definition
-     *        does not look pieces up whole.
-     *
-     * It serves the streaming encoder and is not part of matisse's stable surface.
-     * @return The ids.
-     */
-    [[nodiscard]] std::span<const load::Token_id_t> unformed_sorted() const noexcept;
+    [[nodiscard]] const Token_finder& token_finder() const noexcept;
 
 private:
     /**
@@ -334,24 +316,6 @@ private:
      */
     [[nodiscard]] static std::vector<load::Special_token> cut_tokens_of(
             const load::Definition& definition, std::span<const load::Special_token> allowed);
-
-    /**
-     * @brief Returns the ids of a definition's ordinary tokens in the order of their spellings, bytewise ascending.
-     * @param spellings The bytes of every ordinary token, by id.
-     * @return The ids.
-     */
-    [[nodiscard]] static std::vector<load::Token_id_t> sorted_of(std::span<const std::string> spellings);
-
-    /**
-     * @brief Returns the ids of the ordinary tokens of two or more bytes that a merger does not form from their own
-     *        bytes, in the order of their spellings, when the definition looks pieces up whole.
-     * @param definition The definition.
-     * @param merger The definition's merger.
-     * @param sorted The ids of the ordinary tokens in the order of their spellings.
-     * @return The ids, none when the definition does not look pieces up whole.
-     */
-    [[nodiscard]] static std::vector<load::Token_id_t> unformed_of(
-            const load::Definition& definition, const Merger& merger, std::span<const load::Token_id_t> sorted);
 
     /**
      * @brief Returns the ids of a chunk of a text, its stretches segmented as complete inputs but the last one with the
@@ -458,19 +422,10 @@ private:
     pretok::Class_table class_table_;
 
     /**
-     * @brief The pattern's split verifier in a flat table.
+     * @brief The pattern's split verifier in a flat table and the ordinary tokens in the order of their spellings,
+     *        which a stream reads.
      */
-    Verifier_table verifier_;
-
-    /**
-     * @brief The ids of the ordinary tokens in the order of their spellings.
-     */
-    std::vector<load::Token_id_t> spellings_sorted_;
-
-    /**
-     * @brief The ids of the ordinary tokens the merge does not form, in the order of their spellings.
-     */
-    std::vector<load::Token_id_t> unformed_sorted_;
+    Token_finder token_finder_;
 };
 
 } // namespace matisse::encode
