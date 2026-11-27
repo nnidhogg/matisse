@@ -9,7 +9,7 @@ r50k_base, as tiktoken does. The rank files of GPT-2, cl100k_base and o200k_base
 reads them from and held to the SHA-256 tiktoken pins; Llama 3's is distributed by Meta under its own license and is
 read from a file the caller names, with load_encoding(). A Hugging Face tokenizer.json is read under the pattern its
 pre-tokenizer runs, with load_tokenizer_json(), which also reads a file under a pattern no rank file is published under,
-tekken or qwen2, named by its pattern alone, which get_encoding() does not know.
+tekken, qwen2 or starcoder, named by its pattern alone, which get_encoding() does not know.
 """
 
 from __future__ import annotations
@@ -97,6 +97,10 @@ QWEN2_PATTERN = (
     r"""\s+(?!\S)|\s+"""
 )
 """Qwen2's pattern, as the tokenizer.json of Qwen/Qwen2.5-0.5B spells it."""
+
+STARCODER_PATTERN = r"""'s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+|\p{N}| ?[^\s\p{L}\p{N}]+|\s+(?![^\s\p{N}])|\s+"""
+"""StarCoder's pre-tokenizer, a Digits of single digits followed by GPT-2's ByteLevel, as one pattern, which the
+tokenizer.json of bigcode/starcoder2-3b runs and no vendor spells."""
 
 O200K_HARMONY_SPECIALS: dict[str, int] = {
     "<|endoftext|>": 199999,
@@ -189,6 +193,14 @@ TOKENIZER_JSON_SOURCES: dict[str, Source] = {
         sha256=None,
         width=5,
         pat_str=QWEN2_PATTERN,
+    ),
+    "starcoder": Source(
+        tokenizer="starcoder",
+        file=None,
+        url=None,
+        sha256=None,
+        width=5,
+        pat_str=STARCODER_PATTERN,
     ),
 }
 """The encodings of the patterns no rank file is published under, by name, which only load_tokenizer_json() reads a
@@ -302,10 +314,10 @@ def load_tokenizer_json(path: str | os.PathLike[str]) -> core.Encoding:
     """Returns an encoding read from a Hugging Face tokenizer.json, under the pattern its pre-tokenizer runs and with
     the special tokens of its added tokens.
 
-    matisse's loader recognizes the pre-tokenizer by the published spelling of each pattern matisse describes, or for
-    Qwen2's also by StableLM 2's and Ling's spellings of it, and the encoding is named by that pattern's encoding: gpt2,
-    o200k_base or llama3, and llama3 for the cl100k conversions on the Hugging Face Hub, which carry Llama 3's pattern,
-    or by the pattern itself where no rank file is published under it, tekken or qwen2; no tokenizer.json is read under
+    matisse's loader recognizes the pre-tokenizer by the spelling of each pattern matisse describes, or for Qwen2's also
+    by StableLM 2's and Ling's spellings of it, and the encoding is named by that pattern's encoding: gpt2, o200k_base
+    or llama3, and llama3 for the cl100k conversions on the Hugging Face Hub, which carry Llama 3's pattern, or by the
+    pattern itself where no rank file is published under it, tekken, qwen2 or starcoder; no tokenizer.json is read under
     cl100k_base's, which Hugging Face's engine reads otherwise than tiktoken. Its ids are those Hugging Face tokenizers
     gives the file with add_special_tokens false, a special token's spelling cut out where a call allows it, as
     tiktoken's calls allow one, an added token that is not special cut out by every call, and those the file marks
@@ -330,7 +342,7 @@ def encoding_of_tokenizer(tokenizer: str) -> tuple[str, Source]:
     """Returns the encoding a pattern names, the first the registry lists under it.
 
     Args:
-        tokenizer: The pattern's name in matisse, gpt2, cl100k, o200k, llama3, tekken or qwen2.
+        tokenizer: The pattern's name in matisse, gpt2, cl100k, o200k, llama3, tekken, qwen2 or starcoder.
 
     Returns:
         The encoding's name and its source.

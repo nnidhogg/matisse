@@ -118,6 +118,7 @@ add_library(${PROJECT_NAME}::o200k ALIAS matisse_o200k)
 add_library(${PROJECT_NAME}::llama3 ALIAS matisse_llama3)
 add_library(${PROJECT_NAME}::tekken ALIAS matisse_tekken)
 add_library(${PROJECT_NAME}::qwen2 ALIAS matisse_qwen2)
+add_library(${PROJECT_NAME}::starcoder ALIAS matisse_starcoder)
 add_library(${PROJECT_NAME}::lookup ALIAS matisse_lookup)
 
 target_link_libraries(${PROJECT_NAME}
@@ -133,13 +134,14 @@ target_link_libraries(${PROJECT_NAME}
         matisse_llama3
         matisse_tekken
         matisse_qwen2
+        matisse_starcoder
         matisse_lookup
 )
 
 if (MATISSE_INSTALL)
     # The installed names are the aliases the build offers: matisse::normalize, matisse::load, matisse::pretok,
     # matisse::validate, matisse::encode, matisse::gpt2, matisse::cl100k, matisse::o200k, matisse::llama3,
-    # matisse::tekken, matisse::qwen2, matisse::lookup, matisse::matisse.
+    # matisse::tekken, matisse::qwen2, matisse::starcoder, matisse::lookup, matisse::matisse.
     set_target_properties(matisse_normalize PROPERTIES EXPORT_NAME normalize)
     set_target_properties(matisse_load PROPERTIES EXPORT_NAME load)
     set_target_properties(matisse_pretok PROPERTIES EXPORT_NAME pretok)
@@ -151,11 +153,12 @@ if (MATISSE_INSTALL)
     set_target_properties(matisse_llama3 PROPERTIES EXPORT_NAME llama3)
     set_target_properties(matisse_tekken PROPERTIES EXPORT_NAME tekken)
     set_target_properties(matisse_qwen2 PROPERTIES EXPORT_NAME qwen2)
+    set_target_properties(matisse_starcoder PROPERTIES EXPORT_NAME starcoder)
     set_target_properties(matisse_lookup PROPERTIES EXPORT_NAME lookup)
 
     install(TARGETS ${PROJECT_NAME} matisse_normalize matisse_load matisse_pretok matisse_validate matisse_encode
-            matisse_gpt2 matisse_cl100k matisse_o200k matisse_llama3 matisse_tekken matisse_qwen2 matisse_lookup
-            matisse_validate_cli
+            matisse_gpt2 matisse_cl100k matisse_o200k matisse_llama3 matisse_tekken matisse_qwen2 matisse_starcoder
+            matisse_lookup matisse_validate_cli
             EXPORT matisse_targets)
 
     # matisse_load reads tokenizer.json with hopper's JSON parser, linked privately and named by no header, and a static
@@ -164,7 +167,8 @@ if (MATISSE_INSTALL)
 
     install(DIRECTORY libs/normalize/include/ libs/load/include/ libs/pretok/include/ libs/validate/include/
             libs/encode/include/ libs/gpt2/include/ libs/cl100k/include/ libs/o200k/include/ libs/llama3/include/
-            libs/tekken/include/ libs/qwen2/include/ libs/lookup/include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+            libs/tekken/include/ libs/qwen2/include/ libs/starcoder/include/ libs/lookup/include/
+            DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 
     # The Unicode License v3 requires its complete notice to accompany copies of the generated class tables.
     install(FILES LICENSE THIRD_PARTY_NOTICES.md DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/matisse)

@@ -20,7 +20,7 @@ namespace matisse::lookup
 {
 /**
  * @brief A tokenizer as a tokenizer library describes it: its name, its pre-tokenizer pattern, the vendor's special
- *        tokens of a rank file read under it, the pattern's published spelling, and every spelling of the pattern a
+ *        tokens of a rank file read under it, the pattern's spelling, and every spelling of the pattern a
  *        tokenizer.json is read under.
  */
 struct Tokenizer
@@ -41,19 +41,20 @@ struct Tokenizer
     std::vector<load::Special_token> specials{};
 
     /**
-     * @brief The pattern's published spelling, which load::read_tokenizer_json() recognizes a pre-tokenizer by.
+     * @brief The pattern's spelling, the vendor's where one publishes it, which load::read_tokenizer_json() recognizes
+     *        a pre-tokenizer by.
      */
     std::string_view spelling{};
 
     /**
-     * @brief Every spelling of the pattern load::read_tokenizer_json() reads a pre-tokenizer under, the published one
-     *        first, and, for qwen2, StableLM 2's and Ling's after it.
+     * @brief Every spelling of the pattern load::read_tokenizer_json() reads a pre-tokenizer under, the library's
+     *        spelling() first, and, for qwen2, StableLM 2's and Ling's after it.
      */
     std::vector<std::string_view> spellings{};
 };
 
 /**
- * @brief Returns every tokenizer matisse describes, gpt2, cl100k, o200k, llama3, tekken and qwen2.
+ * @brief Returns every tokenizer matisse describes, gpt2, cl100k, o200k, llama3, tekken, qwen2 and starcoder.
  * @return The tokenizers, in that order.
  */
 [[nodiscard]] std::vector<Tokenizer> tokenizers();

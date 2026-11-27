@@ -30,6 +30,7 @@ target_link_libraries(${PROJECT_NAME}
         matisse_llama3
         matisse_tekken
         matisse_qwen2
+        matisse_starcoder
 )
 
 if (MATISSE_BUILD_TESTS)

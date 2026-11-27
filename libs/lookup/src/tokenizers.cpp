@@ -11,6 +11,7 @@
 #include "matisse/llama3/tokenizer.hpp"
 #include "matisse/o200k/tokenizer.hpp"
 #include "matisse/qwen2/tokenizer.hpp"
+#include "matisse/starcoder/tokenizer.hpp"
 #include "matisse/tekken/tokenizer.hpp"
 
 namespace matisse::lookup
@@ -46,7 +47,12 @@ std::vector<Tokenizer> tokenizers()
              .pattern = qwen2::pattern(),
              .specials = qwen2::specials(),
              .spelling = qwen2::spelling(),
-             .spellings = qwen2::spellings()}};
+             .spellings = qwen2::spellings()},
+            {.name = "starcoder",
+             .pattern = starcoder::pattern(),
+             .specials = starcoder::specials(),
+             .spelling = starcoder::spelling(),
+             .spellings = {starcoder::spelling()}}};
 }
 
 std::optional<Tokenizer> tokenizer(const std::string_view name)

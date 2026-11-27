@@ -14,13 +14,13 @@
 
 `matisse` is a **C++23 library** that reads the definition of a **real tokenizer**, decides where its output can be
 **cut with certainty**, and **encodes text in parallel** by cutting only there, with token ids byte-identical to the
-sequential encoding. It does this for **GPT-2**, **cl100k_base**, **o200k_base**, **Llama 3**, **Tekken** and **Qwen2**,
-whose deployed pre-tokenizer patterns have exact verifiers. It is not a general tokenizer library: it trains nothing,
-applies no normalizer but NFC and the identity, and does not try to match Hugging Face's feature surface. Its product is
-exactness against the reference tokenizer, shown on pinned vocabularies and corpora and on every code point under the
-Unicode 16.0.0 tables it pins, the version tiktoken's regex engine reads: a text holding a code point whose class
-differs between Unicode versions can be segmented differently by an engine with tables of another version, as
-[docs/limits.md](docs/limits.md) describes.
+sequential encoding. It does this for **GPT-2**, **cl100k_base**, **o200k_base**, **Llama 3**, **Tekken**, **Qwen2** and
+**StarCoder**, whose deployed pre-tokenizer patterns have exact verifiers. It is not a general tokenizer library: it
+trains nothing, applies no normalizer but NFC and the identity, and does not try to match Hugging Face's feature
+surface. Its product is exactness against the reference tokenizer, shown on pinned vocabularies and corpora and on every
+code point under the Unicode 16.0.0 tables it pins, the version tiktoken's regex engine reads: a text holding a code
+point whose class differs between Unicode versions can be segmented differently by an engine with tables of another
+version, as [docs/limits.md](docs/limits.md) describes.
 
 matisse is built on **[`munch`](https://github.com/nnidhogg/munch)**, and the two divide the work by one test: whether a
 piece would make sense if no LLM existed. munch keeps the general constructions, the verifier framework and the
@@ -32,14 +32,14 @@ tables, and the runtime with its token ids, normalizers and special-token cuts.
 
 The version is 2.0.0, and matisse depends on munch 3.2.0, the release its submodule is pinned to. It loads GPT-2's
 encoder.json and vocab.bpe, tiktoken rank files and Hugging Face tokenizer.json files, and it encodes text under GPT-2,
-cl100k_base, o200k_base, Llama 3, Tekken and Qwen2 sequentially, in parallel at certified cuts and as a stream, with the
-vendors' special tokens cut out where they are allowed and a tokenizer.json's other added tokens cut out always, keeps
-the ids that every change of a text from a byte on leaves in place, and decodes ids back to bytes; validate decides each
-pattern's certified windows and those of a byte-level merge table without a pre-tokenizer, and `matisse-validate`
-reports them for a rank file or a tokenizer.json. The ids are held to the vendors' on pinned vocabularies, fixtures and
-corpora, with the classes of code points pinned to Unicode 16.0.0, tiktoken's version. How the libraries fit together
-and the decisions behind them are in [docs/design.md](docs/design.md), how each is called is in
-[docs/usage.md](docs/usage.md), and what every call guarantees is in [docs/limits.md](docs/limits.md).
+cl100k_base, o200k_base, Llama 3, Tekken, Qwen2 and StarCoder sequentially, in parallel at certified cuts and as a
+stream, with the vendors' special tokens cut out where they are allowed and a tokenizer.json's other added tokens cut
+out always, keeps the ids that every change of a text from a byte on leaves in place, and decodes ids back to bytes;
+validate decides each pattern's certified windows and those of a byte-level merge table without a pre-tokenizer, and
+`matisse-validate` reports them for a rank file or a tokenizer.json. The ids are held to the vendors' on pinned
+vocabularies, fixtures and corpora, with the classes of code points pinned to Unicode 16.0.0, tiktoken's version. How
+the libraries fit together and the decisions behind them are in [docs/design.md](docs/design.md), how each is called is
+in [docs/usage.md](docs/usage.md), and what every call guarantees is in [docs/limits.md](docs/limits.md).
 
 ## **Libraries**
 
@@ -56,9 +56,9 @@ Four stage libraries hold nothing of a specific tokenizer and take its descripti
 - **encode** is the runtime, a sequential, a parallel and a streaming encoder, the parallel one's ids identical at every
   chunk count, the ids a changed text keeps, and the piece cache a caller keeps across its calls.
 
-Each tokenizer is a small library of its own beside them, holding its pattern description and the pattern's published
-spelling, its Unicode class tables, the vendor's special tokens and its tests, and a consumer that encodes under one
-tokenizer links its library, which brings load and pretok, beside encode, which brings validate, as `matisse::cl100k
+Each tokenizer is a small library of its own beside them, holding its pattern description and the pattern's spelling,
+its Unicode class tables, the vendor's special tokens and its tests, and a consumer that encodes under one tokenizer
+links its library, which brings load and pretok, beside encode, which brings validate, as `matisse::cl100k
 matisse::encode` for cl100k:
 
 - **gpt2** describes GPT-2's pattern, whose files load reads from encoder.json and vocab.bpe, from a tiktoken rank file
@@ -75,6 +75,9 @@ matisse::encode` for cl100k:
 - **qwen2** describes Qwen2's pattern, Llama 3's with single numbers, over cl100k's classes, under which load reads
   Qwen2.5's, Qwen3's and Hunyuan's tokenizer.json files, and StableLM 2's and Ling's, which spell the pattern otherwise;
   it supplies no special tokens either.
+- **starcoder** describes StarCoder's pre-tokenizer, a Digits that makes every number a piece of its own followed by
+  GPT-2's ByteLevel, as one pattern over GPT-2's classes, under which load reads StarCoder2's, Granite 3.0's, SmolLM's
+  and SmolLM2's tokenizer.json files; it supplies no special tokens either.
 
 The **lookup** library finds the tokenizer libraries by name, for the command line and any choice made at run time.
 
@@ -265,13 +268,14 @@ contracts.
 
 **Targets and headers.** The surface includes how a consumer reaches it: the CMake targets `matisse::load`,
 `matisse::pretok`, `matisse::validate`, `matisse::encode`, `matisse::gpt2`, `matisse::cl100k`, `matisse::o200k`,
-`matisse::llama3`, `matisse::lookup`, `matisse::tekken`, `matisse::qwen2` and `matisse::normalize`, with the umbrella
-`matisse::matisse` that links them all, the same names under `add_subdirectory` and in an installed package, and the
-include paths of the headers that declare the surface, `matisse/load/definition.hpp`, `matisse/pretok/pattern.hpp`,
-`classes.hpp`, `segmenter.hpp` and `verifier.hpp`, `matisse/validate/report.hpp`, `supply.hpp` and `merges.hpp`,
-`matisse/encode/encoder.hpp`, `piece_cache.hpp` and `stream_encoder.hpp`, each tokenizer's
-`matisse/<name>/tokenizer.hpp`, `matisse/lookup/tokenizers.hpp` and `matisse/normalize/nfc.hpp`. A target is renamed or
-a header moved only in a major release, as munch's 3.0.0 moved its verifier to a library and an include path of its own.
+`matisse::llama3`, `matisse::lookup`, `matisse::tekken`, `matisse::qwen2`, `matisse::starcoder` and
+`matisse::normalize`, with the umbrella `matisse::matisse` that links them all, the same names under `add_subdirectory`
+and in an installed package, and the include paths of the headers that declare the surface,
+`matisse/load/definition.hpp`, `matisse/pretok/pattern.hpp`, `classes.hpp`, `segmenter.hpp` and `verifier.hpp`,
+`matisse/validate/report.hpp`, `supply.hpp` and `merges.hpp`, `matisse/encode/encoder.hpp`, `piece_cache.hpp` and
+`stream_encoder.hpp`, each tokenizer's `matisse/<name>/tokenizer.hpp`, `matisse/lookup/tokenizers.hpp` and
+`matisse/normalize/nfc.hpp`. A target is renamed or a header moved only in a major release, as munch's 3.0.0 moved its
+verifier to a library and an include path of its own.
 
 **Copies and moves.** An `Encoder` is copied and moved and never assigned to, both assignments deleted, since nothing
 changes it after construction: a copy is an encoder of its own, which refuses a piece cache made for the original. A

@@ -14,12 +14,13 @@ add_subdirectory(external/matisse)
 target_link_libraries(your_target PRIVATE matisse::cl100k matisse::encode)   # one tokenizer and the encoder
 ```
 
-A tokenizer library, `matisse::gpt2`, `matisse::cl100k`, `matisse::o200k`, `matisse::llama3`, `matisse::tekken` or
-`matisse::qwen2`, brings load and pretok with it, and `matisse::encode` brings validate. `matisse::lookup` links every
-tokenizer library, for a choice made at run time, and `matisse::matisse` carries all of them. To install matisse, build
-it against an installed munch rather than the submodule, `-DMATISSE_SYSTEM_MUNCH=ON -DMATISSE_INSTALL=ON`, so the
-exported targets refer to munch's own installed package; the libraries, headers, `matisse-validate` and a package config
-then install under the usual prefix, and a consumer writes `find_package(matisse)` and links the same `matisse::` names.
+A tokenizer library, `matisse::gpt2`, `matisse::cl100k`, `matisse::o200k`, `matisse::llama3`, `matisse::tekken`,
+`matisse::qwen2` or `matisse::starcoder`, brings load and pretok with it, and `matisse::encode` brings validate.
+`matisse::lookup` links every tokenizer library, for a choice made at run time, and `matisse::matisse` carries all of
+them. To install matisse, build it against an installed munch rather than the submodule, `-DMATISSE_SYSTEM_MUNCH=ON
+-DMATISSE_INSTALL=ON`, so the exported targets refer to munch's own installed package; the libraries, headers,
+`matisse-validate` and a package config then install under the usual prefix, and a consumer writes
+`find_package(matisse)` and links the same `matisse::` names.
 
 The build takes these options:
 
@@ -71,15 +72,17 @@ reads `<|endoftext|>` as text.
 `read_tokenizer_json(path, published)` reads a Hugging Face tokenizer.json with a BPE model, its vocabulary and merges
 with GPT-2's byte map undone, its special added tokens as the special tokens and its other added tokens as `added`, each
 with the `normalized` by which Hugging Face cuts it out before or after the others. It takes a spelling of the pattern
-the file is read under, its published one as the tokenizer's library gives it with `spelling()` or, for Qwen2's pattern,
-one `qwen2::spellings()` lists, which holds StableLM 2's and Ling's spellings beside Qwen2's, and recognizes the file's
+the file is read under, the one the tokenizer's library gives with `spelling()` or, for Qwen2's pattern, one
+`qwen2::spellings()` lists, which holds StableLM 2's and Ling's spellings beside Qwen2's, and recognizes the file's
 pre-tokenizer only by it: GPT-2's ByteLevel under `gpt2::spelling()`, a Split on the spelling followed by a ByteLevel
 without its regex, which Llama 3's file, Xenova's conversions of cl100k and o200k and Tekken's and Qwen2's files carry,
-and a ByteLevel without its regex alone under the empty spelling. Xenova's cl100k conversion carries Llama 3's pattern,
-so it is read under `llama3::spelling()`, and `cl100k::spelling()` reads no file, since Hugging Face's engine reads
-cl100k's published pattern otherwise. Its definition has the pair rule, Hugging Face's own, and the whole-piece lookup
-the model's `ignore_merges` gives, and its ids are those Hugging Face's `encode()` gives with `add_special_tokens`
-false. `tokenizer_json_spelling(path)` returns the spelling a file's pre-tokenizer runs, for a caller that chooses the
+a Digits of single digits followed by a ByteLevel with its regex, which StarCoder2's, Granite 3.0's, SmolLM's and
+SmolLM2's files carry, under `starcoder::spelling()`, the two as one pattern, and a ByteLevel without its regex alone
+under the empty spelling. Xenova's cl100k conversion carries Llama 3's pattern, so it is read under
+`llama3::spelling()`, and `cl100k::spelling()` reads no file, since Hugging Face's engine reads cl100k's published
+pattern otherwise. Its definition has the pair rule, Hugging Face's own, and the whole-piece lookup the model's
+`ignore_merges` gives, and its ids are those Hugging Face's `encode()` gives with `add_special_tokens` false.
+`tokenizer_json_spelling(path)` returns the spelling a file's pre-tokenizer runs, for a caller that chooses the
 tokenizer by the file.
 
 All three refuse content they cannot take exactly with `std::invalid_argument`, naming the file and the line, the byte
@@ -95,12 +98,13 @@ and refuses every model, other normalizer, pre-tokenizer, post-processor and add
 ## **Choosing a tokenizer**
 
 Each tokenizer library declares three functions in `matisse/<name>/tokenizer.hpp`: `pattern()`, the description of the
-vendor's pre-tokenizer as a `pretok::Pattern`, `spelling()`, the pattern as its vendor publishes it, which
-`read_tokenizer_json()` takes, and `specials()`, the vendor's special tokens of a rank file read under it. qwen2
-declares a fourth, `spellings()`, every spelling of its pattern `read_tokenizer_json()` takes, Qwen2's first, and a
-`lookup::Tokenizer` holds them as its `spellings`, the published one alone for every other tokenizer. A program that
-knows its tokenizer calls them directly, as the README's program calls `cl100k::pattern()` and `cl100k::specials()`. A
-program that chooses at run time finds the tokenizer by name:
+vendor's pre-tokenizer as a `pretok::Pattern`, `spelling()`, the pattern as its vendor publishes it, or for StarCoder
+the one pattern its Digits and ByteLevel make, which `read_tokenizer_json()` takes, and `specials()`, the vendor's
+special tokens of a rank file read under it. qwen2 declares a fourth, `spellings()`, every spelling of its pattern
+`read_tokenizer_json()` takes, Qwen2's first, and a `lookup::Tokenizer` holds them as its `spellings`, the one
+`spelling()` gives alone for every other tokenizer. A program that knows its tokenizer calls them directly, as the
+README's program calls `cl100k::pattern()` and `cl100k::specials()`. A program that chooses at run time finds the
+tokenizer by name:
 
 ```cpp
 #include <matisse/lookup/tokenizers.hpp>
@@ -109,7 +113,7 @@ const auto tokenizer{matisse::lookup::tokenizer("o200k")};
 
 if (!tokenizer)
 {
-    // Not one of gpt2, cl100k, o200k, llama3, tekken and qwen2.
+    // Not one of gpt2, cl100k, o200k, llama3, tekken, qwen2 and starcoder.
 }
 
 auto definition{matisse::load::read_tiktoken("o200k_base.tiktoken", tokenizer->specials)};
@@ -318,9 +322,9 @@ without a pre-tokenizer:
 matisse-validate [--tiktoken PATTERN] [--windows N] [--input FILE] [--candidates N] [--json] FILE
 ```
 
-`--tiktoken` names the pattern of the rank file, gpt2, cl100k, o200k, llama3, tekken or qwen2, since the file names
-none, and the pattern and the vendor's special tokens are found through `lookup::tokenizer()`. A file named without it
-is a tokenizer.json, read under the tokenizer among whose `spellings` is the one its pre-tokenizer runs, as
+`--tiktoken` names the pattern of the rank file, gpt2, cl100k, o200k, llama3, tekken, qwen2 or starcoder, since the file
+names none, and the pattern and the vendor's special tokens are found through `lookup::tokenizer()`. A file named
+without it is a tokenizer.json, read under the tokenizer among whose `spellings` is the one its pre-tokenizer runs, as
 `tokenizer_json_spelling()` finds it; a pre-tokenizer whose pattern no tokenizer has is a refusal, as is any content the
 reader refuses, and the JSON document's tokenizer is then null. GPT-2 reaches the command line as its tokenizer.json or
 as a rank file under `--tiktoken gpt2`, since encoder.json and vocab.bpe are two files. `--windows` is the widest window

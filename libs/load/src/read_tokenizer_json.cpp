@@ -40,6 +40,14 @@ constexpr std::string_view byte_level_spelling{
         R"('s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+)"};
 
 /**
+ * @brief The pattern a Digits with `individual_digits` followed by a ByteLevel with its regex applies, as
+ *        starcoder::spelling() spells it: GPT-2's on each part the Digits leaves, every number a part of its own, which
+ *        is GPT-2's with a single number and with the numbers in the gate of `\s+(?!\S)`.
+ */
+constexpr std::string_view digits_spelling{
+        R"('s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+|\p{N}| ?[^\s\p{L}\p{N}]+|\s+(?![^\s\p{N}])|\s+)"};
+
+/**
  * @brief One past the last character of GPT-2's byte map: the 188 printable bytes stand for themselves and the other 68
  *        bytes, in order, for U+0100 to U+0143.
  */
@@ -119,7 +127,7 @@ public:
     /**
      * @brief Returns the pre-tokenizer as recognized.
      * @return The published spelling of its pattern, the member that spells it and what that member holds.
-     * @throws std::invalid_argument If the pre-tokenizer is none of the three the reader recognizes, or its pattern
+     * @throws std::invalid_argument If the pre-tokenizer is none of the four the reader recognizes, or its pattern
      *         holds an interval followed by a plus.
      */
     [[nodiscard]] Recognized recognized() const;
@@ -167,6 +175,16 @@ private:
      *         followed by a plus.
      */
     [[nodiscard]] Recognized split(const hopper::json::Object& sequence) const;
+
+    /**
+     * @brief Returns the pattern of a Sequence of a Digits with `individual_digits` and a ByteLevel with its regex, as
+     *        recognized: GPT-2's pattern on each part the Digits leaves.
+     * @param sequence The Sequence's object, whose `pretokenizers` is an array that begins with a Digits.
+     * @return The spelling of the two as one pattern, the member and what it holds.
+     * @throws std::invalid_argument If the Sequence is not a Digits and a ByteLevel, the Digits does not split numbers
+     *         into single digits, or the ByteLevel does not apply its regex or adds a prefix space.
+     */
+    [[nodiscard]] Recognized digits(const hopper::json::Object& sequence) const;
 
     /**
      * @brief Requires the pre-tokenizer recognized to be the published spelling's.
@@ -927,10 +945,25 @@ Recognized Tokenizer_json::recognized() const
     if (type != "Sequence")
     {
         refuse("pre_tokenizer", described(pre_tokenizer),
-               "a ByteLevel, or a Sequence of a Split and a ByteLevel without its regex");
+               "a ByteLevel, or a Sequence of a Split and a ByteLevel without its regex or of a Digits and a ByteLevel "
+               "with its regex");
     }
 
-    return split(pre_tokenizer->get().as_object());
+    const auto& sequence{pre_tokenizer->get().as_object()};
+
+    const auto steps{member_of(sequence, "pretokenizers")};
+
+    // A Sequence that holds no array is refused as a Split's would be.
+    if (!steps || !is_array(*steps))
+    {
+        return split(sequence);
+    }
+
+    const auto& elements{steps->get().as_array().elements};
+
+    const auto digits_first{!elements.empty() && type_of(elements.front()) == "Digits"};
+
+    return digits_first ? digits(sequence) : split(sequence);
 }
 
 Definition Tokenizer_json::definition(const std::string_view published) const
@@ -1008,7 +1041,8 @@ Recognized Tokenizer_json::split(const hopper::json::Object& sequence) const
 {
     const auto steps{member_of(sequence, "pretokenizers")};
 
-    constexpr std::string_view steps_taken{"an array of a Split and a ByteLevel without its regex"};
+    constexpr std::string_view steps_taken{
+            "an array of a Split and a ByteLevel without its regex, or of a Digits and a ByteLevel with its regex"};
 
     if (!steps || !is_array(*steps))
     {
@@ -1030,7 +1064,7 @@ Recognized Tokenizer_json::split(const hopper::json::Object& sequence) const
     {
         const auto found{described(std::cref(split_step))};
 
-        refuse("pre_tokenizer.pretokenizers[0]", found, "a Split");
+        refuse("pre_tokenizer.pretokenizers[0]", found, "a Split or a Digits");
     }
 
     if (type_of(byte_level_step) != "ByteLevel")
@@ -1111,6 +1145,50 @@ Recognized Tokenizer_json::split(const hopper::json::Object& sequence) const
     return {.spelling = spelling, .member = std::string{member}, .found = quoted_text(spelling)};
 }
 
+Recognized Tokenizer_json::digits(const hopper::json::Object& sequence) const
+{
+    const auto& steps{member_of(sequence, "pretokenizers")->get()};
+
+    const auto& elements{steps.as_array().elements};
+
+    if (elements.size() != 2)
+    {
+        refuse("pre_tokenizer.pretokenizers", described(std::cref(steps)),
+               "an array of a Digits and a ByteLevel with its regex");
+    }
+
+    const auto& [digits_step, byte_level_step]{[&] {
+        return std::pair<const hopper::json::Value&, const hopper::json::Value&>{elements.front(), elements.back()};
+    }()};
+
+    const auto individual{member_of(digits_step.as_object(), "individual_digits")};
+
+    if (!individual || !is_bool(*individual) || !individual->get().as_bool())
+    {
+        refuse("pre_tokenizer.pretokenizers[0].individual_digits", described(individual), "true");
+    }
+
+    if (type_of(byte_level_step) != "ByteLevel")
+    {
+        const auto found{described(std::cref(byte_level_step))};
+
+        refuse("pre_tokenizer.pretokenizers[1]", found, "a ByteLevel with its regex");
+    }
+
+    const auto& byte_level_object{byte_level_step.as_object()};
+
+    if (!applies_regex(byte_level_object, "pre_tokenizer.pretokenizers[1]"))
+    {
+        const auto use_regex{member_of(byte_level_object, "use_regex")};
+
+        refuse("pre_tokenizer.pretokenizers[1].use_regex", described(use_regex), "true");
+    }
+
+    return {.spelling = std::string{digits_spelling},
+            .member = "pre_tokenizer",
+            .found = "a Digits of single digits followed by a ByteLevel with its regex, GPT-2's pattern on each part"};
+}
+
 void Tokenizer_json::require_published(const Recognized& recognized, const std::string_view published) const
 {
     if (recognized.spelling == published)
@@ -1120,9 +1198,12 @@ void Tokenizer_json::require_published(const Recognized& recognized, const std::
 
     const auto split_on{std::format("a Split on {} followed by a ByteLevel without its regex", quoted_text(published))};
 
+    constexpr std::string_view digits_taken{"a Digits of single digits followed by a ByteLevel with its regex"};
+
     const auto taken{
             published.empty()                ? std::string{"a ByteLevel without its regex, for the empty spelling"} :
             published == byte_level_spelling ? std::format("a ByteLevel with its regex, or {}", split_on) :
+            published == digits_spelling     ? std::format("{}, or {}", digits_taken, split_on) :
                                                split_on};
 
     refuse(recognized.member, recognized.found, taken);

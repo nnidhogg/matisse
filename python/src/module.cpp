@@ -604,7 +604,7 @@ void check_text(const nb::handle text)
 
 /**
  * @brief Returns the tokenizer matisse describes under a name.
- * @param name The name, gpt2, cl100k, o200k, llama3, tekken or qwen2.
+ * @param name The name, gpt2, cl100k, o200k, llama3, tekken, qwen2 or starcoder.
  * @return The tokenizer.
  * @throws std::invalid_argument If no tokenizer has the name.
  */
