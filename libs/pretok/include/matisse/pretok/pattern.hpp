@@ -91,7 +91,8 @@ struct Alternative
 
     /**
      * @brief The class symbols that may follow an accept, the end of the input always passing: every symbol for an
-     *        ungated alternative, the white space for `(?!\S)`, and none for an alternative anchored at the end.
+     *        ungated alternative, the symbols its lookahead lets through for one such as `(?!\S)`, and none for an
+     *        alternative anchored at the end.
      */
     std::string gate{};
 };
