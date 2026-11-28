@@ -311,11 +311,17 @@ only the bytes of a piece after the ids it has returned, together with the rest 
 merges after them. Nothing is repaired or guessed, as [docs/limits.md](docs/limits.md) describes.
 
 **Platforms.** The promise is munch's: 64-bit Linux with GCC 13 or later and Clang 19 or later, source compatibility
-within a major version and no ABI promise. CI builds and tests on x86-64 and ARM64 and runs the address,
-undefined-behavior and thread sanitizers and the fuzz harnesses on x86-64. The munch submodule is pinned to a release,
-3.2.0 at this version, and so is the hopper submodule, 1.0.0, and a matisse release names the munch release it was built
-and tested against; the `Segmenter` runs a `munch::dfa::Simulator`, from the layer munch keeps outside its stable
-surface, so matisse's promise holds with the munch release it names.
+within a major version and no ABI promise. Source compatibility covers the names on the stable surface, which keep
+compiling, and as in munch taking the address of a library function, or naming one of its template specializations, is
+outside it, since a minor version may add overloads to a name. Where munch's promise says nothing of a struct's members,
+matisse's is narrower: a minor release may add data members at the end of a struct on the stable surface. Code that
+names the members, by member access or designated initializers, is unaffected, and so is a positional initializer that
+lists the members of an earlier release, the new ones taking their defaults, while a structured binding over a library
+struct, which must name every member, no longer compiles, and is outside the promise. CI builds and tests on x86-64 and
+ARM64 and runs the address, undefined-behavior and thread sanitizers and the fuzz harnesses on x86-64. The munch
+submodule is pinned to a release, 3.2.0 at this version, and so is the hopper submodule, 1.0.0, and a matisse release
+names the munch release it was built and tested against; the `Segmenter` runs a `munch::dfa::Simulator`, from the layer
+munch keeps outside its stable surface, so matisse's promise holds with the munch release it names.
 
 ## **License**
 
