@@ -43,7 +43,7 @@ is called is in [docs/usage.md](docs/usage.md), and what every call guarantees i
 
 ## **Libraries**
 
-Four stage libraries hold nothing of a specific tokenizer and take its description as data:
+Five stage libraries hold nothing of a specific tokenizer and take its description as data:
 
 - **load** reads a tokenizer's files, GPT-2's encoder.json and vocab.bpe, a tiktoken rank file or a Hugging Face
   tokenizer.json, into one definition held in raw bytes, refusing whatever it cannot take exactly.
@@ -53,6 +53,8 @@ Four stage libraries hold nothing of a specific tokenizer and take its descripti
 - **validate** decides which class windows certify a cut, at which origin and with which right context, and measures how
   many anchors they supply on an input; for a byte-level merge table without a pre-tokenizer, it decides which windows
   of the table the caller names certify a cut.
+- **normalize** applies NFC as Hugging Face applies it, over tables of Unicode 9.0.0, which load needs to decide the
+  overlap of two tokens a file marks `normalized` and encode to read a text under a normalizer.
 - **encode** is the runtime, a sequential, a parallel and a streaming encoder, the parallel one's ids identical at every
   chunk count, the ids a changed text keeps, and the piece cache a caller keeps across its calls.
 

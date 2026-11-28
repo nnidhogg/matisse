@@ -1283,17 +1283,18 @@ and of two tokens cut out that share an id neither spelling ends the other, so t
 for, and a `Prefix_keeper` refuses a definition that fails one of these when it is built; and every token cut out is
 matched by its bytes alone, which `read_tokenizer_json()` gives by refusing a token marked `single_word`. Every spelling
 of a token cut out is well-formed UTF-8, which the encoder requires, so h₁, h and e are starts of code points and the
-stretch from e to h is well-formed. The cut needs no right context, the window's own last code point being the one at
-the cut, so cl100k's unbounded context at arbitrary boundaries does not enter, and the call keeps only ids before the
-change, those after it sitting at positions that change.
+stretch from e to h is well-formed. The cut needs no right context, the window's occurrence holding the code point at
+the cut, since every certified origin is less than the window's width, so cl100k's unbounded context at arbitrary
+boundaries does not enter, and the call keeps only ids before the change, those after it sitting at positions that
+change.
 
 The kept ids are at most the ids a `Stream_encoder` returns after reading the text up to the change, which but for the
 stream's exceptions are the most any rule can keep of every new text. They fall short of them by the ids between the cut
 and the change, on text usually those of the piece the change lies in and of the piece whose window certifies the cut,
 and by more after a long run of letters, or of white space alone between two pieces, in which no window certifies a cut,
-so that the cut falls at the run's start. The exact count is one step away, since every new text's ids are the kept ids
-followed by those of its bytes from the cut on: it is the kept ids and the ids a stream returns after reading the bytes
-from the cut to the change alone, at the cost of merging those bytes.
+so that the cut falls at the run's start. The stream's count, the most but for those exceptions, is one step away, since
+every new text's ids are the kept ids followed by those of its bytes from the cut on: it is the kept ids and the ids a
+stream returns after reading the bytes from the cut to the change alone, at the cost of merging those bytes.
 
 ### **Python**
 

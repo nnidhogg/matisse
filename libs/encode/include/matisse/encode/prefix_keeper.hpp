@@ -90,14 +90,14 @@ public:
      * among them that of two tokens cut out that share an id neither spelling ends the other, as neither of
      * o200k_harmony's does, so that the text tells which an id stands for, and the one that every token cut out is
      * matched by its bytes alone, which read_tokenizer_json() gives by refusing a token marked `single_word`. It needs
-     * no right context: the window's own last code point is the one after the cut. The kept ids are at most the ids a
-     * Stream_encoder returns after reading the text up to the change, which but for the stream's exceptions are the
-     * most any rule can keep of every such text, and fall short of them by the ids between the cut and the change, on
-     * text usually those of the piece the change lies in and of the piece whose window certifies the cut, more after a
-     * long run of letters, or of white space alone, in which no window certifies a cut. The call reads the spellings of
-     * the tokens cut out over the last bytes before the change, the ids back from the text's end to the cut, and on to
-     * the last token cut out before it where the encoder cuts any out, and the bytes back from the change to the cut, a
-     * block at a time, and it segments and merges nothing.
+     * no right context: the window's occurrence holds the code point at the cut, every certified origin being less than
+     * the window's width. The kept ids are at most the ids a Stream_encoder returns after reading the text up to the
+     * change, which but for the stream's exceptions are the most any rule can keep of every such text, and fall short
+     * of them by the ids between the cut and the change, on text usually those of the piece the change lies in and of
+     * the piece whose window certifies the cut, more after a long run of letters, or of white space alone, in which no
+     * window certifies a cut. The call reads the spellings of the tokens cut out over the last bytes before the change,
+     * the ids back from the text's end to the cut, and on to the last token cut out before it where the encoder cuts
+     * any out, and the bytes back from the change to the cut, a block at a time, and it segments and merges nothing.
      * @param text The text, well-formed UTF-8.
      * @param ids The ids encode() returns of the text; they are not checked against it, which would cost the encoding
      *        the call saves.

@@ -235,9 +235,9 @@ copied and moved and never assigned to.
   without the mark `normalized` leave normalized apart, those tokens as they stand, and otherwise the text itself.
 - `encode_parallel(text, chunks)` encodes the chunks of `chunk_boundaries()` on as many threads, the last on the calling
   thread, and returns the ids `encode()` returns.
-- `decode(ids)` returns the bytes a run of ids spells, raw and not checked to be UTF-8, under a normalizer those of the
-  text normalized, a token marked `normalized` spelled as the file gives it, and refuses an id that is neither an
-  ordinary, a special nor an added token with `std::out_of_range`, naming it and its index.
+- `decode(ids)` returns the bytes a run of ids spells, each ordinary token's bytes and each special or added token's
+  spelling as the definition gives it, raw and not checked to be UTF-8, and refuses an id that is neither an ordinary, a
+  special nor an added token with `std::out_of_range`, naming it and its index.
 - `definition()` and `allowed()` return the definition and the special tokens allowed.
 
 A text must be well-formed UTF-8, and an ill-formed sequence is refused with `std::invalid_argument` naming its byte

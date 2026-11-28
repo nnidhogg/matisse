@@ -107,12 +107,12 @@ public:
      * with the white space before or after it; each stretch between them is segmented by the pattern as a complete
      * input. Under a normalizer each stretch the tokens without the mark leave is normalized first, apart, so that a
      * token and a mark after it never compose, and the tokens with the mark are matched by their spellings normalized,
-     * as Hugging Face normalizes a token's content when it is added, so decode() of the ids is the text normalized but
-     * for such a token, which it spells as the definition gives it, as Hugging Face decodes it. A piece that is a token
-     * is that one token where the definition's whole-piece lookup says so, and every other piece is merged alone by the
-     * definition's merge rule. On the vendors' rank files and GPT-2's encoder.json and vocab.bpe, whose special tokens
-     * are unmarked, that is tiktoken's encode() with these special tokens allowed and none disallowed, where no allowed
-     * spelling begins another, as on the pinned vendor definitions, and encoder.py's encode() when none is allowed.
+     * as Hugging Face normalizes a token's content when it is added, and decode() spells such a token as the definition
+     * gives it. A piece that is a token is that one token where the definition's whole-piece lookup says so, and every
+     * other piece is merged alone by the definition's merge rule. On the vendors' rank files and GPT-2's encoder.json
+     * and vocab.bpe, whose special tokens are unmarked, that is tiktoken's encode() with these special tokens allowed
+     * and none disallowed, where no allowed spelling begins another, as on the pinned vendor definitions, and
+     * encoder.py's encode() when none is allowed.
      * @param text The text, well-formed UTF-8.
      * @return The ids.
      * @throws std::invalid_argument If the text is not well-formed UTF-8, as the Segmenter refuses it, or under a
@@ -203,9 +203,9 @@ public:
      * An id below the ordinary ids that is a hole, which no ordinary token holds, is read as the special or added token
      * at it. The bytes are raw, not checked to be UTF-8: a token can begin or end inside a code point's sequence, so a
      * run of ids other than those of a whole text, a prefix of them among others, can spell bytes that are not
-     * well-formed UTF-8. A special token's id is spelled as the first special token of the definition with that id, and
-     * an added token's as its spelling, so decode() of the ids encode() returns is the text, except that where two
-     * special tokens share an id the second's spelling decodes as the first's.
+     * well-formed UTF-8. A special token's id is spelled as the first special token of the definition with that id, so
+     * that where two special tokens share an id the second's spelling decodes as the first's, and an added token's as
+     * its spelling.
      * @param ids The ids.
      * @return The bytes.
      * @throws std::out_of_range If an id is neither an ordinary, a special nor an added token of the definition; the

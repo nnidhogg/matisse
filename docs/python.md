@@ -469,11 +469,12 @@ threads calling one text at a time scales little under either package:
 | o200k     |      24 |     509.2 |       150.5 |        319.5 |     32.8 |        32.1 |          31.3 |
 | llama3    |      24 |     512.7 |       140.5 |        323.2 |     33.4 |        33.2 |          34.5 |
 
-The seconds a fresh process takes from its start to an encoding that has encoded one word, the median of seven
-processes: `get_encoding()`, or `load_encoding()` for Llama 3, with the shipped report, `load_encoding()` of the same
-table with one empty line more, which is not the pinned file and so has its report decided, and tiktoken's
-`get_encoding()`, the rank files in the cache. Beside the report, a process reads the rank file and builds matisse's
-encoder, whose tables [limits.md](https://github.com/nnidhogg/matisse/blob/master/docs/limits.md) gives the cost of:
+The seconds a fresh process takes from the timer its script starts first, the interpreter already running, to an
+encoding that has encoded one word, the median of seven processes: `get_encoding()`, or `load_encoding()` for Llama 3,
+with the shipped report, `load_encoding()` of the same table with one empty line more, which is not the pinned file and
+so has its report decided, and tiktoken's `get_encoding()`, the rank files in the cache. Beside the report, a process
+reads the rank file and builds matisse's encoder, whose tables
+[limits.md](https://github.com/nnidhogg/matisse/blob/master/docs/limits.md) gives the cost of:
 
 | Tokenizer | Shipped report, s | Report decided, s | tiktoken, s |
 |-----------|------------------:|------------------:|------------:|
