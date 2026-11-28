@@ -2,7 +2,6 @@
 #define MATISSE_LIBS_ENCODE_INCLUDE_MATISSE_ENCODE_CUT_FINDER_HPP
 
 #include <cstddef>
-#include <cstdint>
 #include <optional>
 #include <span>
 #include <string_view>
@@ -26,11 +25,12 @@
  * after the match and this one after the white space it takes; the two find the same occurrences unless a token of the
  * pass begins with white space beside one marked `rstrip`, which read_tokenizer_json() refuses. The encoder cuts by it
  * and so does a stream, which also asks where the bytes it has read end in a proper prefix of a token's spelling or in
- * white space a token marked `lstrip` can take; under a definition's normalizer the second pass reads the stretches the
- * first leaves normalized, so either pass is also run alone. The kept prefix asks which token cut out an id among a
- * text's ids stands for, so that it can walk the ids back to the last token cut out before a change. Cut_finder is the
- * encoder's own and is not part of matisse's stable surface. The header is installed only because every header of the
- * library lives under include, as munch keeps none under src, and it may change in minor releases.
+ * white space a token marked `lstrip` can take; a stream runs the passes one after the other, the second on the
+ * stretches the first leaves, normalized under a definition's normalizer, so either pass is also run alone and each
+ * question is asked of one. The kept prefix asks which token cut out an id among a text's ids stands for, so that it
+ * can walk the ids back to the last token cut out before a change. Cut_finder is the encoder's own and is not part of
+ * matisse's stable surface. The header is installed only because every header of the library lives under include, as
+ * munch keeps none under src, and it may change in minor releases.
  */
 namespace matisse::encode
 {
@@ -68,28 +68,6 @@ public:
     };
 
     /**
-     * @brief The passes a question counts the tokens of: both, the first's alone, of the tokens without the mark, or
-     *        the second's alone.
-     */
-    enum class Passes : std::uint8_t
-    {
-        /**
-         * @brief The tokens of both passes.
-         */
-        both,
-
-        /**
-         * @brief The tokens without the mark.
-         */
-        unmarked,
-
-        /**
-         * @brief The tokens with the mark.
-         */
-        marked
-    };
-
-    /**
      * @brief Builds the two passes' automata over the tokens cut out of a text.
      * @param tokens The tokens, each spelled nonempty and no spelling listed twice among the tokens of one pass.
      */
@@ -123,26 +101,25 @@ public:
 
     /**
      * @brief Returns the earliest byte at or after another from which the rest of a text is a nonempty proper prefix of
-     *        a token's spelling, of the tokens a question counts.
+     *        the spelling of one of a pass's tokens.
      * @param text The text.
      * @param from The byte the search begins at, at most the text's size.
-     * @param passes The passes whose tokens are counted.
+     * @param marked Whether the pass is the second, of the tokens with the mark.
      * @return The byte, std::nullopt when no such prefix ends the text.
      */
-    [[nodiscard]] std::optional<std::size_t> held_from(std::string_view text, std::size_t from, Passes passes) const;
+    [[nodiscard]] std::optional<std::size_t> held_from(std::string_view text, std::size_t from, bool marked) const;
 
     /**
-     * @brief Returns the earliest byte at or after another at which a later occurrence can begin in a text that goes
-     *        on: where held_from() places a proper prefix, or, where a counted token is marked `lstrip`, the start of
-     *        the white space before it, or before the text's end when no prefix ends the text, a UTF-8 sequence the
-     *        text ends inside counted with it.
+     * @brief Returns the earliest byte at or after another at which a later occurrence of a pass can begin in a text
+     *        that goes on: where held_from() places a proper prefix, or, where one of the pass's tokens is marked
+     *        `lstrip`, the start of the white space before it, or before the text's end when no prefix ends the text, a
+     *        UTF-8 sequence the text ends inside counted with it.
      * @param text The text.
      * @param from The byte the search begins at, at most the text's size.
-     * @param passes The passes whose tokens are counted.
+     * @param marked Whether the pass is the second, of the tokens with the mark.
      * @return The byte, std::nullopt when no later occurrence can begin in the text.
      */
-    [[nodiscard]] std::optional<std::size_t> span_held_from(
-            std::string_view text, std::size_t from, Passes passes) const;
+    [[nodiscard]] std::optional<std::size_t> span_held_from(std::string_view text, std::size_t from, bool marked) const;
 
     /**
      * @brief Returns the token cut out that an id stands for where an occurrence ends a text: the token with the id
@@ -218,17 +195,6 @@ private:
     void find(
             std::string_view text, std::size_t begin, std::size_t end, const Pass& pass,
             std::vector<Occurrence>& found) const;
-
-    /**
-     * @brief Returns the earliest byte at or after another from which the rest of a text is a nonempty proper prefix of
-     *        one of a pass's spellings.
-     * @param text The text.
-     * @param from The byte the search begins at.
-     * @param pass The pass.
-     * @return The byte, std::nullopt when no such prefix ends the text.
-     */
-    [[nodiscard]] static std::optional<std::size_t> open_from(
-            std::string_view text, std::size_t from, const Pass& pass);
 
     /**
      * @brief The tokens cut out.

@@ -268,17 +268,13 @@ void Cut_finder::find(
 }
 
 std::optional<std::size_t> Cut_finder::span_held_from(
-        const std::string_view text, const std::size_t from, const Passes passes) const
+        const std::string_view text, const std::size_t from, const bool marked) const
 {
-    const auto held{held_from(text, from, passes)};
+    const auto held{held_from(text, from, marked)};
 
-    const auto unmarked_lstrip{passes != Passes::marked && unmarked_.lstrip};
+    const auto& pass{marked ? marked_ : unmarked_};
 
-    const auto marked_lstrip{passes != Passes::unmarked && marked_.lstrip};
-
-    const auto lstrip{unmarked_lstrip || marked_lstrip};
-
-    if (!lstrip)
+    if (!pass.lstrip)
     {
         return held;
     }
@@ -297,22 +293,10 @@ std::optional<std::size_t> Cut_finder::span_held_from(
 }
 
 std::optional<std::size_t> Cut_finder::held_from(
-        const std::string_view text, const std::size_t from, const Passes passes) const
+        const std::string_view text, const std::size_t from, const bool marked) const
 {
-    const auto unmarked{passes == Passes::marked ? std::optional<std::size_t>{} : open_from(text, from, unmarked_)};
+    const auto& pass{marked ? marked_ : unmarked_};
 
-    const auto marked{passes == Passes::unmarked ? std::optional<std::size_t>{} : open_from(text, from, marked_)};
-
-    if (!unmarked || !marked)
-    {
-        return unmarked ? unmarked : marked;
-    }
-
-    return std::min(*unmarked, *marked);
-}
-
-std::optional<std::size_t> Cut_finder::open_from(const std::string_view text, const std::size_t from, const Pass& pass)
-{
     if (pass.longest < 2)
     {
         return std::nullopt;

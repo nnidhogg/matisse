@@ -82,6 +82,33 @@ constexpr std::size_t least_erased{64};
 }
 
 /**
+ * @brief Returns how many bytes of a stretch that goes on, before a limit, a normalizer reads alike whatever follows
+ *        them: all of them under no step, and under NFC those before the last code point up to the one at the limit
+ *        that begins a boundary.
+ * @param normalizer The steps.
+ * @param bytes The stretch's bytes read so far.
+ * @param limit The byte the count does not pass.
+ * @return The number of bytes.
+ */
+[[nodiscard]] std::size_t final_before(
+        const std::span<const load::Normalization> normalizer, const std::string_view bytes, const std::size_t limit)
+{
+    if (normalizer.empty())
+    {
+        return limit;
+    }
+
+    const auto complete{complete_length(bytes)};
+
+    // The code point at the limit, read whole, tells whether one that begins a boundary stands there.
+    const auto lead{limit < complete ? static_cast<unsigned char>(bytes[limit]) : 0U};
+
+    const auto reach{limit < complete ? std::min(limit + sequence_length(lead), complete) : complete};
+
+    return normalize::last_boundary(bytes.substr(0, reach));
+}
+
+/**
  * @brief Returns a text normalized by a normalizer's steps in order, normalize::nfc() for each NFC step.
  * @param normalizer The steps.
  * @param text The text.
@@ -349,27 +376,19 @@ std::vector<load::Token_id_t> Stream_encoder::push(const std::string_view bytes)
 {
     std::vector<load::Token_id_t> ids{};
 
-    if (!encoder_.definition().normalizer.empty())
+    if (raw_.empty())
+    {
+        const auto taken{read_raw(bytes, false, ids)};
+
+        raw_.assign(bytes.substr(taken));
+    }
+    else
     {
         raw_ += bytes;
 
         const auto taken{read_raw(raw_, false, ids)};
 
         raw_.erase(0, taken);
-    }
-    else if (held_.empty())
-    {
-        const auto taken{read(bytes, false, ids)};
-
-        held_.assign(bytes.substr(taken));
-    }
-    else
-    {
-        held_ += bytes;
-
-        const auto taken{read(held_, false, ids)};
-
-        held_.erase(0, taken);
     }
 
     emit(ids);
@@ -383,25 +402,22 @@ std::size_t Stream_encoder::read_raw(const std::string_view text, const bool end
 {
     const auto found{encoder_.cuts().pass_occurrences(text, false)};
 
-    const auto normalize_stretch{[&](const std::size_t from, const std::size_t stretch_end, const std::size_t limit,
-                                     const bool stretch_ended) {
+    const auto pass_stretch_on{[&](const std::size_t from, const std::size_t stretch_end, const std::size_t limit,
+                                   const bool stretch_ended) {
         return pass_on(text.substr(from, stretch_end - from), limit - from, stretch_ended, ids);
     }};
 
-    return read_cuts(text, found, Cut_finder::Passes::unmarked, ended, raw_stripping_, ids, normalize_stretch);
+    return read_cuts(text, found, false, ended, raw_stripping_, ids, pass_stretch_on);
 }
 
 template <typename Consume>
 std::size_t Stream_encoder::read_cuts(
-        const std::string_view text, const std::span<const Cut_finder::Occurrence> found,
-        const Cut_finder::Passes passes, const bool ended, bool& stripping, std::vector<load::Token_id_t>& ids,
-        const Consume& consume)
+        const std::string_view text, const std::span<const Cut_finder::Occurrence> found, const bool marked,
+        const bool ended, bool& stripping, std::vector<load::Token_id_t>& ids, const Consume& consume)
 {
     const auto& cuts{encoder_.cuts()};
 
     const auto tokens{cuts.tokens()};
-
-    const auto normalizing{!encoder_.definition().normalizer.empty()};
 
     std::size_t from{0};
 
@@ -411,20 +427,10 @@ std::size_t Stream_encoder::read_cuts(
 
         const auto spelling_end{at + spelling.size()};
 
-        // An occurrence is final once no prefix held can still begin a token at or before it, nor one without the mark
-        // an occurrence inside a marked one's spelling, which would be cut out before it.
-        const auto held{ended ? std::nullopt : cuts.held_from(text, from, passes)};
+        // An occurrence is final once no prefix held can still begin a token of the pass at or before it.
+        const auto held{ended ? std::nullopt : cuts.held_from(text, from, marked)};
 
-        const auto unmarked_alone{normalized && !ended && !normalizing};
-
-        const auto preempted{
-                unmarked_alone ? cuts.span_held_from(text, from, Cut_finder::Passes::unmarked) : std::nullopt};
-
-        const auto earlier{held && *held <= at};
-
-        const auto inside{preempted && *preempted < spelling_end};
-
-        if (earlier || inside)
+        if (held && *held <= at)
         {
             break;
         }
@@ -439,7 +445,7 @@ std::size_t Stream_encoder::read_cuts(
         }
 
         // The white space the token takes on its right can go on, or a later occurrence can take some of it.
-        const auto later{ended ? std::nullopt : cuts.span_held_from(text, spelling_end, passes)};
+        const auto later{ended ? std::nullopt : cuts.span_held_from(text, spelling_end, marked)};
 
         stripping = rstrip && !ended && (end == complete_length(text) || (later && *later < end));
 
@@ -452,7 +458,7 @@ std::size_t Stream_encoder::read_cuts(
     }
 
     // A later occurrence can begin at a held prefix, or before it at white space a token marked lstrip takes.
-    const auto span_held{ended ? std::nullopt : cuts.span_held_from(text, from, passes)};
+    const auto span_held{ended ? std::nullopt : cuts.span_held_from(text, from, marked)};
 
     const auto next{std::ranges::find_if(
             found, [from](const Cut_finder::Occurrence& occurrence) { return occurrence.begin >= from; })};
@@ -467,17 +473,23 @@ std::size_t Stream_encoder::read_cuts(
 std::size_t Stream_encoder::pass_on(
         const std::string_view bytes, const std::size_t limit, const bool ended, std::vector<load::Token_id_t>& ids)
 {
-    const auto complete{complete_length(bytes)};
+    const auto& normalizer{encoder_.definition().normalizer};
 
-    // The code point at the limit, read whole, tells whether one that begins a boundary stands there.
-    const auto lead{limit < complete ? static_cast<unsigned char>(bytes[limit]) : 0U};
+    const auto final_length{ended ? limit : final_before(normalizer, bytes, limit)};
 
-    const auto reach{limit < complete ? std::min(limit + sequence_length(lead), complete) : complete};
+    const auto final_bytes{bytes.substr(0, final_length)};
 
-    // The NFC of the code points before the last that begins a boundary is final whatever follows them.
-    const auto final_length{ended ? limit : normalize::last_boundary(bytes.substr(0, reach))};
+    // Under no normalizer the bytes are read where they stand while none are held.
+    if (normalizer.empty() && held_.empty())
+    {
+        const auto taken{read(final_bytes, ended, ids)};
 
-    held_ += normalized_by(encoder_.definition().normalizer, bytes.substr(0, final_length));
+        held_.assign(final_bytes.substr(taken));
+
+        return final_length;
+    }
+
+    held_ += normalized_by(normalizer, final_bytes);
 
     const auto taken{read(held_, ended, ids)};
 
@@ -488,15 +500,7 @@ std::size_t Stream_encoder::pass_on(
 
 std::size_t Stream_encoder::read(const std::string_view text, const bool ended, std::vector<load::Token_id_t>& ids)
 {
-    const auto& cuts{encoder_.cuts()};
-
-    // Under a normalizer the text is normalized, the tokens without the mark cut out of it before, and the second pass
-    // runs alone.
-    const auto normalizing{!encoder_.definition().normalizer.empty()};
-
-    const auto passes{normalizing ? Cut_finder::Passes::marked : Cut_finder::Passes::both};
-
-    const auto found{normalizing ? cuts.pass_occurrences(text, true) : cuts.occurrences(text)};
+    const auto found{encoder_.cuts().pass_occurrences(text, true)};
 
     const auto feed_stretch{
             [&](const std::size_t from, const std::size_t, const std::size_t limit, const bool stretch_ended) {
@@ -505,7 +509,7 @@ std::size_t Stream_encoder::read(const std::string_view text, const bool ended, 
                 return feed(text.substr(from, limit - from), completes, ids);
             }};
 
-    return read_cuts(text, found, passes, ended, stripping_, ids, feed_stretch);
+    return read_cuts(text, found, true, ended, stripping_, ids, feed_stretch);
 }
 
 std::size_t Stream_encoder::feed(const std::string_view bytes, const bool ended, std::vector<load::Token_id_t>& ids)
@@ -758,18 +762,9 @@ std::vector<load::Token_id_t> Stream_encoder::finish()
 {
     std::vector<load::Token_id_t> ids{};
 
-    if (!encoder_.definition().normalizer.empty())
-    {
-        const auto taken{read_raw(raw_, true, ids)};
+    const auto taken{read_raw(raw_, true, ids)};
 
-        raw_.erase(0, taken);
-    }
-    else
-    {
-        const auto taken{read(held_, true, ids)};
-
-        held_.erase(0, taken);
-    }
+    raw_.erase(0, taken);
 
     flush(ids);
 

@@ -23,32 +23,33 @@
  * prefix of Dalirrooyfard and Ye's online tokenization, with five exceptions: while the bytes read end in a proper
  * prefix of the spelling of a token cut out, an allowed special token or an added one, that begins after the tokens
  * already cut out, or, while a token cut out is marked `lstrip`, in a run of white space it can take, those bytes are
- * held and not classed, and so is an occurrence of a token marked `normalized` inside which such a prefix of an
- * unmarked spelling begins, since that spelling, completed, is cut out first, and a push then returns the longest
- * prefix final for the bytes before them, and the ids can lag by more than the held bytes: with `<|endoftext|>`
- * allowed, a word followed by `<` stays an open piece whose ids are held until the bytes after it show whether the `<`
- * begins the special token; while they end inside a UTF-8 sequence, its bytes are held and not classed until a later
- * push completes it (finish() refuses a sequence still incomplete), so that a push returns the longest prefix final for
- * the code points before it, even where an id of those bytes is final under every completion, as a byte's own id is
- * when no token of two or more bytes begins with it; inside a piece the continuations a stable id is held against are
- * all byte strings, where the pattern allows fewer; and a piece holding a byte that is no token, which the merge drops,
- * returns its ids once every run closes it, and none after it before then; and under a normalizer the code points from
- * the last that begins a boundary of NFC on are held unnormalized, since what follows can compose with them, and a push
- * returns the longest prefix final for the normalized text before them.
+ * held and not classed, in each of the two passes, the second's where the bytes before those the first holds end, since
+ * the tokens without the mark `normalized` are cut out first and those with it out of the stretches they leave, and a
+ * push then returns the longest prefix final for the bytes before them, and the ids can lag by more than the held
+ * bytes: with `<|endoftext|>` allowed, a word followed by `<` stays an open piece whose ids are held until the bytes
+ * after it show whether the `<` begins the special token; while they end inside a UTF-8 sequence, its bytes are held
+ * and not classed until a later push completes it (finish() refuses a sequence still incomplete), so that a push
+ * returns the longest prefix final for the code points before it, even where an id of those bytes is final under every
+ * completion, as a byte's own id is when no token of two or more bytes begins with it; inside a piece the continuations
+ * a stable id is held against are all byte strings, where the pattern allows fewer; and a piece holding a byte that is
+ * no token, which the merge drops, returns its ids once every run closes it, and none after it before then; and under a
+ * normalizer the code points from the last that begins a boundary of NFC on are held unnormalized, since what follows
+ * can compose with them, and a push returns the longest prefix final for the normalized text before them.
  *
  * The encoding has three layers, each exact at its level. The occurrence of a token cut out is committed once no proper
- * prefix of such a token's spelling begins at or before it in the bytes read after the tokens already cut out, and that
- * of a token marked `normalized` once no such prefix of an unmarked spelling begins inside it either, so the stretches
- * between the tokens are encode()'s. In a stretch the live runs of the pattern's split verifier M, Live_runs in
- * live_runs.hpp, are the restrictions of every continuation's segmentation, and a piece whose end every run keeps is
- * closed and its ids returned. Inside each run's open piece the ids returned are the ones every byte continuation of
- * the piece keeps, which by projection need only the continuations that a token can straddle the piece's end with, the
- * rest of every token that begins with a suffix of the piece: from the right, the first boundary of the open piece's
- * merge that the merge of the piece followed by each of them keeps is stable, and the ids before it are returned. A
- * boundary across which no token can begin inside the token before it is stable with no merge at all, which is tested
- * first. The ids returned are the common prefix over the runs of each run's closed pieces followed by its open piece's
- * stable ids. The construction is the zero-delay streamer of the report on the left ripple of byte-pair encoding, run
- * on M for the pre-tokenizer and on the merge inside each run's open piece, as docs/design.md describes it.
+ * prefix of a spelling of its pass begins at or before it in the bytes read after the tokens already cut out, the
+ * second pass reading the bytes of a stretch the first leaves before those the first holds as a stretch that goes on,
+ * so the stretches between the tokens are encode()'s. In a stretch the live runs of the pattern's split verifier M,
+ * Live_runs in live_runs.hpp, are the restrictions of every continuation's segmentation, and a piece whose end every
+ * run keeps is closed and its ids returned. Inside each run's open piece the ids returned are the ones every byte
+ * continuation of the piece keeps, which by projection need only the continuations that a token can straddle the
+ * piece's end with, the rest of every token that begins with a suffix of the piece: from the right, the first boundary
+ * of the open piece's merge that the merge of the piece followed by each of them keeps is stable, and the ids before it
+ * are returned. A boundary across which no token can begin inside the token before it is stable with no merge at all,
+ * which is tested first. The ids returned are the common prefix over the runs of each run's closed pieces followed by
+ * its open piece's stable ids. The construction is the zero-delay streamer of the report on the left ripple of
+ * byte-pair encoding, run on M for the pre-tokenizer and on the merge inside each run's open piece, as docs/design.md
+ * describes it.
  */
 namespace matisse::encode
 {
@@ -80,13 +81,13 @@ public:
      *        last finish() is a prefix of encode() of the whole text, whatever the rest of it, and what is returned is
      *        the longest such prefix but for five exceptions: while the bytes read end in a proper prefix of the
      *        spelling of a token cut out that begins after the tokens already cut out, or in white space a token marked
-     *        `lstrip` can take, it is the longest prefix final for the bytes before them, or before an occurrence of a
-     *        token marked `normalized` inside which that prefix begins, when it is an unmarked spelling's; while they
-     *        end inside a UTF-8 sequence, it is the longest prefix final for the code points before the sequence,
-     *        though an id of its bytes may be final under every completion; inside a piece an id is held against every
-     *        byte continuation of the piece, where the pattern allows fewer; a piece holding a byte that is no token
-     *        returns its ids once it closes; and under a normalizer it is the longest prefix final for the normalized
-     *        text before the last code point that begins a boundary of NFC.
+     *        `lstrip` can take, it is the longest prefix final for the bytes before them, held in each of the two
+     *        passes, the second's where the bytes before those the first holds end; while they end inside a UTF-8
+     *        sequence, it is the longest prefix final for the code points before the sequence, though an id of its
+     *        bytes may be final under every completion; inside a piece an id is held against every byte continuation of
+     *        the piece, where the pattern allows fewer; a piece holding a byte that is no token returns its ids once it
+     *        closes; and under a normalizer it is the longest prefix final for the normalized text before the last code
+     *        point that begins a boundary of NFC.
      *
      * A push may end inside a UTF-8 sequence or inside the spelling of a token cut out that begins after the tokens
      * already cut out; those bytes are held until a later push completes or breaks them, or finish() ends the text.
@@ -115,10 +116,10 @@ public:
 
 private:
     /**
-     * @brief Reads bytes under a normalizer as far as it can: every occurrence of a token without the mark that no held
-     *        spelling of one can still begin before is cut out with its id, the stretch before it normalized whole and
-     *        read, and of the code points after the last such occurrence those before the last that begins a boundary
-     *        of NFC, or before the bytes held, normalized and read.
+     * @brief Reads bytes as far as it can at the first pass: every occurrence of a token without the mark that no held
+     *        spelling of one can still begin at or before is cut out with its id, the stretch before it passed on
+     *        whole, and of the bytes after the last such occurrence those before the bytes held passed on as a stretch
+     *        that goes on.
      * @param text The bytes, the held ones first.
      * @param ended Whether the text ends after them, so that no spelling is held and no sequence can be completed.
      * @param ids The ids closed so far, appended to.
@@ -129,13 +130,13 @@ private:
     [[nodiscard]] std::size_t read_raw(std::string_view text, bool ended, std::vector<load::Token_id_t>& ids);
 
     /**
-     * @brief Reads bytes as far as it can at the layer of the tokens cut out: every occurrence that no held spelling of
-     *        a pass's token can still begin at or before, nor an unmarked one inside it when the token is marked
-     *        `normalized`, is cut out with its id, and the bytes before it, or before the bytes held, are consumed.
+     * @brief Reads bytes as far as it can at the layer of one pass's tokens: every occurrence that no held spelling of
+     *        the pass can still begin at or before is cut out with its id, and the bytes before it, or before the bytes
+     *        held, are consumed.
      * @tparam Consume The type of what consumes a stretch.
      * @param text The bytes, the held ones first.
-     * @param found The occurrences of the passes' tokens in the bytes.
-     * @param passes The passes whose spellings are held.
+     * @param found The occurrences of the pass's tokens in the bytes.
+     * @param marked Whether the pass is the second, of the tokens with the mark.
      * @param ended Whether the text ends after them, so that no spelling is held and no sequence can be completed.
      * @param stripping Whether the held bytes begin with a token marked `rstrip` and the white space after it, read and
      *        set.
@@ -146,32 +147,30 @@ private:
      */
     template <typename Consume>
     [[nodiscard]] std::size_t read_cuts(
-            std::string_view text, std::span<const Cut_finder::Occurrence> found, Cut_finder::Passes passes, bool ended,
+            std::string_view text, std::span<const Cut_finder::Occurrence> found, bool marked, bool ended,
             bool& stripping, std::vector<load::Token_id_t>& ids, const Consume& consume);
 
     /**
-     * @brief Normalizes bytes of a stretch before a limit whose NFC is final, all of them where the stretch ends and
-     *        otherwise those before the last code point up to the one at the limit that begins a boundary, and reads
-     *        them as normalized text.
+     * @brief Passes the bytes of a stretch the first pass leaves, before a limit, on to the second: all of them under
+     *        no normalizer or where the stretch ends, and under a normalizer otherwise those before the last code point
+     *        up to the one at the limit that begins a boundary, normalized, whose NFC is final.
      * @param bytes The bytes, between tokens without the mark.
-     * @param limit The byte before which they may be normalized, where a proper prefix of a spelling or white space a
+     * @param limit The byte before which they may be passed on, where a proper prefix of a spelling or white space a
      *        token can take is held, or their size.
      * @param ended Whether the stretch ends at the limit.
      * @param ids The ids closed so far, appended to.
-     * @return The number of bytes normalized, the rest held.
+     * @return The number of bytes passed on, the rest held.
      * @throws std::invalid_argument If the bytes normalized are not well-formed UTF-8.
      */
     [[nodiscard]] std::size_t pass_on(
             std::string_view bytes, std::size_t limit, bool ended, std::vector<load::Token_id_t>& ids);
 
     /**
-     * @brief Reads bytes as far as it can: every occurrence of a token cut out that no held spelling can still begin at
-     *        or before, nor an unmarked one inside it when the token is marked `normalized`, is cut out with its id,
-     *        and the code points before it, or before the bytes held, are fed to the live runs; under a normalizer the
-     *        bytes are normalized text, read_raw() has cut the tokens without the mark out, and the tokens with it are
-     *        cut out as one pass.
+     * @brief Reads the bytes of a stretch the first pass leaves as far as it can, normalized text under a normalizer:
+     *        every occurrence of a token with the mark that no held spelling of one can still begin at or before is cut
+     *        out with its id, and the code points before it, or before the bytes held, are fed to the live runs.
      * @param text The bytes, the held ones first.
-     * @param ended Whether the text ends after them, so that no spelling is held and no sequence can be completed.
+     * @param ended Whether the stretch ends after them, so that no spelling is held and no sequence can be completed.
      * @param ids The ids closed so far, appended to.
      * @return The number of bytes read, the rest held.
      */
@@ -263,10 +262,9 @@ private:
     Piece_cache cache_;
 
     /**
-     * @brief The bytes read and not yet classed: a proper prefix of the spelling of a token cut out, with an occurrence
-     *        of a token marked `normalized` inside which that prefix begins when it is an unmarked spelling's, white
-     *        space a token marked `lstrip` can take, a token marked `rstrip` with the white space after it, or a UTF-8
-     *        sequence not yet complete; under a normalizer bytes of the normalized text, of the tokens with the mark.
+     * @brief The bytes passed on and not yet classed, normalized text under a normalizer: a proper prefix of the
+     *        spelling of a token with the mark, white space such a token marked `lstrip` can take, such a token marked
+     *        `rstrip` with the white space after it, or a UTF-8 sequence not yet complete.
      */
     std::string held_;
 
@@ -300,21 +298,22 @@ private:
     std::size_t covered_;
 
     /**
-     * @brief The bytes read under a normalizer and not yet normalized: the code points from the last that begins a
-     *        boundary of NFC on, a proper prefix of the spelling of a token without the mark, white space such a token
-     *        marked `lstrip` can take, such a token marked `rstrip` with the white space after it, or a UTF-8 sequence
-     *        not yet complete.
+     * @brief The bytes read and not yet passed on: a proper prefix of the spelling of a token without the mark, white
+     *        space such a token marked `lstrip` can take, with a UTF-8 sequence not yet complete after it, such a token
+     *        marked `rstrip` with the white space after it, and under a normalizer the code points from the last that
+     *        begins a boundary of NFC on or a UTF-8 sequence not yet complete.
      */
     std::string raw_;
 
     /**
-     * @brief Whether the held bytes begin with the spelling of a token cut out whose id is returned and which takes the
-     *        white space after it, held with it, which the bytes still to come can go on with or cut short.
+     * @brief Whether the bytes passed on and held begin with the spelling of a token with the mark whose id is returned
+     *        and which takes the white space after it, held with it, which the bytes still to come can go on with or
+     *        cut short.
      */
     bool stripping_;
 
     /**
-     * @brief Whether the raw bytes held begin with such a token without the mark, under a normalizer.
+     * @brief Whether the bytes read and not yet passed on begin with such a token without the mark.
      */
     bool raw_stripping_;
 };

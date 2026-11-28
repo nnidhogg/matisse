@@ -164,7 +164,7 @@ Kept_prefix Prefix_keeper::kept_prefix(
 
     const auto& cuts{encoder_.cuts()};
 
-    const auto first_hold{cuts.held_from(before, 0, Cut_finder::Passes::unmarked).value_or(change)};
+    const auto first_hold{cuts.held_from(before, 0, false).value_or(change)};
 
     const auto [settled_end, hold]{settled_of(text, ids, first_hold)};
 
@@ -231,8 +231,7 @@ std::pair<std::size_t, std::size_t> Prefix_keeper::settled_of(
     const auto before_hold{text.substr(0, first_hold)};
 
     const auto second_hold{
-            first_pass_end < first_hold ? cuts.held_from(before_hold, first_pass_end, Cut_finder::Passes::marked) :
-                                          std::nullopt};
+            first_pass_end < first_hold ? cuts.held_from(before_hold, first_pass_end, true) : std::nullopt};
 
     const auto hold{second_hold.value_or(first_hold)};
 

@@ -299,9 +299,9 @@ What a push returns is the longest prefix that is final, but for five exceptions
 
 - While the bytes read end in a proper prefix of the spelling of a token cut out, an allowed special token or an added
   token, that begins after the tokens already cut out, or, while a token cut out is marked `lstrip`, in a run of white
-  space it could take if it followed, those bytes are held, and so is an occurrence of a token marked `normalized`
-  inside which such a prefix of an unmarked spelling begins, since that spelling, completed, is cut out first, and a
-  push returns the longest prefix final for the bytes before them.
+  space it could take if it followed, those bytes are held, in each of the two passes, the second's where the bytes
+  before those the first holds end, since the tokens without the mark `normalized` are cut out first and those with it
+  out of the stretches they leave, and a push returns the longest prefix final for the bytes before them.
 - While they end inside a UTF-8 sequence, its bytes are held until the sequence completes, and a push returns the
   longest prefix final for the code points before it, even where an id of those bytes is final under every completion,
   as GPT-2's byte token for `\xF4` is, since no token of two or more bytes begins with it.
@@ -317,24 +317,24 @@ and the tests' own pattern, and against brute force over the continuations on th
 
 How far a stream's ids lag after a push, the bytes it has read and not yet spelled by the ids it has returned, its
 delay, comes from four things. The first is a UTF-8 sequence the push ended inside, at most three bytes. The second is a
-proper prefix of a spelling cut out, with an occurrence of a token marked `normalized` inside which such a prefix of an
-unmarked spelling begins, and white space at the end of the bytes read that a token marked `lstrip` can take, or that
-follows a token marked `rstrip`, whose id is returned with the white space still held. The third is the code points
-after the last one every live run of the pattern's verifier agrees on. On GPT-2's pattern the runs agree on every
-pre-token boundary but the last two code points', by the bounded backoff of the report on pre-tokenizer certification.
-On the patterns of cl100k, o200k, Llama 3, Tekken, Qwen2 and DeepSeek-V3 no bound exists, since a newline followed by
-tabs is one piece when another newline follows and a newline and pieces of tabs when a letter follows, so the boundary
-after the newline stays open until something other than white space or the end arrives, where GPT-2's, StarCoder's and
-DeepSeek Coder's leave only the boundary before the last tab open. Where the two segmentations' ids part, no streamer
-can return them earlier, as Dalirrooyfard and Ye show for o200k's pattern. On those six patterns a vocabulary whose
-merge joins the newline to the first white-space byte parts the two runs' ids at a fixed id, `\n\t` against `\n`, after
-which the bytes not yet returned and the cost of each push grow without bound for as long as the white space lasts.
-cl100k's own ranks are not such a vocabulary, and under them a newline followed by tabs or by spaces streams in time
-linear in its length. The fourth is what the merge cannot yet decide inside each run's open piece, at most the right
-span radius of the dictionary by the report *The Left Ripple of Byte-Pair Encoding*, finite for every dictionary and 129
-bytes for GPT-2's table, not computed for the others, and the whole of an open piece that holds a byte the merge drops.
-Under a normalizer the code points from the last that begins a boundary of NFC come before all four, held unnormalized;
-a run of combining marks holds them all, since another mark can still be ordered among them.
+proper prefix of a spelling cut out and white space that a token marked `lstrip` can take, held at the end of the bytes
+read for the tokens without the mark `normalized` and at the end of the bytes before those for the tokens with it, or
+white space that follows a token marked `rstrip`, whose id is returned with the white space still held. The third is the
+code points after the last one every live run of the pattern's verifier agrees on. On GPT-2's pattern the runs agree on
+every pre-token boundary but the last two code points', by the bounded backoff of the report on pre-tokenizer
+certification. On the patterns of cl100k, o200k, Llama 3, Tekken, Qwen2 and DeepSeek-V3 no bound exists, since a newline
+followed by tabs is one piece when another newline follows and a newline and pieces of tabs when a letter follows, so
+the boundary after the newline stays open until something other than white space or the end arrives, where GPT-2's,
+StarCoder's and DeepSeek Coder's leave only the boundary before the last tab open. Where the two segmentations' ids
+part, no streamer can return them earlier, as Dalirrooyfard and Ye show for o200k's pattern. On those six patterns a
+vocabulary whose merge joins the newline to the first white-space byte parts the two runs' ids at a fixed id, `\n\t`
+against `\n`, after which the bytes not yet returned and the cost of each push grow without bound for as long as the
+white space lasts. cl100k's own ranks are not such a vocabulary, and under them a newline followed by tabs or by spaces
+streams in time linear in its length. The fourth is what the merge cannot yet decide inside each run's open piece, at
+most the right span radius of the dictionary by the report *The Left Ripple of Byte-Pair Encoding*, finite for every
+dictionary and 129 bytes for GPT-2's table, not computed for the others, and the whole of an open piece that holds a
+byte the merge drops. Under a normalizer the code points from the last that begins a boundary of NFC come before all
+four, held unnormalized; a run of combining marks holds them all, since another mark can still be ordered among them.
 
 A stream keeps the stretch's bytes that the ids it has returned do not yet spell, and before them fewer bytes than the
 larger of their number and 64, since it erases those in bulk once they are as many as the rest and at least 64. Beside
@@ -343,10 +343,10 @@ closed piece, which the ids returned do not move. Each layer takes 40 bytes and 
 the verifier, and the layers and nodes dropped from the front are kept, as the bytes are, until they are as many as the
 rest and at least 64. The tree is the larger part when the runs stay apart: on a newline followed by tabs under cl100k's
 pattern and ranks the ids lag a few bytes while the tree keeps a layer for every tab since the newline, about 250 bytes
-per code point as measured on that case. Under a normalizer it also keeps the bytes it has read and not yet normalized,
-from the last code point that begins a boundary of NFC on, with a held spelling and white space a token can take. None
-of these containers gives its capacity back, so a stream holds the most it has needed for any stretch until it is
-destroyed.
+per code point as measured on that case. It also keeps the bytes it has read and not yet passed to the second pass, a
+held spelling and white space a token without the mark `normalized` can take, and under a normalizer those from the last
+code point that begins a boundary of NFC on. None of these containers gives its capacity back, so a stream holds the
+most it has needed for any stretch until it is destroyed.
 
 Each code point costs a class lookup and at most two steps of the verifier's table per live run, at most one run per
 state of the verifier. Each piece closed costs at most its merge, as `encode()` merges it, with a piece cache of its

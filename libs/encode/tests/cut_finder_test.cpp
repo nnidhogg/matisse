@@ -160,25 +160,24 @@ std::vector<Cut_finder::Occurrence> brute_occurrences(
 }
 
 /**
- * @brief Returns the earliest byte at or after another from which the rest of a text is a nonempty proper prefix of a
- *        counted token's spelling, by trying every byte.
+ * @brief Returns the earliest byte at or after another from which the rest of a text is a nonempty proper prefix of the
+ *        spelling of one of a pass's tokens, by trying every byte.
  * @param tokens The tokens.
  * @param text The text.
  * @param from The byte the search begins at.
- * @param passes The passes whose tokens are counted.
+ * @param marked Whether the pass is the second, of the tokens with the mark.
  * @return The byte, std::nullopt when none.
  */
 std::optional<std::size_t> brute_held_from(
         const std::vector<Special_token>& tokens, const std::string_view text, const std::size_t from,
-        const Cut_finder::Passes passes)
+        const bool marked)
 {
     for (auto at{from}; at < text.size(); ++at)
     {
         const auto rest{text.substr(at)};
 
         const auto begins{[&](const Special_token& token) {
-            const auto counted{
-                    passes == Cut_finder::Passes::both || (passes == Cut_finder::Passes::marked) == token.normalized};
+            const auto counted{token.normalized == marked};
 
             return counted && rest.size() < token.spelling.size() && token.spelling.starts_with(rest);
         }};
@@ -398,14 +397,13 @@ TEST(Cut_finder_test, The_occurrences_and_held_bytes_are_brute_force_s_on_seeded
 
             const auto froms{std::views::iota(0UZ, text.size() + 1)};
 
-            constexpr std::array all_passes{
-                    Cut_finder::Passes::both, Cut_finder::Passes::unmarked, Cut_finder::Passes::marked};
+            constexpr std::array both_passes{false, true};
 
-            for (const auto [from, passes] : std::views::cartesian_product(froms, all_passes))
+            for (const auto [from, marked] : std::views::cartesian_product(froms, both_passes))
             {
-                const auto held{finder.held_from(text, from, passes)};
+                const auto held{finder.held_from(text, from, marked)};
 
-                ASSERT_EQ(held, brute_held_from(tokens, text, from, passes)) << text << " from " << from;
+                ASSERT_EQ(held, brute_held_from(tokens, text, from, marked)) << text << " from " << from;
             }
         }
     }

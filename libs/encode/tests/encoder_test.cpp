@@ -1496,6 +1496,42 @@ TEST(Encoder_test, Tokens_that_strip_white_space_are_cut_out_with_it_as_two_pass
     EXPECT_GE(compared, 1500U);
 }
 
+TEST(Encoder_test, A_stream_holds_a_marked_spelling_before_white_space_an_unmarked_token_it_holds_may_take_or_leave)
+{
+    // The unmarked < takes the space before it and the unmarked <x does not, so while a stream holds the < of "a <" the
+    // space may be the first pass's or the stretch's, and the marked "a " is cut out of the stretch or is not.
+    auto definition{test_definition()};
+
+    definition.specials.clear();
+
+    const auto first{static_cast<Token_id_t>(definition.spellings.size())};
+
+    definition.added = {
+            {.spelling = "<", .id = first, .lstrip = true},
+            {.spelling = "a ", .id = first + 1, .normalized = true},
+            {.spelling = "<x", .id = first + 2}};
+
+    const auto encoder{encoder_of(definition)};
+
+    EXPECT_EQ(encoder.encode("a <x"), (std::vector<Token_id_t>{first + 1, first + 2}));
+    EXPECT_EQ(encoder.encode("a <b"), (std::vector<Token_id_t>{'a', first, 'b'}));
+
+    Stream_encoder stream{encoder};
+
+    EXPECT_TRUE(stream.push("a <").empty());
+    EXPECT_EQ(stream.push("x"), (std::vector<Token_id_t>{first + 1, first + 2}));
+    EXPECT_TRUE(stream.finish().empty());
+
+    for (const std::string_view text : {"a <x", "a <b", "a <", "ba  <x", "a <xa <", "a a <x<", "a \t<xa <x"})
+    {
+        const auto expected{reference_ids(definition, definition.added, text)};
+
+        EXPECT_EQ(encoder.encode(text), expected) << text;
+
+        expect_streamed(encoder, text, expected);
+    }
+}
+
 TEST(Encoder_test, An_added_token_is_refused_when_empty_not_utf_8_listed_twice_or_at_an_ordinary_token_s_id)
 {
     const auto next{test_definition().specials.back().id + 1};

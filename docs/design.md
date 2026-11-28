@@ -1070,12 +1070,12 @@ whatever the rest of the text turns out to be, and after `finish()` they are `en
 the longest such prefix, the greatest stable prefix of Dalirrooyfard and Ye's online tokenization, with five exceptions.
 
 - While the bytes read end in a proper prefix of the spelling of a token cut out that begins after the tokens already
-  cut out, those bytes are held and not classed, as their online special-token segmentation holds them, and so is an
-  occurrence of a token marked `normalized` inside which such a prefix of an unmarked spelling begins, since that
-  spelling, completed, is cut out first. While a token cut out is marked `lstrip`, a run of white space the bytes read
-  end in is held as well, since the token can follow and take it. A push then returns the longest prefix final for the
-  bytes before them, and the ids can lag by more than the held bytes: a word before a held `<` stays an open piece when
-  `<|endoftext|>` is allowed.
+  cut out, those bytes are held and not classed, as their online special-token segmentation holds them. While a token
+  cut out is marked `lstrip`, a run of white space the bytes read end in is held as well, since the token can follow and
+  take it. Both are held in each of the two passes, the second's where the bytes before those the first holds end, since
+  the tokens without the mark `normalized` are cut out first and those with it out of the stretches they leave. A push
+  then returns the longest prefix final for the bytes before them, and the ids can lag by more than the held bytes: a
+  word before a held `<` stays an open piece when `<|endoftext|>` is allowed.
 - While the bytes read end inside a UTF-8 sequence, its bytes are held and not classed until the sequence completes. A
   push then returns the longest prefix final for the code points before it, even where an id of those bytes is final
   under every completion, as GPT-2's byte token for `\xF4` is, since no token of two or more bytes begins with it.
@@ -1106,21 +1106,25 @@ word stored apart and read back as one word, which stalls every step.
 
 The stream has three layers, each exact at its level.
 
-Under a normalizer a front end comes first. It cuts the tokens without the mark out of the bytes as they arrive, held
-and committed as the first layer holds and commits them, normalizes each stretch they leave once it ends and, of the
-stretch still open, the code points before the last that begins a boundary of NFC, and passes the normalized text to the
-first layer, which then cuts the tokens with the mark alone.
+The first cuts the tokens cut out, the allowed special tokens and the added ones, in `encode()`'s two passes, one after
+the other. The first pass cuts the tokens without the mark `normalized` out of the bytes as they arrive and passes each
+stretch they leave on to the second, whole once the stretch ends and, of the stretch still open, the bytes before those
+it holds, as a stretch that goes on, and the second cuts the tokens with the mark out of what is passed on, holding and
+committing as the first does. The second pass then reads only bytes that every completion of the text leaves in the
+stretch, and takes none of them for the stretch's end before the first pass has committed the occurrence that ends it.
+With `<`, unmarked and with `lstrip`, `<x`, unmarked, and `a `, marked `normalized`, the bytes `a <` leave the second
+pass `a` alone, which it holds, since an `x` makes the space the stretch's and the stretch begin with `a `. Under a
+normalizer the bytes passed on are normalized on the way, a stretch whole once it ends and, of the stretch still open,
+the code points before the last that begins a boundary of NFC.
 
-The first cuts the tokens cut out, the allowed special tokens and the added ones. An occurrence of one, the earliest and
-the longest at its byte as `encode()` finds it, is committed once no proper prefix of such a spelling begins at or
-before it in the bytes read after the tokens already cut out, and that of a token marked `normalized` once no such
-prefix of an unmarked spelling begins inside it either, since an unmarked token is cut out first. Where a token is
-marked `lstrip`, the white space before such a prefix, or at the end of the bytes read, counts with it, since the token
-takes it. The id of a token marked `rstrip` is returned once its occurrence is committed, and while the white space
-after it runs to the end of the bytes read, or a later occurrence could begin inside it, the token is held with that
-white space and found again with the bytes that follow, its id not returned twice. The stretches between those tokens
-are then `encode()`'s on every completion of the text, and only the whole code points before the earliest such prefix
-reach the second layer.
+In each pass an occurrence, the earliest and the longest at its byte as `encode()` finds it, is committed once no proper
+prefix of a spelling of the pass begins at or before it in the bytes read after the tokens already cut out. Where a
+token is marked `lstrip`, the white space before such a prefix, or at the end of the bytes read, counts with it, since
+the token takes it. The id of a token marked `rstrip` is returned once its occurrence is committed, and while the white
+space after it runs to the end of the bytes read, or a later occurrence could begin inside it, the token is held with
+that white space and found again with the bytes that follow, its id not returned twice. The stretches between those
+tokens are then `encode()`'s on every completion of the text, and only the whole code points before the earliest such
+prefix reach the second layer.
 
 The second keeps the live runs of M over the stretch, a `Live_runs`. A run is a path of M over a marking of the code
 points read, and since every state of M is reachable and reaches acceptance, the runs are exactly the restrictions of
