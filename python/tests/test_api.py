@@ -697,6 +697,21 @@ def test_the_kept_prefix_is_for_the_disallowed_check_off_and_refuses_a_lone_surr
     assert spliced(ours, "ab \U0001F642", "ab \U0001F642x", 4, frozenset())[0] == theirs.encode("ab \U0001F642x")
 
 
+def test_the_kept_prefix_reads_the_tokens_from_any_sequence_as_from_a_list_where_a_special_token_is_cut_out(pair):
+    ours, theirs = pair
+    spelling = sorted(theirs.special_tokens_set)[0]
+    text = "hello" + spelling
+    tokens = ours.encode(text, allowed_special="all")
+    array = ours.encode_to_numpy(text, allowed_special="all", disallowed_special=())
+    assert array.tolist() == tokens == theirs.encode(text, allowed_special="all")
+    # The special token ends at the change, so every token is kept, found among the ids whatever holds them.
+    assert ours.kept_prefix(text, tokens, len(text), allowed_special="all") == (len(tokens), len(text))
+    for changed in range(len(text) + 1):
+        kept = ours.kept_prefix(text, tokens, changed, allowed_special="all")
+        for held in (array, tuple(tokens), memoryview(numpy.asarray(tokens, dtype=numpy.uint32))):
+            assert ours.kept_prefix(text, held, changed, allowed_special="all") == kept, (changed, type(held))
+
+
 def test_r50k_base_is_gpt2_s_rank_file_pattern_and_special_token_under_tiktoken_s_name(pairs):
     if "gpt2" not in pairs:
         pytest.skip("the vocabulary does not hold gpt2")

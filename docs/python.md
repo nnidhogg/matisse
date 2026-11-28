@@ -721,5 +721,5 @@ without them.
 - **test_reports.py** holds each shipped report to the report `validate()` decides at the registry's width, and its
   refusal under a pattern of other class symbols.
 
-With every input given, the suite is 312 tests, all passing, in about ten minutes on the machine above, most of them
-the Unicode tests; with no vocabulary, 88 pass and 224 skip.
+With every input given, the suite is 316 tests, all passing, in about ten minutes on the machine above, most of them
+the Unicode tests; with no vocabulary, 88 pass and 228 skip.

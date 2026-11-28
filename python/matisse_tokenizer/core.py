@@ -574,12 +574,13 @@ class Encoding:
         This call is matisse's and not tiktoken's. The tokens kept end at a cut matisse's certified windows place before
         the change, or at the end of a special or added token that no completion of the characters before the change can
         move, and the character returned is at most changed, so that every new text begins with the characters the kept
-        tokens spell. The text and the tokens are not encoded or compared: the call converts the text from the last
-        token cut out before the change, and the tokens from there on, to the encoder's UTF-8 and ids, a pass at memory
-        speed, and with special tokens allowed cuts the text at their spellings, as encode() cuts it; the encoder then
-        reads only the text near the change and the ids after the cut. The guarantee is for the tokens encode() returns
-        with the same allowed_special and the disallowed check off, `disallowed_special=()`: the splice encodes the
-        characters from the cut alone, which do not show a disallowed special token whose spelling begins before the
+        tokens spell. The text and the tokens are not encoded or compared: the call reads the tokens into a list, so
+        that any sequence of them serves, the array encode_to_numpy() returns among them, takes the whole text's UTF-8,
+        as every call does, hands the encoder the text from the last token cut out before the change and the tokens
+        from there on, a pass at memory speed, and with special tokens allowed cuts the text at their spellings, as
+        encode() cuts it; the encoder then reads only the text near the change and the ids after the cut. The guarantee is for the tokens encode()
+        returns with the same allowed_special and the disallowed check off, `disallowed_special=()`: the splice encodes
+        the characters from the cut alone, which do not show a disallowed special token whose spelling begins before the
         cut, so a caller that relies on that refusal checks the new text itself. A text holding a lone surrogate is
         refused, as encode_to_numpy() refuses it: tiktoken's repair of a lone surrogate reads a string that ends in one
         otherwise than the same string continued by its pair, and a pair written as two characters is one code point. A
@@ -599,8 +600,8 @@ class Encoding:
             The number of tokens kept and the character they spell up to.
 
         Raises:
-            TypeError: If the text is not a string, the tokens are a string or not a sequence of integers, changed is
-                not an integer, or allowed_special is neither "all" nor a set of strings.
+            TypeError: If the text is not a string, the tokens cannot be listed or one of them is no integer, changed
+                is not an integer, or allowed_special is neither "all" nor a set of strings.
             ValueError: If changed is not from 0 to len(text), the encoding's definition has a normalizer, a token
                 marked lstrip or rstrip that the call cuts out, or a byte that well-formed UTF-8 holds and that is no
                 token, or a token the encoder reads is neither an ordinary token nor a special or added token the call
@@ -610,6 +611,7 @@ class Encoding:
         """
         _core.check_text(text)
         allowed = self._allowed(allowed_special)
+        ids = list(tokens)
         if not 0 <= changed <= len(text):
             raise ValueError(f"changed must be from 0 to the text's length {len(text)}, not {changed}")
         stripping = sorted(allowed.union(self._added) & (self._lstrip | self._rstrip))
@@ -629,11 +631,11 @@ class Encoding:
         # encoder's, and the encoder keeps a prefix of its ids by its own tokens and windows.
         index = 0
         for _, _, spelling in settled:
-            index = tokens.index(self._cut_tokens[spelling], index) + 1
+            index = ids.index(self._cut_tokens[spelling], index) + 1
         later = found[len(settled) : len(settled) + 1]
-        stop = tokens.index(self._cut_tokens[later[0][2]], index) if later else len(tokens)
+        stop = ids.index(self._cut_tokens[later[0][2]], index) if later else len(ids)
         stretch_end = later[0][0] if later else len(text)
-        kept, at = self._prefix_keeper.kept_prefix(text[start:stretch_end], tokens[index:stop], max(0, held - start))
+        kept, at = self._prefix_keeper.kept_prefix(text[start:stretch_end], ids[index:stop], max(0, held - start))
         return index + kept, start + at
 
     def encode_with_unstable(self, text: str, **kwargs: object) -> NoReturn:
