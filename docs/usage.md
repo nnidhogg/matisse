@@ -237,7 +237,7 @@ copied and moved and never assigned to.
   thread, and returns the ids `encode()` returns.
 - `decode(ids)` returns the bytes a run of ids spells, raw and not checked to be UTF-8, under a normalizer those of the
   text normalized, a token marked `normalized` spelled as the file gives it, and refuses an id that is neither an
-  ordinary nor a special token with `std::out_of_range`.
+  ordinary, a special nor an added token with `std::out_of_range`, naming it and its index.
 - `definition()` and `allowed()` return the definition and the special tokens allowed.
 
 A text must be well-formed UTF-8, and an ill-formed sequence is refused with `std::invalid_argument` naming its byte

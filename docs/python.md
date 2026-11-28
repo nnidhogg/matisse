@@ -16,7 +16,10 @@ package refuses with an error that says so, and this page lists every such place
 The package needs CPython 3.12 or later. A wheel is built against the stable ABI of Python 3.12, so one wheel serves
 every later CPython on its platform; free-threaded builds of CPython are not served, since the stable ABI does not cover
 them. NumPy is needed only by the calls that return arrays, `encode_to_numpy()`, `encode_batch_to_numpy()` and
-`encode_parallel_to_numpy()`, and is the extra `numpy`. The package is installed from PyPI:
+`encode_parallel_to_numpy()`, and is the extra `numpy`. This page describes the package as this repository builds it.
+PyPI holds its release 0.1.0, built from matisse 2.0.0's code. That release has neither `Encoding.kept_prefix()` nor the
+encodings tekken, qwen2, starcoder, deepseek_v3 and deepseek_coder, and it reads a tokenizer.json as matisse 2.0.0 does;
+the package's next release brings both and this repository's reader to PyPI. The release on PyPI is installed with:
 
 ```bash
 pip install matisse-tokenizer
@@ -718,5 +721,5 @@ without them.
 - **test_reports.py** holds each shipped report to the report `validate()` decides at the registry's width, and its
   refusal under a pattern of other class symbols.
 
-With every input given, the suite is 291 tests, all passing, in about eleven minutes on the machine above, most of them
-the Unicode tests; with no vocabulary, 76 pass and 215 skip.
+With every input given, the suite is 312 tests, all passing, in about ten minutes on the machine above, most of them
+the Unicode tests; with no vocabulary, 88 pass and 224 skip.

@@ -2202,8 +2202,8 @@ benchmark running. A cell is the median of one session, the sessions in order, a
 last session that timed both, for a latency 2.0.0's mean over 2.1.0's. 2.0.0 ran first in the first session and last in
 the second, and its medians on one thread in the second lie at 0.91 to 1.02 times its first session's, where 2.1.0's lie
 at 0.96 to 1.02, so the gains of the first session are the lower ones and the prose gives both. Under cl100k and Llama 3
-on enwik9, 2.0.0's `encode_parallel()` stopped with `std::bad_alloc` in both sessions, where 2.1.0's, with its bounded
-cache, fits.
+on enwik9, 2.0.0's `encode_parallel()` stopped with `std::bad_alloc` under the 12 GB of address space in both sessions,
+and 2.1.0's completed.
 
 ### **On one core**
 

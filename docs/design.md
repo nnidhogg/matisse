@@ -673,15 +673,16 @@ other than null; any other pre-tokenizer or pattern, the empty pattern among the
 characters, and any other post-processor; an added token that matches single words, whose `normalized`, `lstrip` or
 `rstrip` is no boolean, that is not special and overlaps a special token of its pass, or that is marked `rstrip` beside
 a token of its pass that begins with white space; an added token's entry that spells other bytes; ordinary ids that are
-not dense from zero but for holes, two tokens with one spelling, a character the byte map does not carry at an id that
-is no added token's, a merge that is not two parts, and a pair listed twice. A byte the vocabulary does not hold is read
-as Hugging Face's BPE model reads it, which drops such a character from a piece when the model names no `unk_token`,
-after looking the whole piece up, so that the characters on either side of it can merge (models/bpe/model.rs,
-merge_word()): the `Merger` drops it alike. Where the model names an `unk_token` Hugging Face gives that token for it
-instead, so the reader refuses such a model when a byte that well-formed UTF-8 holds is no token, naming the byte, and
-reads it otherwise, since no text then holds an unknown character. GPT-NeoX's and OLMo's files on the Hugging Face Hub,
-among others, lack exactly C0, C1 and F5 to FF, which no well-formed UTF-8 holds, and Granite 3.3's lacks F1 as well,
-the lead byte of U+40000 to U+7FFFF. `decode(encode(text))` then lacks the bytes dropped.
+not dense from zero but for holes, a key listed twice at one id, a special token's among them, two tokens with one
+spelling, a character the byte map does not carry at an id that is no added token's, a merge that is not two parts, and
+a pair listed twice. A byte the vocabulary does not hold is read as Hugging Face's BPE model reads it, which drops such
+a character from a piece when the model names no `unk_token`, after looking the whole piece up, so that the characters
+on either side of it can merge (models/bpe/model.rs, merge_word()): the `Merger` drops it alike. Where the model names
+an `unk_token` Hugging Face gives that token for it instead, so the reader refuses such a model when a byte that
+well-formed UTF-8 holds is no token, naming the byte, and reads it otherwise, since no text then holds an unknown
+character. GPT-NeoX's and OLMo's files on the Hugging Face Hub, among others, lack exactly C0, C1 and F5 to FF, which no
+well-formed UTF-8 holds, and Granite 3.3's lacks F1 as well, the lead byte of U+40000 to U+7FFFF. `decode(encode(text))`
+then lacks the bytes dropped.
 `tokenizer_json_spelling(path)` returns the spelling a file's pre-tokenizer runs, by the same recognition, for a caller
 that finds the tokenizer library by the file, as `matisse-validate` does through lookup.
 
@@ -1219,14 +1220,14 @@ compared: the call reads the spellings of the tokens cut out over the last bytes
 the text's end to the cut, and on to the last token cut out before the hold where the encoder cuts any out, and the
 bytes back from the change to the cut, a block at a time, and it segments and merges nothing.
 
-A fixed back-off does not give this. Under cl100k_base, " acquisitio" encodes as the four ids 1645, 9383, 275 and 822,
+A one-id back-off does not give this. Under cl100k_base, " acquisitio" encodes as the four ids 1645, 9383, 275 and 822,
 spelled " ac", "quis", "it" and "io", and " acquisition" as the one id 24279, so a one-byte append replaces four ids by
 one and a back-off of one id keeps three that the new text does not begin with. A stream returns no id after reading the
 old text, so no rule can keep any. o200k_base fails the same way, three ids to one, and Llama 3 gives cl100k's ids. The
 completion of a token can need a back-off of seven ids under cl100k_base, ".translatesAutoresizingMaskIntoConstrai"
-completed by "nts", six under o200k_base and thirteen under Llama 3, and the tests hold each of these. Whether any fixed
-back-off is safe for these vocabularies is open: inside one piece the right span radius of the report on the left ripple
-bounds it, and across pieces no bound is known.
+completed by "nts", six under o200k_base and thirteen under Llama 3, so no fixed back-off of fewer ids is safe for them,
+and the tests hold each of these. Whether any fixed back-off is safe for these vocabularies is open: inside one piece
+the right span radius of the report on the left ripple bounds it, and across pieces no bound is known.
 
 ### **The cut**
 

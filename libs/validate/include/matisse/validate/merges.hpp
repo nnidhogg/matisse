@@ -64,12 +64,13 @@ struct Merge_window
  * The token automaton is built once for all the candidates, and each decision reads every token against the window: on
  * GPT-2's table of 50,000 merges the automaton has 50,001 states, is built in 0.03 s and holds 8 MB, and a decision
  * takes on average about 0.1 ms on one byte, 0.2 ms on a pair and 0.5 ms on a triple. The automaton reads every byte as
- * a token, so the definition must hold every byte as one, as the encoder requires: Hugging Face's BPE model drops a
- * byte its vocabulary does not hold when the model names no `unk_token`, and the tokens on either side of it can then
- * merge. The verdicts are of the merge alone, which merges each stretch between the special tokens cut out of a text as
- * one piece: a certified window certifies its cut at every occurrence inside one stretch, and none where a special
- * token cut out of the text overlaps the window's occurrence. A refutation is the encoder's segmentation of a string of
- * at most 2L + |window| - 2 bytes, L the longest token, the first the search finds and not necessarily the shortest.
+ * a token, so the definition must hold every byte as one: Hugging Face's BPE model drops a byte its vocabulary does not
+ * hold when the model names no `unk_token`, as the encoder does under the pair rule, and the tokens on either side of
+ * it can then merge. The verdicts are of the merge alone, which merges each stretch between the special tokens cut out
+ * of a text as one piece: a certified window certifies its cut at every occurrence inside one stretch, and none where a
+ * special token cut out of the text overlaps the window's occurrence. A refutation is the encoder's segmentation of a
+ * string of at most 2L + |window| - 2 bytes, L the longest token, the first the search finds and not necessarily the
+ * shortest.
  * @param definition The definition, merged by the pair rule without the whole-piece lookup, every byte a token of it.
  * @param candidates The candidate windows, each nonempty, in the order they are decided.
  * @return Each candidate decided, in the order given.

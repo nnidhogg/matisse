@@ -50,24 +50,25 @@ The model excludes the following, some of it permanently and some only in this v
   regex, StarCoder's Digits of single digits followed by a ByteLevel with its regex, DeepSeek-V3's three Splits or
   DeepSeek Coder's four Splits and a Digits, each followed by a ByteLevel without its regex, or a ByteLevel without its
   regex alone, under a normalizer that is null, NFC or a Sequence of them, and refuses every other model, normalizer,
-  pre-tokenizer, post-processor and added token, naming the member, as [design.md](design.md) lists them. No
-  tokenizer.json is read under cl100k's published pattern, since Oniguruma, Hugging Face's engine, reads its
-  `\p{N}{1,3}+` as the interval repeated, so that Hugging Face would segment it otherwise than tiktoken; the cl100k
-  conversions on the Hugging Face Hub carry Llama 3's pattern and are read under it. A pattern is read under the
-  spellings lookup gives it, the one its library's `spelling()` gives and, for Qwen2's, StableLM 2's and Ling's, which
-  segment as it does; another spelling is refused, even one that segments alike. DeepSeek LLM's Sequence, five Splits
-  and a Digits followed by a ByteLevel without its regex, is refused as a chain no pattern matisse describes runs, since
-  no ordered gated pattern describes it, over any class alphabet. The shortest texts that show it are `© ` and `© 1`,
-  with any code point of everything else outside the range for the copyright sign, an Arabic letter or an emoji as well.
-  The wheel gives `©` and the space as two pieces for the first, since `\s+$` isolates the white space that ends a
-  piece, and `© ` and `1` for the second, since nothing matches before the Digits cuts. Suppose a pattern gave both. In
-  `© 1` some alternative commits `© `, so `© ` is in its language and its gate passes the digit. In `© ` alone the same
-  prefix is followed by the end of the input, which passes every gate, so that alternative has a gate-passing accept
-  there too; the pattern commits `©` there, so the alternative that does so is another one and stands earlier. That
-  earlier alternative has `©` in its language and passes the space after it, and the same holds at the start of `© 1`,
-  so there it would be an earlier alternative with an accept, and `© ` would not be committed. Everything else is every
-  code point outside the letters its second Split lists, the bracket of its third, white space, the numbers and its
-  fifth Split's range, U+0800 to U+9FA5 and U+AC00 to U+D7FF.
+  pre-tokenizer, post-processor and added token, naming the member, as [design.md](design.md) lists them. It refuses as
+  well a vocabulary that lists a key twice at one id, a special token's key among them, naming the id, where Hugging
+  Face reads the file as though the key were listed once. No tokenizer.json is read under cl100k's published pattern,
+  since Oniguruma, Hugging Face's engine, reads its `\p{N}{1,3}+` as the interval repeated, so that Hugging Face would
+  segment it otherwise than tiktoken; the cl100k conversions on the Hugging Face Hub carry Llama 3's pattern and are
+  read under it. A pattern is read under the spellings lookup gives it, the one its library's `spelling()` gives and,
+  for Qwen2's, StableLM 2's and Ling's, which segment as it does; another spelling is refused, even one that segments
+  alike. DeepSeek LLM's Sequence, five Splits and a Digits followed by a ByteLevel without its regex, is refused as a
+  chain no pattern matisse describes runs, since no ordered gated pattern describes it, over any class alphabet. The
+  shortest texts that show it are `© ` and `© 1`, with any code point of everything else outside the range for the
+  copyright sign, an Arabic letter or an emoji as well. The wheel gives `©` and the space as two pieces for the first,
+  since `\s+$` isolates the white space that ends a piece, and `© ` and `1` for the second, since nothing matches before
+  the Digits cuts. Suppose a pattern gave both. In `© 1` some alternative commits `© `, so `© ` is in its language and
+  its gate passes the digit. In `© ` alone the same prefix is followed by the end of the input, which passes every gate,
+  so that alternative has a gate-passing accept there too; the pattern commits `©` there, so the alternative that does
+  so is another one and stands earlier. That earlier alternative has `©` in its language and passes the space after it,
+  and the same holds at the start of `© 1`, so there it would be an earlier alternative with an accept, and `© ` would
+  not be committed. Everything else is every code point outside the letters its second Split lists, the bracket of its
+  third, white space, the numbers and its fifth Split's range, U+0800 to U+9FA5 and U+AC00 to U+D7FF.
 - **Tokenizers beyond GPT-2, cl100k_base, o200k_base, Llama 3, Tekken, Qwen2, StarCoder, DeepSeek-V3 and DeepSeek
   Coder.** Those nine have pattern descriptions, in the gpt2, cl100k, o200k, llama3, tekken, qwen2, starcoder,
   deepseek_v3 and deepseek_coder libraries, which lookup finds by name. A further tokenizer comes as a library of its
@@ -228,7 +229,7 @@ any length, of lower case letters under o200k, is one piece.
 
 There are two inventories, and the encoder keeps the one it is built with. The factorization inventory's cut holds for
 every complete factorization into the gate-erased languages of the alternatives, whatever the engine does inside its
-matches, and it needs one code point of right context on all seven patterns in scope. The policy inventory's cut holds
+matches, and it needs one code point of right context on all nine patterns in scope. The policy inventory's cut holds
 for the pattern's own segmentation, decided on its verifier, which rests on the one-step relation the verifier is built
 from, validated against the reference and not machine-checked. It needs two code points and lands on more boundaries. At
 the default width of five, on the three corpora of the test strategy under GPT-2 and cl100k, the factorization
@@ -266,10 +267,10 @@ leftmost occurrence until none applies, which is the pair rule:
   occurrence where that token begins elsewhere, the first the search finds and not necessarily the shortest. A
   refutation decides no more than that: a boundary can still stand at the origin at every occurrence of a refuted
   window, as [design.md](design.md) shows on zab.
-- The definition must hold every byte as a token, as the encoder requires, and a definition that does not is refused,
-  naming the byte: Hugging Face's BPE model drops a byte its vocabulary does not hold when the model names no
-  `unk_token`, and the tokens on either side of it can then merge, so that a cut certified of the table with every byte
-  would not hold of the file.
+- The definition must hold every byte as a token, since the token automaton the windows are decided on reads every byte
+  as a token, and a definition that does not is refused, naming the byte: Hugging Face's BPE model drops a byte its
+  vocabulary does not hold when the model names no `unk_token`, as the encoder does under the pair rule, and the tokens
+  on either side of it can then merge, so that a cut certified of the table with every byte would not hold of the file.
 - The verdicts are of the merge alone, which merges each stretch between the special tokens cut out of a text as one
   piece, and only of the windows given. A certified window certifies its cut at every occurrence inside one stretch, and
   none where a special token cut out of the text overlaps the window's occurrence. The candidates are the caller's,
@@ -310,7 +311,7 @@ What a push returns is the longest prefix that is final, but for five exceptions
 - Under a normalizer the code points from the last that begins a boundary of NFC on are held unnormalized, since what
   follows can compose with them, and a push returns the longest prefix final for the normalized text before them.
 
-The tests hold the claim on seeded texts pushed in random parts, a byte at a time and whole, under all seven tokenizers
+The tests hold the claim on seeded texts pushed in random parts, a byte at a time and whole, under all nine tokenizers
 and the tests' own pattern, and against brute force over the continuations on the tests' pattern, as
 [design.md](design.md) describes.
 
@@ -321,18 +322,19 @@ unmarked spelling begins, and white space at the end of the bytes read that a to
 follows a token marked `rstrip`, whose id is returned with the white space still held. The third is the code points
 after the last one every live run of the pattern's verifier agrees on. On GPT-2's pattern the runs agree on every
 pre-token boundary but the last two code points', by the bounded backoff of the report on pre-tokenizer certification.
-On cl100k's no bound exists, since a newline followed by tabs is one piece when the text ends there and a newline and
-pieces of tabs when a letter follows, so the boundary after the newline stays open until something other than white
-space or the end arrives. Where the two segmentations' ids part, no streamer can return them earlier, as Dalirrooyfard
-and Ye show for o200k's pattern as well. On cl100k's pattern a vocabulary whose merge joins the newline to the first
-white-space byte parts the two runs' ids at a fixed id, `\n\t` against `\n`, after which the bytes not yet returned and
-the cost of each push grow without bound for as long as the white space lasts. cl100k's own ranks are not such a
-vocabulary, and under them a newline followed by tabs or by spaces streams in time linear in its length. The fourth is
-what the merge cannot yet decide inside each run's open piece, at most the right span radius of the dictionary by the
-report *The Left Ripple of Byte-Pair Encoding*, finite for every dictionary and 129 bytes for GPT-2's table, not
-computed for the others, and the whole of an open piece that holds a byte the merge drops. Under a normalizer the code
-points from the last that begins a boundary of NFC come before all four, held unnormalized; a run of combining marks
-holds them all, since another mark can still be ordered among them.
+On the patterns of cl100k, o200k, Llama 3, Tekken, Qwen2 and DeepSeek-V3 no bound exists, since a newline followed by
+tabs is one piece when another newline follows and a newline and pieces of tabs when a letter follows, so the boundary
+after the newline stays open until something other than white space or the end arrives, where GPT-2's, StarCoder's and
+DeepSeek Coder's leave only the boundary before the last tab open. Where the two segmentations' ids part, no streamer
+can return them earlier, as Dalirrooyfard and Ye show for o200k's pattern. On those six patterns a vocabulary whose
+merge joins the newline to the first white-space byte parts the two runs' ids at a fixed id, `\n\t` against `\n`, after
+which the bytes not yet returned and the cost of each push grow without bound for as long as the white space lasts.
+cl100k's own ranks are not such a vocabulary, and under them a newline followed by tabs or by spaces streams in time
+linear in its length. The fourth is what the merge cannot yet decide inside each run's open piece, at most the right
+span radius of the dictionary by the report *The Left Ripple of Byte-Pair Encoding*, finite for every dictionary and 129
+bytes for GPT-2's table, not computed for the others, and the whole of an open piece that holds a byte the merge drops.
+Under a normalizer the code points from the last that begins a boundary of NFC come before all four, held unnormalized;
+a run of combining marks holds them all, since another mark can still be ordered among them.
 
 A stream keeps the stretch's bytes that the ids it has returned do not yet spell, and before them fewer bytes than the
 larger of their number and 64, since it erases those in bulk once they are as many as the rest and at least 64. Beside
@@ -366,9 +368,10 @@ enters the cut. The claim is the kept prefix theorem of [design.md](design.md), 
 pattern against brute force and seeded edits, and under cl100k_base, o200k_base and Llama 3 on the families and the
 corpora design.md names, special tokens allowed and not.
 
-No fixed back-off gives this. A back-off of one id fails under cl100k_base on " acquisitio" completed by "n", four ids
-to one, and the completions of the tables' tokens need back-offs of up to seven ids under cl100k_base, six under
-o200k_base and thirteen under Llama 3. Whether any fixed back-off is safe for them is open.
+A back-off of one id does not give this: it fails under cl100k_base on " acquisitio" completed by "n", four ids to one,
+and the completions of the tables' tokens need back-offs of up to seven ids under cl100k_base, six under o200k_base and
+thirteen under Llama 3, so no fixed back-off of fewer ids is safe for them. Whether any fixed back-off is safe for them
+is open.
 
 The kept ids are a lower bound on the ids a stream returns after reading the text up to the change, which but for the
 stream's exceptions are the most any rule can keep of every new text, and fall short of them by the ids between the cut
@@ -377,19 +380,19 @@ After a long run of letters, or of white space alone between two pieces, no wind
 the run's start. A caller that wants the exact count adds the ids a stream returns after reading the bytes from the cut
 to the change alone, at the cost of merging them.
 
-A `Prefix_keeper` refuses three things with `std::invalid_argument` when it is built, each because the ids then do not
-spell the text: a definition with a normalizer, under which they spell it normalized and a change can compose with the
-code points before it, so that Qwen2.5's and Qwen3's files, which carry NFC, are refused; a token cut out marked
-`lstrip` or `rstrip`, whose occurrence takes white space its id does not spell; and a byte that well-formed UTF-8 holds
-and that is no token, which the merge drops from its piece. A token marked `single_word`, which is matched by the
-characters beside it too, is refused already by `read_tokenizer_json()`. Bytes the call classes that are not well-formed
-UTF-8 are refused as `classes_of()` refuses them. Two tokens cut out that share an id are read apart by the text where
-neither spelling ends the other, as on o200k_harmony's two; a definition where one ends the other, which no vendor's
-has, is refused when the keeper is built, the message naming the two, since the text then does not tell which the id
-stands for. Ids that are not `encode()`'s of the text are not detected, which would cost the encoding the call saves,
-and the result for them is meaningless; an id the call reads that is neither an ordinary token nor a token cut out whose
-spelling the text holds there, as the ids of an encoder that allows other special tokens can hold, is refused, the
-message naming it.
+A `Prefix_keeper` refuses four things with `std::invalid_argument` when it is built, three of them because the ids then
+do not spell the text: a definition with a normalizer, under which they spell it normalized and a change can compose
+with the code points before it, so that Qwen2.5's and Qwen3's files, which carry NFC, are refused; a token cut out
+marked `lstrip` or `rstrip`, whose occurrence takes white space its id does not spell; and a byte that well-formed UTF-8
+holds and that is no token, which the merge drops from its piece. A token marked `single_word`, which is matched by the
+characters beside it too, is refused already by `read_tokenizer_json()`. The fourth is two tokens cut out that share an
+id where the one's spelling ends the other's, which no vendor's definition has, refused since the text then does not
+tell which the id stands for, the message naming the two; where neither ends the other the text reads them apart, as on
+o200k_harmony's two. A call refuses two things: bytes it classes that are not well-formed UTF-8, as `classes_of()`
+refuses them, and an id it reads that is neither an ordinary token nor a token cut out whose spelling the text holds
+there, as the ids of an encoder that allows other special tokens can hold, the message naming it. Ids that are not
+`encode()`'s of the text are not detected otherwise, which would cost the encoding the call saves, and the result for
+them is meaningless.
 
 The call reads the spellings of the tokens cut out over the last bytes before the change, the bytes back from the change
 to the cut, a block of 256 bytes at a time, and the ids back from the text's end to the cut, and on to the last token

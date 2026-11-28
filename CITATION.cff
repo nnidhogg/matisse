@@ -4,9 +4,10 @@ title: "matisse"
 abstract: >-
   A C++23 library that reads the definition of a real tokenizer, decides where its output can be cut with certainty, and
   encodes text in parallel by cutting only there, with token ids byte-identical to the sequential encoding. It covers
-  GPT-2, cl100k_base, o200k_base and Llama 3, whose pre-tokenizer patterns have exact verifiers, read from the vendors'
-  files or a Hugging Face tokenizer.json, encodes a text that arrives in parts as a stream, returning each id once no
-  continuation of the text can change it, and serves tiktoken's interface from Python.
+  GPT-2, cl100k_base, o200k_base, Llama 3, Tekken, Qwen2, StarCoder, DeepSeek-V3 and DeepSeek Coder, whose pre-tokenizer
+  patterns have exact verifiers, read from the vendors' files or a Hugging Face tokenizer.json, encodes a text that
+  arrives in parts as a stream, returning each id once no continuation of the text can change it, and serves tiktoken's
+  interface from Python.
 keywords:
   - tokenization
   - byte-pair encoding
