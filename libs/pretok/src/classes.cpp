@@ -177,6 +177,7 @@ std::string Class_table::symbols(const std::string_view text) const
     {
         const auto lead{static_cast<unsigned char>(text[at])};
 
+        // ASCII is read here, with no call, and every other code point through classed().
         if (lead < ascii_.size())
         {
             class_string += ascii_[lead];
@@ -186,21 +187,35 @@ std::string Class_table::symbols(const std::string_view text) const
             continue;
         }
 
-        const auto length{well_formed_length(text, at)};
+        const auto [class_symbol, length]{classed(text, at)};
 
-        if (length == 0)
-        {
-            throw std::invalid_argument{std::format("classes_of: the text is not UTF-8 at byte {}", at)};
-        }
-
-        const auto point{decoded(text.substr(at, length))};
-
-        class_string += symbol(point);
+        class_string += class_symbol;
 
         at += length;
     }
 
     return class_string;
+}
+
+Class_table::Classed Class_table::classed(const std::string_view text, const std::size_t at) const
+{
+    const auto lead{static_cast<unsigned char>(text[at])};
+
+    if (lead < ascii_.size())
+    {
+        return {.symbol = ascii_[lead], .length = 1};
+    }
+
+    const auto length{well_formed_length(text, at)};
+
+    if (length == 0)
+    {
+        throw std::invalid_argument{std::format("classes_of: the text is not UTF-8 at byte {}", at)};
+    }
+
+    const auto point{decoded(text.substr(at, length))};
+
+    return {.symbol = symbol(point), .length = length};
 }
 
 char Class_table::symbol(const char32_t point) const noexcept
@@ -228,27 +243,6 @@ std::vector<Class_t> Class_table::classes(const std::string_view text) const
     }
 
     return classes;
-}
-
-Class_table::Classed Class_table::classed(const std::string_view text, const std::size_t at) const
-{
-    const auto lead{static_cast<unsigned char>(text[at])};
-
-    if (lead < ascii_.size())
-    {
-        return {.symbol = ascii_[lead], .length = 1};
-    }
-
-    const auto length{well_formed_length(text, at)};
-
-    if (length == 0)
-    {
-        throw std::invalid_argument{std::format("classes_of: the text is not UTF-8 at byte {}", at)};
-    }
-
-    const auto point{decoded(text.substr(at, length))};
-
-    return {.symbol = symbol(point), .length = length};
 }
 
 std::vector<Class_t> classes_of(const Alphabet& alphabet, const std::string_view text)
