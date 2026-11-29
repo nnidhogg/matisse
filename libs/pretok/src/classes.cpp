@@ -28,85 +28,6 @@ constexpr std::size_t code_point_count{0x110000};
  */
 constexpr std::size_t most_blocks{256};
 
-/**
- * @brief Returns whether a byte continues a UTF-8 sequence rather than beginning one.
- * @param byte The byte.
- * @return True for a continuation byte, `10xxxxxx`.
- */
-[[nodiscard]] constexpr bool is_continuation(const unsigned char byte) noexcept
-{
-    return (byte & 0xC0U) == 0x80U;
-}
-
-/**
- * @brief Returns the length of the well-formed UTF-8 sequence at an index, zero when none stands there: an ASCII byte,
- *        or a lead byte of the shape 110xxxxx, 1110xxxx or 11110xxx followed by as many continuation bytes as its shape
- *        says, the overlong, surrogate and beyond-U+10FFFF encodings excluded as the standard excludes them, which the
- *        second byte's narrower range after a lead of E0, ED, F0 or F4 rules out.
- * @param text The text.
- * @param at The index, within the text.
- * @return One to four, or zero.
- */
-[[nodiscard]] constexpr std::size_t well_formed_length(const std::string_view text, const std::size_t at) noexcept
-{
-    const auto lead{static_cast<unsigned char>(text[at])};
-
-    const auto length{
-            lead < 0x80U                  ? 1UZ :
-            lead >= 0xC2U && lead < 0xE0U ? 2UZ :
-            lead >= 0xE0U && lead < 0xF0U ? 3UZ :
-            lead >= 0xF0U && lead < 0xF5U ? 4UZ :
-                                            0UZ};
-
-    if (length == 0 || at + length > text.size())
-    {
-        return 0;
-    }
-
-    for (std::size_t index{1}; index < length; ++index)
-    {
-        if (!is_continuation(static_cast<unsigned char>(text[at + index])))
-        {
-            return 0;
-        }
-    }
-
-    const auto second{static_cast<unsigned char>(text[at + (length > 1 ? 1 : 0)])};
-
-    const auto malformed{
-            (lead == 0xE0U && second < 0xA0U) || (lead == 0xEDU && second >= 0xA0U) ||
-            (lead == 0xF0U && second < 0x90U) || (lead == 0xF4U && second >= 0x90U)};
-
-    return malformed ? 0 : length;
-}
-
-/**
- * @brief Returns the code point a well-formed UTF-8 sequence encodes.
- * @param sequence The sequence, as well_formed_length() validates it.
- * @return The code point.
- */
-[[nodiscard]] constexpr char32_t decoded(const std::string_view sequence) noexcept
-{
-    const auto lead{static_cast<unsigned char>(sequence.front())};
-
-    if (sequence.size() == 1)
-    {
-        return lead;
-    }
-
-    // The length marker is the sequence's length in high one bits and a zero below them.
-    const auto marker_bits{sequence.size() + 1};
-
-    char32_t point{lead & (0xFFU >> marker_bits)};
-
-    for (const char byte : sequence.substr(1))
-    {
-        point = (point << 6U) | (static_cast<unsigned char>(byte) & 0x3FU);
-    }
-
-    return point;
-}
-
 } // namespace
 
 Class_table::Class_table(const Alphabet& alphabet)
@@ -197,36 +118,9 @@ std::string Class_table::symbols(const std::string_view text) const
     return class_string;
 }
 
-Class_table::Classed Class_table::classed(const std::string_view text, const std::size_t at) const
+void Class_table::refuse(const std::size_t at)
 {
-    const auto lead{static_cast<unsigned char>(text[at])};
-
-    if (lead < ascii_.size())
-    {
-        return {.symbol = ascii_[lead], .length = 1};
-    }
-
-    const auto length{well_formed_length(text, at)};
-
-    if (length == 0)
-    {
-        throw std::invalid_argument{std::format("classes_of: the text is not UTF-8 at byte {}", at)};
-    }
-
-    const auto point{decoded(text.substr(at, length))};
-
-    return {.symbol = symbol(point), .length = length};
-}
-
-char Class_table::symbol(const char32_t point) const noexcept
-{
-    const auto block{block_of_[point / block_points]};
-
-    const auto cell{point % block_points};
-
-    const auto at{block * block_points + cell};
-
-    return blocks_[at];
+    throw std::invalid_argument{std::format("classes_of: the text is not UTF-8 at byte {}", at)};
 }
 
 std::vector<Class_t> Class_table::classes(const std::string_view text) const

@@ -98,6 +98,35 @@ public:
 
 private:
     /**
+     * @brief Returns whether a byte continues a UTF-8 sequence rather than beginning one.
+     * @param byte The byte.
+     * @return True for a continuation byte, `10xxxxxx`.
+     */
+    [[nodiscard]] static constexpr bool is_continuation(unsigned char byte) noexcept;
+
+    /**
+     * @brief Returns the length of the well-formed UTF-8 sequence that begins at an offset, or zero if none does.
+     * @param text The text.
+     * @param at The offset, within the text.
+     * @return The sequence's length, one to four, or zero.
+     */
+    [[nodiscard]] static constexpr std::size_t well_formed_length(std::string_view text, std::size_t at) noexcept;
+
+    /**
+     * @brief Returns the code point of a well-formed UTF-8 sequence.
+     * @param sequence The sequence, as well_formed_length() validates it.
+     * @return The code point.
+     */
+    [[nodiscard]] static constexpr char32_t decoded(std::string_view sequence) noexcept;
+
+    /**
+     * @brief Throws the error of an ill-formed sequence, kept out of line so that classed() stays small.
+     * @param at The offset of the sequence.
+     * @throws std::invalid_argument Always, the message naming the offset.
+     */
+    [[noreturn]] static void refuse(std::size_t at);
+
+    /**
      * @brief The code points of a block, the low byte of a code point naming its place in its block.
      */
     static constexpr std::size_t block_points{256};
@@ -129,6 +158,98 @@ private:
      */
     std::array<Class_t, 256> class_of_symbol_{};
 };
+
+constexpr bool Class_table::is_continuation(const unsigned char byte) noexcept
+{
+    return (byte & 0xC0U) == 0x80U;
+}
+
+constexpr std::size_t Class_table::well_formed_length(const std::string_view text, const std::size_t at) noexcept
+{
+    const auto lead{static_cast<unsigned char>(text[at])};
+
+    const auto length{
+            lead < 0x80U                  ? 1UZ :
+            lead >= 0xC2U && lead < 0xE0U ? 2UZ :
+            lead >= 0xE0U && lead < 0xF0U ? 3UZ :
+            lead >= 0xF0U && lead < 0xF5U ? 4UZ :
+                                            0UZ};
+
+    if (length == 0 || at + length > text.size())
+    {
+        return 0;
+    }
+
+    for (std::size_t index{1}; index < length; ++index)
+    {
+        if (!is_continuation(static_cast<unsigned char>(text[at + index])))
+        {
+            return 0;
+        }
+    }
+
+    const auto second{static_cast<unsigned char>(text[at + (length > 1 ? 1 : 0)])};
+
+    const auto malformed{
+            (lead == 0xE0U && second < 0xA0U) || (lead == 0xEDU && second >= 0xA0U) ||
+            (lead == 0xF0U && second < 0x90U) || (lead == 0xF4U && second >= 0x90U)};
+
+    return malformed ? 0 : length;
+}
+
+constexpr char32_t Class_table::decoded(const std::string_view sequence) noexcept
+{
+    const auto lead{static_cast<unsigned char>(sequence.front())};
+
+    if (sequence.size() == 1)
+    {
+        return lead;
+    }
+
+    // The length marker is the sequence's length in high one bits and a zero below them.
+    const auto marker_bits{sequence.size() + 1};
+
+    char32_t point{lead & (0xFFU >> marker_bits)};
+
+    for (const char byte : sequence.substr(1))
+    {
+        point = (point << 6U) | (static_cast<unsigned char>(byte) & 0x3FU);
+    }
+
+    return point;
+}
+
+inline char Class_table::symbol(const char32_t point) const noexcept
+{
+    const auto block{block_of_[point / block_points]};
+
+    const auto cell{point % block_points};
+
+    const auto at{block * block_points + cell};
+
+    return blocks_[at];
+}
+
+inline Class_table::Classed Class_table::classed(const std::string_view text, const std::size_t at) const
+{
+    const auto lead{static_cast<unsigned char>(text[at])};
+
+    if (lead < ascii_.size())
+    {
+        return {.symbol = ascii_[lead], .length = 1};
+    }
+
+    const auto length{well_formed_length(text, at)};
+
+    if (length == 0)
+    {
+        refuse(at);
+    }
+
+    const auto point{decoded(text.substr(at, length))};
+
+    return {.symbol = symbol(point), .length = length};
+}
 
 /**
  * @brief Returns the class of every code point of a text, the text decoded as UTF-8, by the alphabet's Class_table
