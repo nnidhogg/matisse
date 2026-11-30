@@ -211,7 +211,8 @@ def main() -> None:
 
     tables = [
         array("Combining_class_range", "combining_classes",
-              [f"{{.first = 0x{first:X}, .last = 0x{last:X}, .value = {value}}}" for first, last, value in class_ranges]),
+              [f"{{.first = 0x{first:X}, .last = 0x{last:X}, .value = {value}}}"
+               for first, last, value in class_ranges]),
         array("Decomposition", "decompositions",
               [f"{{.point = 0x{point:X}, .first = {first}, .length = {length}}}" for point, first, length in entries]),
         array("char32_t", "decomposed_points", [f"0x{point:X}" for point in flat]),

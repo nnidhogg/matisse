@@ -576,9 +576,9 @@ class Encoding:
         move, and the character returned is at most changed, so that every new text begins with the characters the kept
         tokens spell. The text and the tokens are not encoded or compared: the call reads the tokens into a list, so
         that any sequence of them serves, the array encode_to_numpy() returns among them, takes the whole text's UTF-8,
-        as every call does, hands the encoder the text from the last token cut out before the change and the tokens
-        from there on, a pass at memory speed, and with special tokens allowed cuts the text at their spellings, as
-        encode() cuts it; the encoder then reads only the text near the change and the ids after the cut. The guarantee is for the tokens encode()
+        hands the encoder the text from the last token cut out before the change and the tokens from there on, a pass at
+        memory speed, and with special tokens allowed cuts the text at their spellings, as encode() cuts it; the encoder
+        then reads only the text near the change and the ids after the cut. The guarantee is for the tokens encode()
         returns with the same allowed_special and the disallowed check off, `disallowed_special=()`: the splice encodes
         the characters from the cut alone, which do not show a disallowed special token whose spelling begins before the
         cut, so a caller that relies on that refusal checks the new text itself. A text holding a lone surrogate is
