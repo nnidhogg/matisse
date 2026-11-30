@@ -12,38 +12,39 @@ iterations 1 and 2 from the runs of 2026-10-21 at the iterations' commits, those
 session of 2026-10-21 at 89ccd3d and the scouting runs beside it, those of the backtracking section from one session of
 2026-10-22 at c833c65 and the probes beside it, those of the section on o200k and Llama 3 from one session of 2026-10-22
 at 2dc197a, those of the streaming section from one session of 2026-10-27 at 047f82d, those of the section on
-backtracking under Llama 3 from one session of 2026-10-31 at 9439fa2 and 35fe903 and the alternations beside it, and
-those of the section on matisse 3.0.0 from two sessions of 2026-11-28 at 2e0fb06 and 540985d; the probe's run on enwik9
-named below is the exception, and the figures in the prose are read from the tables and from the archived outputs.
+backtracking under Llama 3 from one session of 2026-10-31 at 9439fa2 and 35fe903 and the alternations beside it, those
+of the section on matisse 3.0.0 from two sessions run from 2026-11-29 to 2026-11-30 at 2e0fb06 and 65dbb0a, and that of
+the standing from one session of 2026-11-30 at 65dbb0a; the probe's run on enwik9 named below is the exception, and the
+figures in the prose are read from the tables and from the archived outputs.
 
 ## **The standing**
 
 The sections below are the log of the collection in the order it was run, each keeping the figures of its own session,
-and the latest standing is the backtracking section's for GPT-2 and cl100k and that of the section on backtracking under
-Llama 3 for o200k and Llama 3; the section on matisse 3.0.0 times its encoder beside 2.0.0's alone, with no competitor
-rerun. This is what they say, on the machine of the next section, with every competitor in its fastest exact
-configuration: GitHub's bpe crate, tiktoken's Rust core, tiktoken-rs and Hugging Face's crate beside the Python
-packages. The one-core row holds on every corpus of the collection but Arabic under o200k, which its cell names, a
-prompt's figure is the mean latency of one call in microseconds, with a cache of its own and in parentheses with a cache
-kept across calls, and a ratio is matisse over the competitor named.
+and the latest standing is that of one session of 2026-11-30, run on the build of 65dbb0a that the section on matisse
+3.0.0 times, right after that section's two sessions: matisse beside every competitor under GPT-2, cl100k, o200k and
+Llama 3, with the corpora, passes and pinning of the section on o200k and Llama 3, every one of its 381 ids lines equal
+to the digest of the exactness table. This is what it says, on the machine of the next section, with every competitor in
+its fastest exact configuration: GitHub's bpe crate, tiktoken's Rust core, tiktoken-rs and Hugging Face's crate beside
+the Python packages, the bpe crate and tiktoken-rs under every tokenizer but Llama 3. The one-core row holds on every
+corpus of the collection, a prompt's figure is the mean latency of one call in microseconds, with a cache of its own and
+in parentheses with a cache kept across calls, and a ratio is matisse over the competitor named.
 
-|                                          | GPT-2                                    | cl100k                       | o200k                                         | Llama 3                              |
-|------------------------------------------|------------------------------------------|------------------------------|-----------------------------------------------|--------------------------------------|
-| One core, `encode()`                     | 1.04x to 2.11x the bpe crate             | 1.17x to 1.84x the bpe crate | 1.07x to 1.99x the bpe crate, 0.96x on Arabic | 1.58x to 4.16x tiktoken's fastest    |
-| A kilobyte prompt, one call              | 24.52, the crate 24.93                   | 24.77, the crate 25.83       | 33.88 (26.26), the crate 28.81                | 29.82 (23.23), tiktoken's core 40.87 |
-| A batch of enwik9's pages, 24 threads    | 1.53x the crate                          | 1.65x the crate              | 822.1 MiB/s, 1.71x the crate                  | 870.0 MiB/s, 5.80x tiktoken's core   |
-| One text in parallel, enwik9, 24 workers | 557.5 MiB/s, 10.95x the crate's one call | 626.1 MiB/s, 13.18x          | 541.0 MiB/s, 11.58x                           | 585.1 MiB/s, 17.89x tiktoken's core  |
+|                                          | GPT-2                                    | cl100k                         | o200k                          | Llama 3                              |
+|------------------------------------------|------------------------------------------|--------------------------------|--------------------------------|--------------------------------------|
+| One core, `encode()`                     | 1.88x to 2.56x the bpe crate             | 1.45x to 2.38x the bpe crate   | 1.24x to 2.43x the bpe crate   | 2.11x to 5.53x tiktoken's core       |
+| A kilobyte prompt, one call              | 23.85 (12.46), the crate 25.78           | 25.23 (15.07), the crate 24.51 | 30.20 (17.23), the crate 28.13 | 25.39 (15.30), tiktoken's core 39.75 |
+| A batch of enwik9's pages, 24 threads    | 1129.3 MiB/s, 2.15x the crate            | 1166.4 MiB/s, 2.22x the crate  | 1112.4 MiB/s, 2.26x the crate  | 1171.2 MiB/s, 7.74x tiktoken's core  |
+| One text in parallel, enwik9, 24 workers | 648.4 MiB/s, 14.13x the crate's one call | 714.2 MiB/s, 15.84x            | 719.5 MiB/s, 16.69x            | 753.6 MiB/s, 23.05x tiktoken's core  |
 
 None of the tools measured here encodes one text on more than one thread, so the last row stands beside each one's
 single call. Tools that do split one text are named under the standing for one long text below and have not been
-measured. Against the Python packages the leads are wider: in the batch under GPT-2 and cl100k matisse runs at 9.94 and
-9.80 times tiktoken's fastest call from Python and at 24.78 and 22.77 times Hugging Face's crate, and under o200k and
-Llama 3 at 9.82 and 9.84 times tiktoken's kept pool and 25.45 and 26.85 times Hugging Face's fastest. The exactness
-section is what the speeds rest on: on every corpus each competitor ran on, matisse's ids equal the vendors' by digest.
-Two cells trail a competitor, both under o200k and both against the bpe crate, Arabic on one core at 0.96 times the
-crate's rate and the prompt with a cache of its own, 33.88 microseconds against the crate's 28.81, while with a kept
-cache matisse's 26.26 is below it. Chinese under Llama 3, which trailed tiktoken's core at 0.87 times in the section on
-o200k and Llama 3, runs at 2.24 times it now that the merge backtracks under Llama 3 as well.
+measured. Against the Python packages the leads are wider: in the batch under GPT-2, cl100k, o200k and Llama 3 matisse
+runs at 14.69, 14.82, 12.83 and 13.51 times tiktoken's fastest call from Python and at 29.95, 32.13, 31.42 and 29.28
+times Hugging Face's fastest. The exactness section is what the speeds rest on: on every corpus each competitor ran on,
+matisse's ids equal the vendors' by digest. Two cells trail a competitor, both the prompt with a cache of its own and
+both against the bpe crate, under cl100k at 25.23 microseconds against the crate's 24.51 and under o200k at 30.20
+against the crate's 28.13, while with a kept cache matisse's 15.07 and 17.23 are below them. Chinese under Llama 3,
+which trailed tiktoken's core at 0.87 times in the section on o200k and Llama 3, runs at 2.44 times it.
 
 ## **The programs**
 
@@ -111,14 +112,15 @@ other encoders only.
 
 ## **The machine**
 
-An Intel i9-12900K with 47 GiB of memory, under WSL2 (Linux 6.18.54.1-microsoft-standard-WSL2, Ubuntu 24.04.4). Its 8
-performance cores of two threads and 8 efficiency cores, 24 logical processors, appear to WSL2 as 12 cores of two
-threads, and WSL2 exposes no CPU frequency governor. matisse is built with GCC 13.3 at `-O2`, the repository's Release
-flags. The machine was otherwise idle for the whole collection, and the timing passes ran back to back. Every
-single-thread row ran under `taskset -c 2`; under WSL2 that pins the process to one virtual processor, which Hyper-V may
-place on any host core, performance or efficiency, so the single-thread figures carry that spread, and the parallel rows
-ran unpinned. The corpora are read into memory before any clock starts. The figures compare within this collection;
-rerun on your own machine before quoting any of them.
+An Intel i9-12900K with 47 GiB of memory, under WSL2 (Linux 6.18.54.1-microsoft-standard-WSL2 when the collection began
+and 6.18.58.1 for the sessions of the 3.0.0 section and the standing, Ubuntu 24.04.4). Its 8 performance cores of two
+threads and 8 efficiency cores, 24 logical processors, appear to WSL2 as 12 cores of two threads, and WSL2 exposes no
+CPU frequency governor. matisse is built with GCC 13.3 at `-O2`, the repository's Release flags. The machine was
+otherwise idle for the whole collection, and the timing passes ran back to back. Every single-thread row ran under
+`taskset -c 2`; under WSL2 that pins the process to one virtual processor, which Hyper-V may place on any host core,
+performance or efficiency, so the single-thread figures carry that spread, and the parallel rows ran unpinned. The
+corpora are read into memory before any clock starts. The figures compare within this collection; rerun on your own
+machine before quoting any of them.
 
 ## **The corpora**
 
@@ -2190,226 +2192,225 @@ the same run, 11.58 times the bpe crate's one call under o200k, and 15.91 and 17
 
 matisse 3.0.0 reads a short piece and its ids from one slot of a flat table, finds a text's pieces one at a time by the
 segmentation's own automaton read over its bytes, and bounds a piece cache at 2^20 pieces, as [design.md](design.md)
-describes. The tables of this section are generated by scripts from the outputs of two sessions of 2026-11-28, on the
-machine above with the corpora, passes and pinning above. The two sessions each timed a build of 2.0.0's code (2e0fb06)
-and a build of 3.0.0's as 540985d holds it in turn, in every mode of `matisse_bench` and under all four tokenizers, the
-order alternated between the sessions: `single` on gutenberg, the five Wikipedia samples, enwik8 and enwik9, the
-prompts, the stream in pushes of 64 and 4,096 bytes and in one push on gutenberg, the Wikipedia samples and enwik8, the
-batch of enwik9's pages on 1 and 24 threads, and `encode_parallel()` at 1, 2, 4, 8, 12, 16 and 24 workers on gutenberg,
-enwik8 and enwik9, every stage under 12 GB of address space. 3.0.0's code differs from 540985d's in the stream, which
-cuts the tokens without the mark `normalized` out before it reads the stretches they leave for the others, where the
-streams timed here cut no token out, and in Python's `kept_prefix()`, which lists its tokens. Every one of the two
-sessions' 336 ids lines equals the digest of the exactness table, and before every stage the machine had a one-minute
-load below 1.5 and no build, test or other benchmark running. A cell is the median of one session, the sessions in
-order, and a gain is 3.0.0 over 2.0.0 in the last session that timed both, for a latency 2.0.0's mean over 3.0.0's.
-2.0.0 ran first in the first session and last in the second, and its medians on one thread in the second lie at 0.91 to
-1.02 times its first session's, where 3.0.0's lie at 0.96 to 1.02, so the gains of the first session are the lower ones
-and the prose gives both. Under cl100k and Llama 3 on enwik9, 2.0.0's `encode_parallel()` stopped with `std::bad_alloc`
-under the 12 GB of address space in both sessions, and 3.0.0's completed.
+describes. The tables of this section are generated by scripts from the outputs of two sessions run from 2026-11-29 to
+2026-11-30 UTC, on the machine above with the corpora, passes and pinning above. The two sessions each timed a build of
+2.0.0's code (2e0fb06) and a build of 3.0.0's (65dbb0a) in turn, in every mode of `matisse_bench` and under all four
+tokenizers, the order alternated between the sessions: `single` on gutenberg, the five Wikipedia samples, enwik8 and
+enwik9, the prompts, the stream in pushes of 64 and 4,096 bytes and in one push on gutenberg, the Wikipedia samples and
+enwik8, the batch of enwik9's pages on 1 and 24 threads, and `encode_parallel()` at 1, 2, 4, 8, 12, 16 and 24 workers on
+gutenberg, enwik8 and enwik9, every stage under 12 GB of address space. Every one of the two sessions' 336 ids lines
+equals the digest of the exactness table, and before every stage the machine had a one-minute load below 1.5 and no
+build, test or other benchmark running. A cell is the median of one session, the sessions in order, and a gain is 3.0.0
+over 2.0.0 in the last session that timed both, for a latency 2.0.0's mean over 3.0.0's. 2.0.0 ran first in the first
+session and last in the second, and its medians on one thread in the second lie at 1.03 to 1.14 times its first
+session's, where 3.0.0's lie at 0.99 to 1.08, and the prose gives the gains of both sessions. Under cl100k and Llama 3
+on enwik9, 2.0.0's `encode_parallel()` stopped with `std::bad_alloc` under the 12 GB of address space in both sessions,
+and 3.0.0's completed. In the first session one timed pass of 3.0.0's batch on one thread under Llama 3 gave other ids
+than the pass before it, which `matisse_bench` refuses, so that cell has no figure there; the stage gave the exactness
+table's ids on every pass of the second session and of sixteen further runs on the same build, four of them with the
+allocator filling memory with fixed bytes.
 
 ### **On one core**
 
-`encode()` on one thread runs 0.99 to 1.83 times 2.0.0's under GPT-2, 1.04 to 1.55 under cl100k, 1.03 to 1.55 under
-o200k and 1.01 to 1.57 under Llama 3 in the second session, and 0.93 to 1.74, 0.98 to 1.51, 0.98 to 1.47 and 0.94 to
-1.48 in the first. The gain is largest on English, gutenberg and enwik, and least on Chinese, where 3.0.0 gains nothing:
-on wiki-zh it runs at 0.93 to 0.98 times 2.0.0's in the first session and 0.99 to 1.04 in the second. The segmentation
-alone is slower on the scripts outside Latin, at 0.82 to 0.91 and 0.89 to 0.96 times 2.0.0's on Chinese, Arabic, Russian
-and Hindi in the two sessions, and at 0.93 to 1.01 and 1.01 to 1.06 on the others, so on the texts made mostly of code
-points outside ASCII the segmentation gives back part of what the merge gains.
+`encode()` on one thread runs 1.01 to 1.96 times 2.0.0's under GPT-2, 1.05 to 1.55 under cl100k, 1.03 to 1.57 under
+o200k and 0.99 to 1.60 under Llama 3 in the second session, and 1.07 to 1.93, 1.08 to 1.64, 1.13 to 1.62 and 1.08 to
+1.66 in the first. The gain is largest on English, gutenberg and enwik, and least on Chinese: on wiki-zh 3.0.0 runs at
+1.07 to 1.13 times 2.0.0's in the first session and 0.99 to 1.05 in the second. The segmentation alone runs at 0.99 to
+1.09 and 0.96 to 1.03 times 2.0.0's rate on every corpus in the two sessions.
 
 `encode()` on one thread, MiB/s, the median of the timed passes:
 
 | Tokenizer, corpus  | 2.0.0        | 3.0.0                |
 |--------------------|-------------:|---------------------:|
-| gpt2 `gutenberg`   |   71.3, 66.7 | 111.2, 111.4 (1.67x) |
-| gpt2 `wiki-zh`     |   77.5, 73.7 |   72.1, 72.6 (0.99x) |
-| gpt2 `wiki-ar`     |   85.0, 78.9 |   81.8, 82.1 (1.04x) |
-| gpt2 `wiki-ru`     |   88.4, 83.5 |   90.5, 90.8 (1.09x) |
-| gpt2 `wiki-hi`     |  107.8, 97.9 | 112.6, 112.5 (1.15x) |
-| gpt2 `wiki-sv`     |   52.6, 49.9 |   67.5, 67.9 (1.36x) |
-| gpt2 `enwik8`      |   52.3, 50.4 |   91.2, 92.0 (1.83x) |
-| gpt2 `enwik9`      |   53.1, 51.2 |   90.4, 92.3 (1.80x) |
-| cl100k `gutenberg` |   77.2, 72.3 | 105.9, 106.0 (1.47x) |
-| cl100k `wiki-zh`   |   63.9, 60.6 |   62.7, 63.0 (1.04x) |
-| cl100k `wiki-ar`   |   72.8, 69.5 |   75.0, 75.1 (1.08x) |
-| cl100k `wiki-ru`   |   62.2, 59.3 |   68.4, 68.0 (1.15x) |
-| cl100k `wiki-hi`   |   99.9, 92.2 |   98.0, 98.6 (1.07x) |
-| cl100k `wiki-sv`   |   44.7, 42.0 |   53.7, 51.7 (1.23x) |
-| cl100k `enwik8`    |   58.7, 55.6 |   79.2, 80.1 (1.44x) |
-| cl100k `enwik9`    |   58.1, 56.3 |   87.7, 87.5 (1.55x) |
-| o200k `gutenberg`  |   73.6, 69.2 |   99.4, 99.6 (1.44x) |
-| o200k `wiki-zh`    |   53.6, 51.9 |   52.4, 53.5 (1.03x) |
-| o200k `wiki-ar`    |   51.2, 49.8 |   59.3, 60.4 (1.21x) |
-| o200k `wiki-ru`    |   50.2, 47.8 |   56.7, 56.9 (1.19x) |
-| o200k `wiki-hi`    |   98.7, 91.8 | 115.1, 115.0 (1.25x) |
-| o200k `wiki-sv`    |   42.6, 39.6 |   50.8, 51.2 (1.29x) |
-| o200k `enwik8`     |   50.7, 50.5 |   72.5, 73.1 (1.45x) |
-| o200k `enwik9`     |   55.6, 53.3 |   82.0, 82.4 (1.55x) |
-| llama3 `gutenberg` |   75.0, 71.5 | 105.7, 105.7 (1.48x) |
-| llama3 `wiki-zh`   |   59.4, 55.9 |   56.1, 56.3 (1.01x) |
-| llama3 `wiki-ar`   |   57.4, 54.0 |   66.8, 67.3 (1.25x) |
-| llama3 `wiki-ru`   |   51.0, 48.7 |   57.4, 57.8 (1.19x) |
-| llama3 `wiki-hi`   | 112.3, 107.0 | 117.9, 117.4 (1.10x) |
-| llama3 `wiki-sv`   |   44.5, 41.3 |   52.0, 52.5 (1.27x) |
-| llama3 `enwik8`    |   52.7, 53.6 |   77.9, 78.4 (1.46x) |
-| llama3 `enwik9`    |   58.3, 55.6 |   86.1, 87.5 (1.57x) |
+| gpt2 `gutenberg`   |   68.1, 70.2 | 117.0, 117.8 (1.68x) |
+| gpt2 `wiki-zh`     |   73.7, 78.2 |   78.7, 79.3 (1.01x) |
+| gpt2 `wiki-ar`     |   81.2, 83.9 |   89.8, 91.5 (1.09x) |
+| gpt2 `wiki-ru`     |   84.9, 88.4 | 100.2, 100.5 (1.14x) |
+| gpt2 `wiki-hi`     |  98.5, 102.9 | 120.6, 128.5 (1.25x) |
+| gpt2 `wiki-sv`     |   50.5, 52.3 |   72.3, 72.8 (1.39x) |
+| gpt2 `enwik8`      |   51.5, 53.0 |  99.4, 104.1 (1.96x) |
+| gpt2 `enwik9`      |   51.0, 53.0 |   97.2, 97.2 (1.83x) |
+| cl100k `gutenberg` |   72.1, 77.8 | 112.5, 116.9 (1.50x) |
+| cl100k `wiki-zh`   |   62.1, 65.5 |   67.3, 68.5 (1.05x) |
+| cl100k `wiki-ar`   |   71.3, 73.2 |   82.2, 84.8 (1.16x) |
+| cl100k `wiki-ru`   |   60.8, 63.2 |   74.9, 76.5 (1.21x) |
+| cl100k `wiki-hi`   |   91.1, 98.6 | 107.5, 113.0 (1.15x) |
+| cl100k `wiki-sv`   |   43.2, 46.0 |   58.7, 60.8 (1.32x) |
+| cl100k `enwik8`    |   56.0, 60.3 |   86.5, 90.8 (1.51x) |
+| cl100k `enwik9`    |   57.2, 60.1 |   93.8, 93.2 (1.55x) |
+| o200k `gutenberg`  |   69.7, 75.4 | 106.2, 112.2 (1.49x) |
+| o200k `wiki-zh`    |   50.0, 56.5 |   56.7, 58.1 (1.03x) |
+| o200k `wiki-ar`    |   51.2, 53.5 |   65.9, 69.0 (1.29x) |
+| o200k `wiki-ru`    |   47.5, 51.6 |   61.5, 65.2 (1.26x) |
+| o200k `wiki-hi`    |   87.8, 99.9 | 123.2, 125.6 (1.26x) |
+| o200k `wiki-sv`    |   40.8, 44.3 |   54.1, 56.2 (1.27x) |
+| o200k `enwik8`     |   48.6, 55.5 |   77.4, 81.2 (1.46x) |
+| o200k `enwik9`     |   53.7, 56.1 |   87.1, 87.9 (1.57x) |
+| llama3 `gutenberg` |   74.0, 76.7 | 115.0, 116.3 (1.52x) |
+| llama3 `wiki-zh`   |   55.0, 60.6 |   59.5, 59.9 (0.99x) |
+| llama3 `wiki-ar`   |   55.7, 58.4 |   74.6, 77.7 (1.33x) |
+| llama3 `wiki-ru`   |   46.9, 51.9 |   61.5, 63.7 (1.23x) |
+| llama3 `wiki-hi`   | 107.0, 113.1 | 132.8, 134.0 (1.18x) |
+| llama3 `wiki-sv`   |   39.8, 44.8 |   54.8, 59.0 (1.32x) |
+| llama3 `enwik8`    |   56.7, 58.3 |   84.2, 85.6 (1.47x) |
+| llama3 `enwik9`    |   55.2, 58.1 |   91.8, 93.2 (1.60x) |
 
 With every piece merged alone and the segmentation alone, 3.0.0's median MiB/s in the last session with its gain over
 2.0.0 there:
 
 | Tokenizer, corpus  | no cache      | segmentation  |
 |--------------------|--------------:|--------------:|
-| gpt2 `gutenberg`   |  38.1 (1.01x) | 191.4 (1.06x) |
-| gpt2 `wiki-zh`     |  74.4 (0.97x) | 335.7 (0.90x) |
-| gpt2 `wiki-ar`     |  63.6 (0.97x) | 203.3 (0.93x) |
-| gpt2 `wiki-ru`     |  68.7 (0.97x) | 215.8 (0.92x) |
-| gpt2 `wiki-hi`     |  66.7 (0.97x) | 197.9 (0.96x) |
-| gpt2 `wiki-sv`     |  33.7 (1.00x) | 205.5 (1.02x) |
-| gpt2 `enwik8`      |  35.0 (1.01x) | 162.8 (1.04x) |
-| gpt2 `enwik9`      |  36.4 (1.03x) | 158.6 (1.06x) |
-| cl100k `gutenberg` |  72.2 (1.10x) | 200.4 (1.04x) |
-| cl100k `wiki-zh`   |  66.6 (1.00x) | 349.2 (0.90x) |
-| cl100k `wiki-ar`   |  59.3 (0.98x) | 207.3 (0.93x) |
-| cl100k `wiki-ru`   |  49.3 (1.00x) | 213.6 (0.90x) |
-| cl100k `wiki-hi`   |  69.7 (0.98x) | 230.7 (0.96x) |
-| cl100k `wiki-sv`   |  31.1 (1.01x) | 202.8 (1.01x) |
-| cl100k `enwik8`    |  58.9 (1.07x) | 170.5 (1.04x) |
-| cl100k `enwik9`    |  58.8 (1.04x) | 159.4 (1.04x) |
-| o200k `gutenberg`  |  68.4 (1.10x) | 200.9 (1.05x) |
-| o200k `wiki-zh`    |  58.6 (1.04x) | 348.6 (0.91x) |
-| o200k `wiki-ar`    |  45.8 (1.00x) | 213.4 (0.92x) |
-| o200k `wiki-ru`    |  43.2 (1.01x) | 215.0 (0.91x) |
-| o200k `wiki-hi`    |  78.0 (1.05x) | 262.7 (0.94x) |
-| o200k `wiki-sv`    |  31.3 (1.04x) | 203.4 (1.01x) |
-| o200k `enwik8`     |  53.4 (1.07x) | 167.6 (1.04x) |
-| o200k `enwik9`     |  56.4 (1.07x) | 158.4 (1.04x) |
-| llama3 `gutenberg` |  72.3 (1.11x) | 202.0 (1.05x) |
-| llama3 `wiki-zh`   |  60.6 (1.00x) | 348.7 (0.89x) |
-| llama3 `wiki-ar`   |  46.9 (0.99x) | 205.1 (0.93x) |
-| llama3 `wiki-ru`   |  42.1 (1.01x) | 217.6 (0.92x) |
-| llama3 `wiki-hi`   | 104.6 (1.04x) | 230.0 (0.95x) |
-| llama3 `wiki-sv`   |  31.8 (1.04x) | 204.8 (1.03x) |
-| llama3 `enwik8`    |  57.5 (1.07x) | 167.1 (1.04x) |
-| llama3 `enwik9`    |  59.5 (1.07x) | 158.2 (1.03x) |
+| gpt2 `gutenberg`   |  40.3 (1.02x) | 191.6 (1.00x) |
+| gpt2 `wiki-zh`     |  81.2 (1.00x) | 391.5 (0.99x) |
+| gpt2 `wiki-ar`     |  68.4 (0.99x) | 224.4 (0.97x) |
+| gpt2 `wiki-ru`     |  74.0 (0.99x) | 246.2 (1.00x) |
+| gpt2 `wiki-hi`     |  73.5 (1.01x) | 223.5 (1.02x) |
+| gpt2 `wiki-sv`     |  34.9 (0.97x) | 206.1 (0.99x) |
+| gpt2 `enwik8`      |  36.2 (0.99x) | 165.3 (1.03x) |
+| gpt2 `enwik9`      |  36.7 (0.98x) | 154.8 (0.99x) |
+| cl100k `gutenberg` |  77.5 (1.09x) | 200.7 (0.99x) |
+| cl100k `wiki-zh`   |  72.3 (1.03x) | 410.5 (1.00x) |
+| cl100k `wiki-ar`   |  64.7 (1.01x) | 232.0 (1.00x) |
+| cl100k `wiki-ru`   |  52.9 (1.02x) | 247.1 (1.01x) |
+| cl100k `wiki-hi`   |  75.7 (1.01x) | 251.4 (0.99x) |
+| cl100k `wiki-sv`   |  33.4 (1.00x) | 210.6 (1.00x) |
+| cl100k `enwik8`    |  63.8 (1.06x) | 169.2 (0.99x) |
+| cl100k `enwik9`    |  60.4 (1.00x) | 158.0 (0.98x) |
+| o200k `gutenberg`  |  74.6 (1.12x) | 200.3 (1.00x) |
+| o200k `wiki-zh`    |  63.2 (1.05x) | 406.7 (0.98x) |
+| o200k `wiki-ar`    |  51.3 (1.03x) | 239.7 (1.00x) |
+| o200k `wiki-ru`    |  47.7 (1.02x) | 241.9 (0.98x) |
+| o200k `wiki-hi`    |  84.7 (1.05x) | 288.7 (1.00x) |
+| o200k `wiki-sv`    |  33.4 (1.02x) | 202.0 (0.96x) |
+| o200k `enwik8`     |  58.6 (1.08x) | 168.8 (1.01x) |
+| o200k `enwik9`     |  57.1 (1.03x) | 159.1 (1.03x) |
+| llama3 `gutenberg` |  78.2 (1.08x) | 200.7 (0.99x) |
+| llama3 `wiki-zh`   |  65.7 (1.01x) | 406.2 (0.99x) |
+| llama3 `wiki-ar`   |  51.7 (1.01x) | 233.5 (1.01x) |
+| llama3 `wiki-ru`   |  44.9 (1.00x) | 242.0 (0.98x) |
+| llama3 `wiki-hi`   | 113.7 (1.05x) | 251.5 (1.00x) |
+| llama3 `wiki-sv`   |  34.5 (1.02x) | 207.0 (0.98x) |
+| llama3 `enwik8`    |  63.3 (1.09x) | 168.5 (1.00x) |
+| llama3 `enwik9`    |  59.3 (1.04x) | 159.1 (1.03x) |
 
 ### **Prompts, the batch and the stream**
 
-A prompt with a cache of its own takes 25.53, 27.07, 29.47 and 27.10 microseconds a call under GPT-2, cl100k, o200k and
-Llama 3, 1.04 to 1.11 times as fast as 2.0.0 in the second session and 0.96 to 1.06 in the first, and with a cache kept
-across calls 13.58, 16.23, 16.94 and 15.49, 1.41 to 1.66 and 1.24 to 1.53 times as fast. The batch of enwik9's pages
-runs at 1.55 to 1.90 and 1.44 to 1.78 times 2.0.0's rate on one thread and 1.24 to 1.40 and 1.25 to 1.39 on 24. The
-stream moves little beside 2.0.0's, at 0.95 to 1.10 and 0.89 to 1.00 times its rate in pushes of 64 bytes, 0.92 to 1.10
-and 0.86 to 1.03 in pushes of 4,096 bytes and 0.94 to 1.10 and 0.87 to 1.15 in one push, the second session's range
-first.
+A prompt with a cache of its own takes 23.99, 25.45, 28.76 and 23.82 microseconds a call under GPT-2, cl100k, o200k and
+Llama 3, 1.02 to 1.16 times as fast as 2.0.0 in the second session and 1.06 to 1.23 in the first, and with a cache kept
+across calls 12.47, 15.24, 16.00 and 13.58, 1.41 to 1.76 and 1.54 to 1.74 times as fast. The batch of enwik9's pages
+runs at 1.54 to 1.89 and 1.52 to 1.91 times 2.0.0's rate on one thread, the first session's under GPT-2, cl100k and
+o200k, and 1.19 to 1.42 and 1.22 to 1.38 on 24. The stream moves little beside 2.0.0's, at 0.91 to 1.07 and 0.95 to 1.12
+times its rate in pushes of 64 bytes, 0.91 to 1.10 and 0.92 to 1.17 in pushes of 4,096 bytes and 0.97 to 1.09 and 0.93
+to 1.13 in one push, the second session's range first.
 
 A prompt with a cache of its own, mean microseconds a call:
 
 | Tokenizer, corpus | 2.0.0        | 3.0.0                |
 |-------------------|-------------:|---------------------:|
-| gpt2 `prompts`    | 24.77, 26.43 | 25.76, 25.53 (1.04x) |
-| cl100k `prompts`  | 27.91, 30.01 | 27.30, 27.07 (1.11x) |
-| o200k `prompts`   | 30.19, 32.15 | 29.78, 29.47 (1.09x) |
-| llama3 `prompts`  | 28.99, 29.33 | 27.26, 27.10 (1.08x) |
+| gpt2 `prompts`    | 25.59, 25.70 | 24.24, 23.99 (1.07x) |
+| cl100k `prompts`  | 28.40, 26.23 | 23.18, 25.45 (1.03x) |
+| o200k `prompts`   | 30.15, 29.45 | 27.28, 28.76 (1.02x) |
+| llama3 `prompts`  | 28.43, 27.55 | 25.13, 23.82 (1.16x) |
 
 A prompt with a kept cache, mean microseconds a call:
 
 | Tokenizer, corpus | 2.0.0        | 3.0.0                |
 |-------------------|-------------:|---------------------:|
-| gpt2 `prompts`    | 17.86, 19.12 | 14.39, 13.58 (1.41x) |
-| cl100k `prompts`  | 20.80, 23.67 | 16.38, 16.23 (1.46x) |
-| o200k `prompts`   | 25.96, 28.04 | 17.01, 16.94 (1.66x) |
-| llama3 `prompts`  | 23.93, 25.14 | 15.83, 15.49 (1.62x) |
+| gpt2 `prompts`    | 18.33, 18.36 | 11.91, 12.47 (1.47x) |
+| cl100k `prompts`  | 21.19, 21.44 | 13.79, 15.24 (1.41x) |
+| o200k `prompts`   | 26.47, 26.23 | 15.63, 16.00 (1.64x) |
+| llama3 `prompts`  | 24.37, 23.91 | 14.02, 13.58 (1.76x) |
 
 A batch of enwik9's pages on 1 thread, MiB/s:
 
 | Tokenizer, corpus     | 2.0.0      | 3.0.0                |
 |-----------------------|-----------:|---------------------:|
-| gpt2 `enwik9-pages`   | 59.9, 56.4 | 106.9, 107.2 (1.90x) |
-| cl100k `enwik9-pages` | 66.4, 64.7 |  99.0, 100.1 (1.55x) |
-| o200k `enwik9-pages`  | 61.6, 58.4 |   90.6, 92.1 (1.58x) |
-| llama3 `enwik9-pages` | 66.4, 62.7 |   95.9, 97.7 (1.56x) |
+| gpt2 `enwik9-pages`   | 58.7, 59.0 | 111.9, 111.6 (1.89x) |
+| cl100k `enwik9-pages` | 67.7, 68.3 | 103.1, 105.4 (1.54x) |
+| o200k `enwik9-pages`  | 62.6, 62.9 |   95.5, 98.6 (1.57x) |
+| llama3 `enwik9-pages` | 65.7, 66.8 |  none, 103.6 (1.55x) |
 
 A batch of enwik9's pages on 24 threads, MiB/s:
 
 | Tokenizer, corpus     | 2.0.0        | 3.0.0                  |
 |-----------------------|-------------:|-----------------------:|
-| gpt2 `enwik9-pages`   | 790.6, 785.4 | 1095.4, 1100.4 (1.40x) |
-| cl100k `enwik9-pages` | 905.1, 915.7 | 1158.1, 1133.6 (1.24x) |
-| o200k `enwik9-pages`  | 823.1, 867.1 | 1030.6, 1118.8 (1.29x) |
-| llama3 `enwik9-pages` | 914.3, 910.0 | 1144.9, 1141.8 (1.25x) |
+| gpt2 `enwik9-pages`   | 799.9, 801.9 | 1102.6, 1135.6 (1.42x) |
+| cl100k `enwik9-pages` | 924.0, 945.3 | 1124.4, 1128.1 (1.19x) |
+| o200k `enwik9-pages`  | 865.6, 878.6 | 1103.2, 1135.5 (1.29x) |
+| llama3 `enwik9-pages` | 922.6, 932.9 | 1134.0, 1158.9 (1.24x) |
 
 The stream, 3.0.0's median MiB/s in the last session with its gain over 2.0.0 there:
 
 | Tokenizer, corpus  | pushes of 64 bytes | pushes of 4,096 bytes | one push     |
 |--------------------|-------------------:|----------------------:|-------------:|
-| gpt2 `gutenberg`   |        6.5 (0.98x) |          22.4 (0.94x) | 23.7 (0.94x) |
-| gpt2 `wiki-zh`     |       13.8 (0.97x) |          39.2 (0.92x) | 41.0 (0.99x) |
-| gpt2 `wiki-ar`     |       19.1 (0.96x) |          34.8 (0.94x) | 35.5 (0.94x) |
-| gpt2 `wiki-ru`     |       18.7 (0.97x) |          35.8 (0.94x) | 36.6 (0.95x) |
-| gpt2 `wiki-hi`     |       26.2 (0.99x) |          47.5 (0.97x) | 48.7 (0.96x) |
-| gpt2 `wiki-sv`     |        1.5 (1.00x) |          18.6 (1.03x) | 23.5 (1.05x) |
-| gpt2 `enwik8`      |        4.6 (1.02x) |          21.9 (1.03x) | 22.9 (1.03x) |
-| cl100k `gutenberg` |        2.6 (1.00x) |          22.0 (1.05x) | 26.6 (1.06x) |
-| cl100k `wiki-zh`   |        1.4 (1.08x) |          34.1 (1.02x) | 36.9 (1.00x) |
-| cl100k `wiki-ar`   |       15.6 (0.99x) |          32.8 (0.98x) | 33.6 (0.98x) |
-| cl100k `wiki-ru`   |        8.7 (0.99x) |          30.5 (1.03x) | 32.7 (1.04x) |
-| cl100k `wiki-hi`   |        3.3 (1.03x) |          44.6 (1.00x) | 46.7 (1.01x) |
-| cl100k `wiki-sv`   |        0.6 (1.00x) |          12.3 (1.03x) | 21.3 (1.10x) |
-| cl100k `enwik8`    |        2.1 (0.95x) |          19.3 (0.99x) | 22.2 (1.00x) |
-| o200k `gutenberg`  |        1.5 (1.00x) |          18.8 (1.06x) | 25.9 (1.09x) |
-| o200k `wiki-zh`    |        0.6 (1.00x) |          30.8 (1.03x) | 33.8 (1.02x) |
-| o200k `wiki-ar`    |        5.9 (1.02x) |          27.3 (1.05x) | 29.7 (1.06x) |
-| o200k `wiki-ru`    |        2.7 (1.08x) |          24.6 (1.06x) | 29.2 (1.05x) |
-| o200k `wiki-hi`    |        1.3 (1.08x) |          44.6 (1.10x) | 48.6 (1.09x) |
-| o200k `wiki-sv`    |        0.4 (1.00x) |           9.2 (1.07x) | 20.9 (1.08x) |
-| o200k `enwik8`     |        1.4 (1.00x) |          17.9 (1.05x) | 22.6 (1.08x) |
-| llama3 `gutenberg` |        2.3 (1.05x) |          20.8 (1.04x) | 26.2 (1.07x) |
-| llama3 `wiki-zh`   |        1.1 (1.10x) |          31.0 (0.97x) | 34.6 (0.97x) |
-| llama3 `wiki-ar`   |        8.0 (1.01x) |          29.5 (1.05x) | 31.8 (1.05x) |
-| llama3 `wiki-ru`   |        4.0 (1.03x) |          26.3 (1.04x) | 29.6 (1.07x) |
-| llama3 `wiki-hi`   |        2.7 (1.04x) |          49.0 (1.05x) | 48.9 (1.03x) |
-| llama3 `wiki-sv`   |        0.5 (1.00x) |          11.2 (1.03x) | 21.0 (1.06x) |
-| llama3 `enwik8`    |        1.9 (0.95x) |          19.4 (1.03x) | 23.0 (1.05x) |
+| gpt2 `gutenberg`   |        6.7 (0.99x) |          25.0 (1.04x) | 26.6 (1.02x) |
+| gpt2 `wiki-zh`     |       14.3 (1.00x) |          41.3 (0.92x) | 43.7 (1.02x) |
+| gpt2 `wiki-ar`     |       19.8 (0.97x) |          35.3 (0.91x) | 36.0 (0.98x) |
+| gpt2 `wiki-ru`     |       19.6 (0.91x) |          37.5 (0.92x) | 38.6 (1.00x) |
+| gpt2 `wiki-hi`     |       25.7 (0.91x) |          49.2 (0.96x) | 50.4 (0.99x) |
+| gpt2 `wiki-sv`     |        1.5 (1.00x) |          19.9 (1.09x) | 25.2 (1.09x) |
+| gpt2 `enwik8`      |        4.6 (0.98x) |          22.5 (1.03x) | 23.6 (1.03x) |
+| cl100k `gutenberg` |        2.8 (1.00x) |          23.1 (1.05x) | 27.9 (1.09x) |
+| cl100k `wiki-zh`   |        1.4 (1.00x) |          36.2 (0.95x) | 39.8 (0.97x) |
+| cl100k `wiki-ar`   |       16.5 (1.04x) |          34.9 (1.08x) | 35.9 (1.06x) |
+| cl100k `wiki-ru`   |        9.1 (1.02x) |          31.6 (0.96x) | 34.3 (1.04x) |
+| cl100k `wiki-hi`   |        3.3 (0.97x) |          46.8 (1.04x) | 48.0 (0.99x) |
+| cl100k `wiki-sv`   |        0.6 (1.00x) |          13.1 (1.07x) | 22.8 (1.08x) |
+| cl100k `enwik8`    |        2.4 (1.00x) |          21.5 (1.05x) | 24.3 (1.03x) |
+| o200k `gutenberg`  |        1.7 (1.00x) |          20.0 (1.07x) | 27.2 (1.01x) |
+| o200k `wiki-zh`    |        0.6 (1.00x) |          32.9 (1.04x) | 36.1 (1.06x) |
+| o200k `wiki-ar`    |        6.4 (0.98x) |          29.6 (1.02x) | 32.1 (1.05x) |
+| o200k `wiki-ru`    |        2.9 (1.07x) |          25.8 (1.01x) | 30.5 (1.06x) |
+| o200k `wiki-hi`    |        1.3 (1.00x) |          46.4 (1.02x) | 50.3 (1.01x) |
+| o200k `wiki-sv`    |        0.4 (1.00x) |           9.7 (1.02x) | 22.2 (1.07x) |
+| o200k `enwik8`     |        1.6 (1.00x) |          18.8 (1.02x) | 22.8 (1.02x) |
+| llama3 `gutenberg` |        2.5 (1.04x) |          22.2 (1.07x) | 27.6 (1.01x) |
+| llama3 `wiki-zh`   |        1.1 (1.00x) |          33.9 (0.95x) | 37.3 (0.98x) |
+| llama3 `wiki-ar`   |        8.7 (1.06x) |          32.4 (1.10x) | 34.3 (1.08x) |
+| llama3 `wiki-ru`   |        4.3 (1.05x) |          28.0 (1.04x) | 31.4 (1.08x) |
+| llama3 `wiki-hi`   |        2.7 (1.00x) |          52.4 (1.06x) | 53.8 (1.05x) |
+| llama3 `wiki-sv`   |        0.5 (1.00x) |          12.0 (1.03x) | 22.4 (1.06x) |
+| llama3 `enwik8`    |        2.1 (0.95x) |          20.8 (1.04x) | 24.2 (1.05x) |
 
 ### **One long text**
 
-`encode_parallel()` runs at 1.41 to 1.85 times 2.0.0's rate at 1 worker and 1.13 to 1.48 at 24 workers in the second
-session, and at 1.23 to 1.68 and 1.00 to 1.31 in the first; under cl100k and Llama 3 on enwik9 2.0.0 has no figure to
+`encode_parallel()` runs at 1.40 to 1.97 times 2.0.0's rate at 1 worker and 1.00 to 1.30 at 24 workers in the second
+session, and at 1.35 to 1.80 and 1.09 to 1.34 in the first; under cl100k and Llama 3 on enwik9 2.0.0 has no figure to
 compare.
 
 `encode_parallel()` at 24 workers, MiB/s:
 
-| Tokenizer, corpus  | 2.0.0        | 3.0.0                |
-|--------------------|-------------:|---------------------:|
-| gpt2 `gutenberg`   | 683.5, 661.6 | 735.3, 749.9 (1.13x) |
-| gpt2 `enwik8`      | 616.5, 574.5 | 697.3, 695.0 (1.21x) |
-| gpt2 `enwik9`      | 512.4, 469.3 | 672.8, 694.7 (1.48x) |
-| cl100k `gutenberg` | 796.2, 737.1 | 810.0, 860.7 (1.17x) |
-| cl100k `enwik8`    | 675.1, 624.5 | 677.7, 734.3 (1.18x) |
-| cl100k `enwik9`    |              |         696.8, 677.4 |
-| o200k `gutenberg`  | 778.4, 737.5 | 891.0, 868.3 (1.18x) |
-| o200k `enwik8`     | 609.3, 586.3 | 698.6, 722.6 (1.23x) |
-| o200k `enwik9`     | 589.2, 579.3 | 733.8, 690.4 (1.19x) |
-| llama3 `gutenberg` | 786.3, 723.7 | 796.1, 830.6 (1.15x) |
-| llama3 `enwik8`    | 679.6, 607.0 | 725.1, 745.4 (1.23x) |
-| llama3 `enwik9`    |              |         714.7, 753.0 |
+| Tokenizer, corpus  | 2.0.0        | 3.0.0                 |
+|--------------------|-------------:|----------------------:|
+| gpt2 `gutenberg`   | 524.2, 671.0 |  630.2, 784.5 (1.17x) |
+| gpt2 `enwik8`      | 500.2, 639.6 |  653.4, 745.0 (1.16x) |
+| gpt2 `enwik9`      | 501.6, 524.8 |  674.6, 661.3 (1.26x) |
+| cl100k `gutenberg` | 630.5, 848.9 | 772.3, 1027.2 (1.21x) |
+| cl100k `enwik8`    | 598.5, 696.2 |  673.4, 795.8 (1.14x) |
+| cl100k `enwik9`    |              |          712.3, 770.7 |
+| o200k `gutenberg`  | 576.3, 742.0 |  753.3, 964.2 (1.30x) |
+| o200k `enwik8`     | 584.2, 620.2 |  650.9, 753.7 (1.22x) |
+| o200k `enwik9`     | 610.0, 620.1 |  734.8, 770.9 (1.24x) |
+| llama3 `gutenberg` | 612.3, 819.8 |  785.2, 821.3 (1.00x) |
+| llama3 `enwik8`    | 622.6, 669.5 |  680.3, 779.1 (1.16x) |
+| llama3 `enwik9`    |              |          743.0, 764.2 |
 
 `encode_parallel()` at each worker count, 3.0.0's median MiB/s in the last session with its gain over 2.0.0 there:
 
-| Tokenizer, corpus  | 1             | 2             | 4             | 8             | 12            | 16            | 24            |
-|--------------------|--------------:|--------------:|--------------:|--------------:|--------------:|--------------:|--------------:|
-| gpt2 `gutenberg`   | 111.6 (1.66x) | 190.6 (1.49x) | 329.7 (1.35x) | 503.8 (1.21x) | 569.2 (1.21x) | 656.6 (1.20x) | 749.9 (1.13x) |
-| gpt2 `enwik8`      |  89.4 (1.85x) | 160.7 (1.69x) | 284.6 (1.55x) | 477.2 (1.45x) | 526.6 (1.32x) | 596.3 (1.22x) | 695.0 (1.21x) |
-| gpt2 `enwik9`      |  87.3 (1.73x) | 158.3 (1.67x) | 273.7 (1.52x) | 414.4 (1.37x) | 499.1 (1.33x) | 560.0 (1.33x) | 694.7 (1.48x) |
-| cl100k `gutenberg` | 104.5 (1.44x) | 188.0 (1.34x) | 338.2 (1.31x) | 524.2 (1.21x) | 620.5 (1.20x) | 762.7 (1.23x) | 860.7 (1.17x) |
-| cl100k `enwik8`    |  77.4 (1.41x) | 142.3 (1.40x) | 265.7 (1.31x) | 438.9 (1.18x) | 520.8 (1.16x) | 591.0 (1.12x) | 734.3 (1.18x) |
-| cl100k `enwik9`    |          85.7 |         164.7 |         277.2 |         438.1 |         527.2 |         572.8 |         677.4 |
-| o200k `gutenberg`  | 100.2 (1.46x) | 176.1 (1.32x) | 319.2 (1.33x) | 489.5 (1.21x) | 591.6 (1.24x) | 688.7 (1.19x) | 868.3 (1.18x) |
-| o200k `enwik8`     |  75.4 (1.51x) | 138.7 (1.44x) | 255.1 (1.39x) | 452.1 (1.43x) | 501.9 (1.25x) | 584.4 (1.21x) | 722.6 (1.23x) |
-| o200k `enwik9`     |  78.7 (1.50x) | 153.0 (1.49x) | 271.5 (1.43x) | 397.2 (1.17x) | 507.3 (1.23x) | 616.8 (1.29x) | 690.4 (1.19x) |
-| llama3 `gutenberg` | 103.6 (1.44x) | 185.1 (1.32x) | 332.4 (1.28x) | 524.0 (1.28x) | 611.0 (1.18x) | 701.7 (1.19x) | 830.6 (1.15x) |
-| llama3 `enwik8`    |  80.9 (1.51x) | 147.7 (1.44x) | 271.8 (1.33x) | 439.9 (1.34x) | 535.4 (1.26x) | 618.9 (1.23x) | 745.4 (1.23x) |
-| llama3 `enwik9`    |          85.2 |         163.6 |         283.8 |         429.3 |         529.0 |         581.6 |         753.0 |
+| Tokenizer, corpus  | 1             | 2             | 4             | 8             | 12            | 16            | 24             |
+|--------------------|--------------:|--------------:|--------------:|--------------:|--------------:|--------------:|---------------:|
+| gpt2 `gutenberg`   | 117.2 (1.69x) | 201.6 (1.48x) | 346.7 (1.36x) | 542.9 (1.23x) | 598.8 (1.23x) | 686.5 (1.20x) |  784.5 (1.17x) |
+| gpt2 `enwik8`      |  97.3 (1.97x) | 168.0 (1.67x) | 306.3 (1.54x) | 476.5 (1.28x) | 564.7 (1.27x) | 652.7 (1.24x) |  745.0 (1.16x) |
+| gpt2 `enwik9`      |  93.0 (1.78x) | 167.0 (1.70x) | 302.2 (1.59x) | 445.0 (1.35x) | 573.7 (1.40x) | 577.7 (1.18x) |  661.3 (1.26x) |
+| cl100k `gutenberg` | 112.7 (1.42x) | 207.9 (1.36x) | 359.8 (1.26x) | 592.4 (1.25x) | 691.7 (1.21x) | 808.7 (1.17x) | 1027.2 (1.21x) |
+| cl100k `enwik8`    |  83.8 (1.40x) | 153.0 (1.34x) | 280.3 (1.31x) | 458.0 (1.21x) | 536.8 (1.12x) | 648.0 (1.13x) |  795.8 (1.14x) |
+| cl100k `enwik9`    |          93.3 |         172.9 |         304.4 |         468.0 |         554.3 |         627.0 |          770.7 |
+| o200k `gutenberg`  | 109.3 (1.45x) | 194.3 (1.33x) | 346.1 (1.26x) | 517.7 (1.18x) | 657.1 (1.20x) | 772.8 (1.18x) |  964.2 (1.30x) |
+| o200k `enwik8`     |  80.4 (1.46x) | 146.7 (1.40x) | 275.1 (1.34x) | 476.0 (1.32x) | 531.2 (1.20x) | 618.1 (1.19x) |  753.7 (1.22x) |
+| o200k `enwik9`     |  86.0 (1.50x) | 165.5 (1.52x) | 287.8 (1.42x) | 433.7 (1.21x) | 549.7 (1.22x) | 654.9 (1.27x) |  770.9 (1.24x) |
+| llama3 `gutenberg` | 113.8 (1.47x) | 204.5 (1.40x) | 361.5 (1.30x) | 561.6 (1.25x) | 680.3 (1.18x) | 810.8 (1.20x) |  821.3 (1.00x) |
+| llama3 `enwik8`    |  83.4 (1.41x) | 155.9 (1.37x) | 290.1 (1.28x) | 480.8 (1.21x) | 554.8 (1.15x) | 665.6 (1.16x) |  779.1 (1.16x) |
+| llama3 `enwik9`    |          90.9 |         172.8 |         294.4 |         473.0 |         565.0 |         635.2 |          764.2 |
 
 ## **Reproducing**
 
