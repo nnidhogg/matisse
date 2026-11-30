@@ -1,5 +1,5 @@
-# written by matisse-validate from the repository's root with --tiktoken gpt2 tools/validate/tests/data/bytes.tiktoken --input tools/validate/tests/data/sample.txt; regenerate with it, never by hand
-== tools/validate/tests/data/bytes.tiktoken
+# written by matisse-audit from the repository's root with --tiktoken gpt2 tools/audit/tests/data/bytes.tiktoken --input tools/audit/tests/data/sample.txt; regenerate with it, never by hand
+== tools/audit/tests/data/bytes.tiktoken
 -- tokenizer gpt2: 256 tokens, 1 special token
 verdict                     windows certify a cut: 257085 under the factorization certificate and 490357 under the policy certificate, up to width 5
 factorization windows       257085: 87 at width 2, 1218 at width 3, 17052 at width 4, 238728 at width 5
@@ -25,7 +25,7 @@ policy context              2 code points read past the cut
                             1 fails at cut 1 of "\t !", boundaries 1
 boundary gap                unbounded: "\t" repeats with no boundary
 
-certified-anchor supply on tools/validate/tests/data/sample.txt, 163 bytes
+certified-anchor supply on tools/audit/tests/data/sample.txt, 163 bytes
   longest piece              10 bytes, the floor no cut rule goes below
   factorization              40 anchors, 251.3 per KiB, 93.02% of the pre-token boundaries, gaps p50 4, p90 8, p99 10, max 10
   policy                     41 anchors, 257.6 per KiB, 95.35% of the pre-token boundaries, gaps p50 4, p90 8, p99 10, max 10

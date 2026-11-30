@@ -1,19 +1,19 @@
-#ifndef MATISSE_TOOLS_VALIDATE_INCLUDE_MATISSE_TOOLS_VALIDATE_MERGES_HPP
-#define MATISSE_TOOLS_VALIDATE_INCLUDE_MATISSE_TOOLS_VALIDATE_MERGES_HPP
+#ifndef MATISSE_TOOLS_AUDIT_INCLUDE_MATISSE_TOOLS_AUDIT_MERGES_HPP
+#define MATISSE_TOOLS_AUDIT_INCLUDE_MATISSE_TOOLS_AUDIT_MERGES_HPP
 
 #include <optional>
 #include <ostream>
 #include <string>
 
 #include "matisse/load/definition.hpp"
-#include "matisse/tools/validate/command_line.hpp"
+#include "matisse/tools/audit/command_line.hpp"
 
 /**
  * @file
- * @brief The run of matisse-validate on a merge table without a pre-tokenizer, run_merges(): the candidate windows
- *        drawn from the input, decided, and written as text or as the JSON document.
+ * @brief The run of matisse-audit on a merge table without a pre-tokenizer, run_merges(): the candidate windows drawn
+ *        from the input, decided, and written as text or as the JSON document.
  */
-namespace matisse::tools::validate
+namespace matisse::tools::audit
 {
 /**
  * @brief Decides the windows of a merge table without a pre-tokenizer on the candidates drawn from the input, and
@@ -29,6 +29,6 @@ namespace matisse::tools::validate
         const Options& options, const matisse::load::Definition& definition, const std::optional<std::string>& input,
         std::ostream& out);
 
-} // namespace matisse::tools::validate
+} // namespace matisse::tools::audit
 
-#endif // MATISSE_TOOLS_VALIDATE_INCLUDE_MATISSE_TOOLS_VALIDATE_MERGES_HPP
+#endif // MATISSE_TOOLS_AUDIT_INCLUDE_MATISSE_TOOLS_AUDIT_MERGES_HPP

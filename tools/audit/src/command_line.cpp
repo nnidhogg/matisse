@@ -1,4 +1,4 @@
-#include "matisse/tools/validate/command_line.hpp"
+#include "matisse/tools/audit/command_line.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -14,7 +14,7 @@
 
 #include "matisse/lookup/tokenizers.hpp"
 
-namespace matisse::tools::validate
+namespace matisse::tools::audit
 {
 namespace
 {
@@ -167,4 +167,4 @@ Options parse_options(const std::span<const std::string_view> arguments)
     return options;
 }
 
-} // namespace matisse::tools::validate
+} // namespace matisse::tools::audit

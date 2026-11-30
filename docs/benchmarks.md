@@ -69,8 +69,8 @@ gives the result every timed pass must reproduce; that pass is held to `encode()
 no cache, of the prompts with a kept cache, of `encode_parallel()` and of the batch, and every mode prints the ids line
 of `encode()`, so no figure is taken of an encoding other than the one whose ids are compared. Both programs run as
 CTest entries when `-DMATISSE_VOCAB_DIR` names the vocabulary directory, the bench for one pass of the single mode's
-rows on the validator's sample, and `-DMATISSE_CORPUS_DIR` adds the probe on the three corpora of the test strategy and
-the tokenizers' tests of the vendors' ids on every corpus the directory holds.
+rows on `matisse-audit`'s sample, and `-DMATISSE_CORPUS_DIR` adds the probe on the three corpora of the test strategy
+and the tokenizers' tests of the vendors' ids on every corpus the directory holds.
 
 The other encoders run from harnesses kept beside the corpora outside the repository, so that nothing a vendor ships
 enters it, and print rows and ids lines in the same format:

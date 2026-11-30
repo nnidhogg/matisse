@@ -665,7 +665,7 @@ void check_text(const nb::handle text)
 
 /**
  * @brief Reads a Hugging Face tokenizer.json under the tokenizer whose pattern its pre-tokenizer runs, found by the
- *        spelling the file carries among the spellings the tokenizer lists, as matisse-validate finds it.
+ *        spelling the file carries among the spellings the tokenizer lists, as matisse-audit finds it.
  * @param path The file's path.
  * @return The tokenizer's name, as lookup::tokenizer() knows it, and the definition.
  * @throws std::invalid_argument If read_tokenizer_json() refuses the file, or no tokenizer matisse describes lists the

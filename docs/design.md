@@ -62,7 +62,7 @@ anchor supply. normalize applies NFC as Hugging Face applies it, which load need
 file marks `normalized` and encode to read a text under a normalizer. encode is the runtime. Beside them every tokenizer
 is a small library of its own, gpt2, cl100k, o200k, llama3, tekken, qwen2, starcoder, deepseek_v3 and deepseek_coder,
 holding its pattern description, the pattern's spelling, its generated class tables, the vendor's special tokens for a
-file that names none, and its tests, and lookup finds the tokenizer libraries by name, for `matisse-validate` and any
+file that names none, and its tests, and lookup finds the tokenizer libraries by name, for `matisse-audit` and any
 caller choosing a tokenizer at run time.
 
 Each library is a target `matisse_<name>` with the alias `matisse::<name>`, in namespace `matisse::<name>`, and the
@@ -108,7 +108,7 @@ matisse/
     lookup/     include/matisse/lookup/    src/  tests/
   tools/
     CMakeLists.txt
-    validate/   src/  tests/  tests/data/              (the matisse-validate command line)
+    audit/      src/  tests/  tests/data/              (the matisse-audit command line)
     probes/     src/                                    (the corpus probe and the bench)
     fuzz/       include/  src/  seeds/                  (the libFuzzer harnesses)
     unicode/    generate_classes.py  generate_normalization.py
@@ -228,8 +228,8 @@ its tests, which check the lines of its universe in the shared fixtures and hold
 spelling in munch's pattern syntax. Outside the directory it is named in five places: its `add_subdirectory()` in
 libs/CMakeLists.txt, its entry in `tokenizers()` with the link in libs/lookup/CMakeLists.txt, its alias and umbrella
 link in the top-level CMakeLists.txt, its target and include directory in the install rules, and its name in
-`matisse-validate`'s usage text. Its pattern must meet the conditions of the class theorem above, which the fixtures
-hold it to. `split_verifier()` refuses a pattern that is not total and names a shortest residual no alternative matches,
+`matisse-audit`'s usage text. Its pattern must meet the conditions of the class theorem above, which the fixtures hold
+it to. `split_verifier()` refuses a pattern that is not total and names a shortest residual no alternative matches,
 which is where a wrong description shows first.
 
 ## **Classes, not code points**
@@ -447,7 +447,7 @@ first, then each inventory's windows, counted by width with six examples, and it
 truncation of every context that fails, then the boundary gap. The JSON is one object with a member per figure, class
 strings holding each byte as the code point of its value. `supply_section()` and `supply_json()` render the supply of
 both inventories on one input as munch-audit's renderings of its supply do, in supply.hpp beside the report, as
-munch-audit keeps its supply in a unit of its own. `matisse-validate` in tools/validate is the command line, modeled on
+munch-audit keeps its supply in a unit of its own. `matisse-audit` in tools/audit is the command line, modeled on
 munch-audit's, with munch-audit's exit statuses and with the supply section only under `--input`, so that runs without
 it are unchanged by it, as munch-audit's `--input` is. [usage.md](usage.md) gives its options.
 
@@ -684,7 +684,7 @@ character. GPT-NeoX's and OLMo's files on the Hugging Face Hub, among others, la
 well-formed UTF-8 holds, and Granite 3.3's lacks F1 as well, the lead byte of U+40000 to U+7FFFF. `decode(encode(text))`
 then lacks the bytes dropped.
 `tokenizer_json_spelling(path)` returns the spelling a file's pre-tokenizer runs, by the same recognition, for a caller
-that finds the tokenizer library by the file, as `matisse-validate` does through lookup.
+that finds the tokenizer library by the file, as `matisse-audit` does through lookup.
 
 load's tests hold every recognition and refusal on small files the tests write. The tokenizer libraries' tests read the
 pinned tokenizer.json files: GPT-2's under `gpt2::spelling()` holds encoder.json's tokens, `<|endoftext|>` among them,
@@ -714,7 +714,7 @@ spellings, none a prefix of another, each possessive quantifier stands where no 
 its `\s*[\r\n]` ends a run of white space at the run's last line break as Qwen2's `\s*[\r\n]+` does, and it is otherwise
 Qwen2's spelling. Each is listed with that reason and with the Python reference's fixtures of Qwen2's universe written
 again under it, its engine's regex the spelling, which are qwen2's line for line, and a spelling no library lists is
-refused, even one that segments alike. `matisse-validate` and the Python package find the tokenizer of a file by the
+refused, even one that segments alike. `matisse-audit` and the Python package find the tokenizer of a file by the
 spelling it carries among those its tokenizer lists, and qwen2's tests read a file written under each spelling.
 
 ## **A merge table without a pre-tokenizer**
@@ -771,16 +771,16 @@ every merge since every product is read, is built in 0.03 seconds and holds abou
 that size; a decision takes on average about 0.1 ms on a byte, 0.2 ms on a pair and 0.5 ms on a triple, so that the
 16,777,216 windows of three bytes would take over two hours.
 
-`matisse-validate` draws the candidates from `--input`: every byte the input holds and its most frequent pairs and
-triples, `--candidates` of each, 1,000 unless given, the most frequent first and a tie in the order of the bytes. On
-twitter.json under GPT-2's table that is 177 bytes, 1,000 pairs and 1,000 triples, of which 4, 488 and 527 certify a
-cut, decided in 0.7 seconds; of every pair and triple twitter.json holds, 4,874 and 14,383, which with its bytes are
-19,434 windows decided in 7.4 seconds, 13,597 certify. The four bytes that certify alone are the UTF-8 lead bytes 0xCB,
-0xDB, 0xE4 and 0xEA, each beginning every token that holds it, and every other byte of the input lies in some token that
-begins before it, as the e of he does. Among the pairs and triples that certify are `"e,"` and `": "` at 1 and two
-spaces at 1, which no token the encoder emits holds, the table having been learned on text GPT-2's pattern had cut.
-`render_merges()` and `merges_json()` write the windows decided, as text the certified and then the refuted ones counted
-by width with examples, and as JSON each in the order decided with its refutation or null.
+`matisse-audit` draws the candidates from `--input`: every byte the input holds and its most frequent pairs and triples,
+`--candidates` of each, 1,000 unless given, the most frequent first and a tie in the order of the bytes. On twitter.json
+under GPT-2's table that is 177 bytes, 1,000 pairs and 1,000 triples, of which 4, 488 and 527 certify a cut, decided in
+0.7 seconds; of every pair and triple twitter.json holds, 4,874 and 14,383, which with its bytes are 19,434 windows
+decided in 7.4 seconds, 13,597 certify. The four bytes that certify alone are the UTF-8 lead bytes 0xCB, 0xDB, 0xE4 and
+0xEA, each beginning every token that holds it, and every other byte of the input lies in some token that begins before
+it, as the e of he does. Among the pairs and triples that certify are `"e,"` and `": "` at 1 and two spaces at 1, which
+no token the encoder emits holds, the table having been learned on text GPT-2's pattern had cut. `render_merges()` and
+`merges_json()` write the windows decided, as text the certified and then the refuted ones counted by width with
+examples, and as JSON each in the order decided with its refutation or null.
 
 validate's tests hold every window of one to three bytes over a, b and c, under six written tables and 300 seeded ones,
 to a scan of every string over the three of up to 2L + 1 bytes, past which no refutation is needed, and on the written
@@ -1373,11 +1373,11 @@ SHA-256:
 
 The vocabulary files are not in the tree. CTest without network needs them on disk, and their own terms would have to be
 checked before they were vendored, so `MATISSE_VOCAB_DIR` names a directory holding them, each held to its digest, and
-nothing is fetched at test time. Every test program of the libraries and the validator registers with CTest whether or
-not a directory is named, and the tests in it that read the files skip when none is. The corpus probe and the bench in
-tools/probes read all four tokenizers, so they register only when the directory holds every pinned vocabulary file but
-the tokenizer.json files, which they do not read, Llama 3's rank file included. The three public tokenizer.json files
-were taken once from the Hugging Face Hub, GPT-2's from openai-community/gpt2 at commit
+nothing is fetched at test time. Every test program of the libraries and of `matisse-audit` registers with CTest whether
+or not a directory is named, and the tests in it that read the files skip when none is. The corpus probe and the bench
+in tools/probes read all four tokenizers, so they register only when the directory holds every pinned vocabulary file
+but the tokenizer.json files, which they do not read, Llama 3's rank file included. The three public tokenizer.json
+files were taken once from the Hugging Face Hub, GPT-2's from openai-community/gpt2 at commit
 607a30d783dfa663caf39e06633721c8d4cfcd7e, cl100k's from Xenova/gpt-4 at 1d9f1f1b1fae88c0e4df1dab0a397f8de6229075 and
 o200k's from Xenova/gpt-4o at 7956d98f2a83b2751a98ea7136fdf7fe6cf54e69, the files [benchmarks.md](benchmarks.md) runs
 Hugging Face tokenizers on, and Llama 3's, Meta's under the Llama 3 Community License as its rank file is, is held

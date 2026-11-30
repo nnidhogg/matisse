@@ -1,5 +1,5 @@
-#ifndef MATISSE_TOOLS_VALIDATE_INCLUDE_MATISSE_TOOLS_VALIDATE_COMMAND_LINE_HPP
-#define MATISSE_TOOLS_VALIDATE_INCLUDE_MATISSE_TOOLS_VALIDATE_COMMAND_LINE_HPP
+#ifndef MATISSE_TOOLS_AUDIT_INCLUDE_MATISSE_TOOLS_AUDIT_COMMAND_LINE_HPP
+#define MATISSE_TOOLS_AUDIT_INCLUDE_MATISSE_TOOLS_AUDIT_COMMAND_LINE_HPP
 
 #include <cstddef>
 #include <span>
@@ -10,10 +10,10 @@
 
 /**
  * @file
- * @brief The command line as matisse-validate reads it: what it asked for, Options, read by parse_options(), and how
- *        many candidates a merge table draws unless `--candidates` gives another count, default_candidates.
+ * @brief The command line as matisse-audit reads it: what it asked for, Options, read by parse_options(), and how many
+ *        candidates a merge table draws unless `--candidates` gives another count, default_candidates.
  */
-namespace matisse::tools::validate
+namespace matisse::tools::audit
 {
 /**
  * @brief How many of an input's most frequent pairs and of its most frequent triples are drawn as candidates for a
@@ -70,6 +70,6 @@ struct Options
  */
 [[nodiscard]] Options parse_options(std::span<const std::string_view> arguments);
 
-} // namespace matisse::tools::validate
+} // namespace matisse::tools::audit
 
-#endif // MATISSE_TOOLS_VALIDATE_INCLUDE_MATISSE_TOOLS_VALIDATE_COMMAND_LINE_HPP
+#endif // MATISSE_TOOLS_AUDIT_INCLUDE_MATISSE_TOOLS_AUDIT_COMMAND_LINE_HPP

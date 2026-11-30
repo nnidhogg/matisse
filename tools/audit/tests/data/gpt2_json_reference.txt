@@ -1,6 +1,6 @@
-# written by matisse-validate from the repository's root with --tiktoken gpt2 tools/validate/tests/data/bytes.tiktoken --windows 2 --input tools/validate/tests/data/sample.txt --json; regenerate with it, never by hand
+# written by matisse-audit from the repository's root with --tiktoken gpt2 tools/audit/tests/data/bytes.tiktoken --windows 2 --input tools/audit/tests/data/sample.txt --json; regenerate with it, never by hand
 {
-  "path": "tools/validate/tests/data/bytes.tiktoken",
+  "path": "tools/audit/tests/data/bytes.tiktoken",
   "tokenizer": "gpt2",
   "refused": null,
   "tokens": 256,
@@ -12,5 +12,5 @@
     "boundary_gap": "unbounded",
     "gap_lasso": {"stem": {"text": "\u0009", "boundaries": []}, "loop": {"text": "\u0009", "boundaries": []}, "suffix": {"text": "", "boundaries": []}}
   },
-  "supply": {"input": "tools/validate/tests/data/sample.txt", "bytes": 163, "longest_piece": 10, "factorization": {"anchors": 40, "per_kibibyte": 251.3, "boundary_share": 0.9302, "gap_p50": 4, "gap_p90": 8, "gap_p99": 10, "gap_max": 10}, "policy": {"anchors": 41, "per_kibibyte": 257.6, "boundary_share": 0.9535, "gap_p50": 4, "gap_p90": 8, "gap_p99": 10, "gap_max": 10}}
+  "supply": {"input": "tools/audit/tests/data/sample.txt", "bytes": 163, "longest_piece": 10, "factorization": {"anchors": 40, "per_kibibyte": 251.3, "boundary_share": 0.9302, "gap_p50": 4, "gap_p90": 8, "gap_p99": 10, "gap_max": 10}, "policy": {"anchors": 41, "per_kibibyte": 257.6, "boundary_share": 0.9535, "gap_p50": 4, "gap_p90": 8, "gap_p99": 10, "gap_max": 10}}
 }

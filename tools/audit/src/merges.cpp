@@ -1,4 +1,4 @@
-#include "matisse/tools/validate/merges.hpp"
+#include "matisse/tools/audit/merges.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -18,7 +18,7 @@
 #include "matisse/validate/merges.hpp"
 #include "matisse/validate/report.hpp"
 
-namespace matisse::tools::validate
+namespace matisse::tools::audit
 {
 namespace
 {
@@ -270,4 +270,4 @@ bool run_merges(
     return true;
 }
 
-} // namespace matisse::tools::validate
+} // namespace matisse::tools::audit

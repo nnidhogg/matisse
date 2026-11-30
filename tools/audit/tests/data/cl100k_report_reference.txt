@@ -1,5 +1,5 @@
-# written by matisse-validate from the repository's root with --tiktoken cl100k tools/validate/tests/data/bytes.tiktoken --input tools/validate/tests/data/sample.txt; regenerate with it, never by hand
-== tools/validate/tests/data/bytes.tiktoken
+# written by matisse-audit from the repository's root with --tiktoken cl100k tools/audit/tests/data/bytes.tiktoken --input tools/audit/tests/data/sample.txt; regenerate with it, never by hand
+== tools/audit/tests/data/bytes.tiktoken
 -- tokenizer cl100k: 256 tokens, 5 special tokens
 verdict                     windows certify a cut: 489328 under the factorization certificate and 1003880 under the policy certificate, up to width 5
 factorization windows       489328: 112 at width 2, 1792 at width 3, 28672 at width 4, 458752 at width 5
@@ -25,7 +25,7 @@ policy context              2 code points read past the cut
                             1 fails at cut 1 of "\t\tA", boundaries 1
 boundary gap                unbounded: "\t" repeats with no boundary
 
-certified-anchor supply on tools/validate/tests/data/sample.txt, 163 bytes
+certified-anchor supply on tools/audit/tests/data/sample.txt, 163 bytes
   longest piece              10 bytes, the floor no cut rule goes below
   factorization              34 anchors, 213.6 per KiB, 82.93% of the pre-token boundaries, gaps p50 5, p90 9, p99 12, max 12
   policy                     38 anchors, 238.7 per KiB, 92.68% of the pre-token boundaries, gaps p50 4, p90 7, p99 10, max 10

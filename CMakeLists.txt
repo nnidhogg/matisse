@@ -165,7 +165,7 @@ if (MATISSE_INSTALL)
 
     install(TARGETS ${PROJECT_NAME} matisse_normalize matisse_load matisse_pretok matisse_validate matisse_encode
             matisse_gpt2 matisse_cl100k matisse_o200k matisse_llama3 matisse_tekken matisse_qwen2 matisse_starcoder
-            matisse_deepseek_v3 matisse_deepseek_coder matisse_lookup matisse_validate_cli
+            matisse_deepseek_v3 matisse_deepseek_coder matisse_lookup matisse_audit_cli
             EXPORT matisse_targets)
 
     # matisse_load reads tokenizer.json with hopper's JSON parser, linked privately and named by no header, and a static

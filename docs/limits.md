@@ -240,7 +240,7 @@ in 1.1 seconds for GPT-2 and 2.4 for cl100k, and at width five GPT-2's policy an
 window certifies being one of them, as the report on pre-tokenizer certification proves. The windows of a width are
 every string of that length over the class symbols, 14 for GPT-2, 15 for StarCoder, 16 for cl100k, Llama 3 and Qwen2, 30
 for o200k, 13 for Tekken, 12 for DeepSeek-V3 and 10 for DeepSeek Coder, so each further symbol multiplies them, and
-`matisse-validate` takes widths two to five. The walk decides o200k to width three in 1.5 seconds, to four in 16 and to
+`matisse-audit` takes widths two to five. The walk decides o200k to width three in 1.5 seconds, to four in 16 and to
 five in 245, holding 2.9 GB. Width four adds almost no factorization anchor to width three's, 23 on munch's C++ sources
 and none on twitter.json or wiki-zh, where the policy inventory gains 20,484 on munch's C++ sources, from 97.18 to 99.28
 percent of the boundaries. o200k's tests, the corpus probe and the bench, which time the factorization inventory,
@@ -274,8 +274,8 @@ leftmost occurrence until none applies, which is the pair rule:
 - The verdicts are of the merge alone, which merges each stretch between the special tokens cut out of a text as one
   piece, and only of the windows given. A certified window certifies its cut at every occurrence inside one stretch, and
   none where a special token cut out of the text overlaps the window's occurrence. The candidates are the caller's,
-  since every window of three bytes is too many to decide at full scale, and `matisse-validate` draws every byte an
-  input holds and its most frequent pairs and triples, 1,000 of each unless `--candidates` gives another count.
+  since every window of three bytes is too many to decide at full scale, and `matisse-audit` draws every byte an input
+  holds and its most frequent pairs and triples, 1,000 of each unless `--candidates` gives another count.
 - It refuses with `std::invalid_argument` a definition under the rank rule, which carries no merge table, one with the
   whole-piece lookup, which with no pre-tokenizer would take a whole text that is a token as that one token, and an
   empty candidate, naming its index. It refuses as munch's `token_automaton()` refuses, with munch's message naming the
@@ -553,7 +553,7 @@ validated once however many encoders are built.
 `validate_merges()` builds munch's token automaton of the table once per call and decides the candidates on it, so
 decide a table's candidates in one call. On GPT-2's table of 50,000 merges the automaton has 50,001 states, is built in
 0.03 seconds and holds about 8 MB, and a decision takes on average about 0.1 ms on a byte, 0.2 ms on a pair and 0.5 ms
-on a triple. `matisse-validate` decides the 2,177 candidates it draws from twitter.json in 0.7 seconds and all 19,434
+on a triple. `matisse-audit` decides the 2,177 candidates it draws from twitter.json in 0.7 seconds and all 19,434
 windows of one to three bytes twitter.json holds in 7.4 seconds.
 
 Building an encoder builds the merge's tables once: the id of every spelling in a `Spelling_table`, the rank and product
@@ -591,10 +591,10 @@ instead of weakening them:
 - **A new pattern.** A tokenizer is added as a library of its own, its pattern described as data. `split_verifier()`
   refuses a pattern that is not total with a shortest residual no alternative matches, which is where a wrong
   description shows first, and `validate()` decides its windows.
-- **A rank file under a known pattern.** `matisse-validate FILE --tiktoken PATTERN` reports a rank file read under gpt2,
+- **A rank file under a known pattern.** `matisse-audit FILE --tiktoken PATTERN` reports a rank file read under gpt2,
   cl100k, o200k, llama3, tekken, qwen2, starcoder, deepseek_v3 or deepseek_coder, its windows and right context, and
   with `--input` the anchor supply on a text.
-- **No pre-tokenizer.** `matisse-validate FILE --input TEXT` reads a tokenizer.json whose pre-tokenizer is a ByteLevel
+- **No pre-tokenizer.** `matisse-audit FILE --input TEXT` reads a tokenizer.json whose pre-tokenizer is a ByteLevel
   without its regex and reports which windows of its merge table drawn from TEXT certify a cut, and `validate_merges()`
   decides the windows a caller names.
 

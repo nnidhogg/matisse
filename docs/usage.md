@@ -2,7 +2,7 @@
 
 How matisse is used: consuming it from CMake, loading a tokenizer's definition, choosing a tokenizer by its library or
 by name, validating its pattern, encoding a text sequentially, with a kept cache and in parallel, streaming it,
-describing a pattern of your own, and the `matisse-validate` command line. The [README](../README.md) shows one complete
+describing a pattern of your own, and the `matisse-audit` command line. The [README](../README.md) shows one complete
 program, [design.md](design.md) says why the libraries are shaped as they are, and [limits.md](limits.md) states what
 every call guarantees.
 
@@ -19,7 +19,7 @@ A tokenizer library, `matisse::gpt2`, `matisse::cl100k`, `matisse::o200k`, `mati
 it, and `matisse::encode` brings validate. `matisse::lookup` links every tokenizer library, for a choice made at run
 time, and `matisse::matisse` carries all of them. To install matisse, build it against an installed munch rather than
 the submodule, `-DMATISSE_SYSTEM_MUNCH=ON -DMATISSE_INSTALL=ON`, so the exported targets refer to munch's own installed
-package; the libraries, headers, `matisse-validate` and a package config then install under the usual prefix, and a
+package; the libraries, headers, `matisse-audit` and a package config then install under the usual prefix, and a
 consumer writes `find_package(matisse)` and links the same `matisse::` names.
 
 The build takes these options:
@@ -327,11 +327,11 @@ pretok also gives the pieces the stages are built from, for a caller that wants 
 
 ## **The command line**
 
-`matisse-validate` reports a tokenizer.json or a rank file read under a known pattern, or the windows of a merge table
+`matisse-audit` reports a tokenizer.json or a rank file read under a known pattern, or the windows of a merge table
 without a pre-tokenizer:
 
 ```
-matisse-validate [--tiktoken PATTERN] [--windows N] [--input FILE] [--candidates N] [--json] FILE
+matisse-audit [--tiktoken PATTERN] [--windows N] [--input FILE] [--candidates N] [--json] FILE
 ```
 
 `--tiktoken` names the pattern of the rank file, gpt2, cl100k, o200k, llama3, tekken, qwen2, starcoder, deepseek_v3 or

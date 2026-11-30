@@ -237,7 +237,7 @@ private:
  *        as it is where it is part of a well-formed UTF-8 sequence, the text being UTF-8, and is escaped as the code
  *        point of its value where it is not, so that the document is JSON whatever bytes a path holds.
  *
- * It serves the renderings of the report, the supply and matisse-validate, and is not part of matisse's stable surface.
+ * It serves the renderings of the report, the supply and matisse-audit, and is not part of matisse's stable surface.
  * @param text The text.
  * @return The JSON text, quotes included.
  */
@@ -246,7 +246,7 @@ private:
 /**
  * @brief Returns the ending a noun takes for a count.
  *
- * It serves the renderings of the report, the supply and matisse-validate, and is not part of matisse's stable surface.
+ * It serves the renderings of the report, the supply and matisse-audit, and is not part of matisse's stable surface.
  * @param count The count.
  * @return Nothing for one, `s` for any other.
  */

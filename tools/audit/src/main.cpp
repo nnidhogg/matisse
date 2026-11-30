@@ -15,14 +15,14 @@
 
 #include "matisse/load/definition.hpp"
 #include "matisse/lookup/tokenizers.hpp"
-#include "matisse/tools/validate/command_line.hpp"
-#include "matisse/tools/validate/merges.hpp"
+#include "matisse/tools/audit/command_line.hpp"
+#include "matisse/tools/audit/merges.hpp"
 #include "matisse/validate/report.hpp"
 #include "matisse/validate/supply.hpp"
 
-using matisse::tools::validate::Options;
-using matisse::tools::validate::parse_options;
-using matisse::tools::validate::run_merges;
+using matisse::tools::audit::Options;
+using matisse::tools::audit::parse_options;
+using matisse::tools::audit::run_merges;
 
 namespace
 {
@@ -39,12 +39,12 @@ constexpr int exit_command_error{2};
 /**
  * @brief What every diagnostic the command writes to the standard error opens with.
  */
-constexpr std::string_view diagnostic_prefix{"matisse-validate: "};
+constexpr std::string_view diagnostic_prefix{"matisse-audit: "};
 
 /**
- * @brief The usage text: the command line the validator takes, what each option does, and what each exit status means.
+ * @brief The usage text: the command line matisse-audit takes, what each option does, and what each exit status means.
  */
-constexpr std::string_view usage_text{R"(usage: matisse-validate [options] FILE
+constexpr std::string_view usage_text{R"(usage: matisse-audit [options] FILE
 
 Reads a tokenizer definition, a Hugging Face tokenizer.json or a tiktoken rank file, and reports which windows of its
 pre-tokenizer's classes certify a cut, at which origin and with which right context, under the factorization and the
@@ -372,7 +372,7 @@ void write_text(
 } // namespace
 
 /**
- * @brief Runs the validator: reads the definition, decides its report and writes it to the standard output whole, the
+ * @brief Runs the command: reads the definition, decides its report and writes it to the standard output whole, the
  *        refusal in its place when the loader refuses the definition, or a diagnostic to the standard error.
  * @param argc The argument count.
  * @param argv The arguments: the options and the definition's file, as the usage text gives them.

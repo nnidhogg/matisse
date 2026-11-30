@@ -1,17 +1,17 @@
 cmake_minimum_required(VERSION 3.20.6)
-project(matisse_validate_cli)
+project(matisse_audit_cli)
 
-# The command: matisse-validate FILE, the loaders and the validator's report behind one program.
+# The command: matisse-audit FILE, the loaders and the validator's report behind one program.
 add_executable(${PROJECT_NAME}
         src/command_line.cpp
         src/main.cpp
         src/merges.cpp
 )
 
-set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME matisse-validate)
+set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME matisse-audit)
 
 # The command line and the run on a merge table without a pre-tokenizer, their headers under
-# include/matisse/tools/validate.
+# include/matisse/tools/audit.
 target_include_directories(${PROJECT_NAME}
         PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/include
@@ -42,6 +42,6 @@ if (MATISSE_BUILD_TESTS)
     target_compile_definitions(${PROJECT_NAME}_tests
             PRIVATE
             SOURCE_DIR="${MATISSE_SOURCE_DIR}"
-            MATISSE_VALIDATE="$<TARGET_FILE:${PROJECT_NAME}>"
+            MATISSE_AUDIT="$<TARGET_FILE:${PROJECT_NAME}>"
     )
 endif ()

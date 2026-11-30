@@ -22,7 +22,7 @@
  * itself. validate_merges() builds munch::verifier::token_automaton() of the table once and decides each candidate by
  * munch::verifier::miscovering() on it, under canonical byte-pair encoding, the merge of least rank applied at its
  * leftmost occurrence until none applies, which is the pair rule. Every window of width three is too many to decide on
- * a table of GPT-2's size, so the candidates are the caller's, and matisse-validate draws them from an input.
+ * a table of GPT-2's size, so the candidates are the caller's, and matisse-audit draws them from an input.
  */
 namespace matisse::validate
 {

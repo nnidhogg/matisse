@@ -42,7 +42,7 @@ constexpr std::string_view gpt2_vocab_digest{"1ce1664773c50f3e0cc8842619a93edc46
 constexpr std::string_view twitter_digest{"30721e496a8d73cfc50658923c34eb2c0fbe15ee6835005e43ee624d8dedf200"};
 
 /**
- * @brief How many of the corpus's most frequent pairs and of its most frequent triples are drawn, as matisse-validate
+ * @brief How many of the corpus's most frequent pairs and of its most frequent triples are drawn, as matisse-audit
  *        draws them unless told.
  */
 constexpr std::size_t drawn_count{1000};
@@ -101,8 +101,8 @@ std::optional<Definition> pinned_gpt2()
 }
 
 /**
- * @brief Returns a text's windows of one width that occur most often, the most frequent first and a tie in the order
- *        of the bytes, as matisse-validate draws them.
+ * @brief Returns a text's windows of one width that occur most often, the most frequent first and a tie in the order of
+ *        the bytes, as matisse-audit draws them.
  * @param text The text.
  * @param width The windows' width.
  * @param count How many are drawn at most.

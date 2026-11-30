@@ -36,10 +36,10 @@ cl100k_base, o200k_base, Llama 3, Tekken, Qwen2, StarCoder, DeepSeek-V3 and Deep
 certified cuts and as a stream, with the vendors' special tokens cut out where they are allowed and a tokenizer.json's
 other added tokens cut out always, keeps the ids that every change of a text from a byte on leaves in place, and decodes
 ids back to bytes; validate decides each pattern's certified windows and those of a byte-level merge table without a
-pre-tokenizer, and `matisse-validate` reports them for a rank file or a tokenizer.json. The ids are held to the vendors'
-on pinned vocabularies, fixtures and corpora, with the classes of code points pinned to Unicode 16.0.0, tiktoken's
-version. How the libraries fit together and the decisions behind them are in [docs/design.md](docs/design.md), how each
-is called is in [docs/usage.md](docs/usage.md), and what every call guarantees is in [docs/limits.md](docs/limits.md).
+pre-tokenizer, and `matisse-audit` reports them for a rank file or a tokenizer.json. The ids are held to the vendors' on
+pinned vocabularies, fixtures and corpora, with the classes of code points pinned to Unicode 16.0.0, tiktoken's version.
+How the libraries fit together and the decisions behind them are in [docs/design.md](docs/design.md), how each is called
+is in [docs/usage.md](docs/usage.md), and what every call guarantees is in [docs/limits.md](docs/limits.md).
 
 ## **Libraries**
 
@@ -194,7 +194,7 @@ tokenizers.
   needs from munch, and the questions still open.
 - [docs/usage.md](docs/usage.md): consuming matisse from CMake; loading a definition; choosing a tokenizer by its
   library or by name; validating a pattern and a merge table without one; encoding sequentially, with a kept cache and
-  in parallel; streaming; describing a pattern; the `matisse-validate` command line.
+  in parallel; streaming; describing a pattern; the `matisse-audit` command line.
 - [docs/limits.md](docs/limits.md): the library's scope, what every call guarantees, and the escape hatches.
 - [docs/python.md](docs/python.md): the Python package, matisse-tokenizer: installing and building it, its tiktoken
   interface, where it refuses or differs from tiktoken, the vocabulary cache, the reports it ships, threads, its
@@ -261,7 +261,7 @@ its constructor, both `encode()`, `chunk_boundaries()`, `encode_parallel()`, `de
 `Piece_cache` with its constructor, the bounds `piece_cache_capacity` and `longest_cached_piece`, `Stream_encoder` with
 its constructor, `push()` and `finish()`, and `Prefix_keeper` with its constructor and `kept_prefix()`, which returns a
 `Kept_prefix`; each tokenizer library's `pattern()`, `spelling()` and `specials()`, and qwen2's `spellings()`; lookup's
-`Tokenizer`, `Tokenizer::spellings`, `tokenizers()` and `tokenizer()`; the `matisse-validate` command line with its JSON
+`Tokenizer`, `Tokenizer::spellings`, `tokenizers()` and `tokenizer()`; the `matisse-audit` command line with its JSON
 document, as munch puts `munch-audit` on its surface; and normalize's `nfc()` and `last_boundary()`, load's
 `Normalization` and `Definition::normalizer`, and encode's `Encoder::normalized()`. The class tables are pinned to
 Unicode 16.0.0, StarCoder's and DeepSeek Coder's `char::is_numeric` to Unicode 17.0.0, that of the wheels of Hugging
@@ -290,7 +290,10 @@ surface, `matisse/load/definition.hpp`, `matisse/pretok/pattern.hpp`, `classes.h
 `matisse/validate/report.hpp`, `supply.hpp` and `merges.hpp`, `matisse/encode/encoder.hpp`, `piece_cache.hpp`,
 `stream_encoder.hpp` and `prefix_keeper.hpp`, each tokenizer's `matisse/<name>/tokenizer.hpp`,
 `matisse/lookup/tokenizers.hpp` and `matisse/normalize/nfc.hpp`. A target is renamed or a header moved only in a major
-release, as munch's 3.0.0 moved its verifier to a library and an include path of its own.
+release, as munch's 3.0.0 moved its verifier to a library and an include path of its own. matisse's 3.0.0 renames its
+command line: the program 1.0.0 and 2.0.0 shipped as `matisse-validate` is `matisse-audit`, as munch names
+`munch-audit`, built from tools/audit by the target `matisse_audit_cli` where it was built from tools/validate by
+`matisse_validate_cli`, while the validate library keeps its name, its headers and its target `matisse::validate`.
 
 **Copies and moves.** An `Encoder` is copied and moved and never assigned to, both assignments deleted, since nothing
 changes it after construction: a copy is an encoder of its own, which refuses a piece cache made for the original. A

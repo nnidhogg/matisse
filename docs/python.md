@@ -710,8 +710,8 @@ without them.
   every window of up to three bytes, each verdict to the covering tokens Hugging Face gives every string up to the
   length past which no refutation is needed and each refutation to Hugging Face's tokens of it, and on GPT-2's pinned
   tokenizer.json with its pre-tokenizer a ByteLevel without its regex at the candidates drawn from twitter.json as
-  `matisse-validate` draws them, every certified window's cut at every occurrence in Hugging Face's encoding of the
-  whole corpus and every refutation that is UTF-8 to Hugging Face's tokens of it; on the six tables with special tokens
+  `matisse-audit` draws them, every certified window's cut at every occurrence in Hugging Face's encoding of the whole
+  corpus and every refutation that is UTF-8 to Hugging Face's tokens of it; on the six tables with special tokens
   spelled over the letters, one of them normalized, the cut of every certified window at every occurrence inside a
   stretch between the special tokens Hugging Face cuts out, both sides encoded apart to the whole text's ids; and its
   refusals, a model Hugging Face trains whose vocabulary does not hold every byte among them, and what a window decided

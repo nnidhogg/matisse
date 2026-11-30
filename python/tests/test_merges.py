@@ -42,7 +42,7 @@ MERGE_TABLE_PRE_TOKENIZER = {"type": "ByteLevel", "add_prefix_space": False, "tr
 """A ByteLevel pre-tokenizer without its regex, which splits nothing."""
 
 DRAWN = 1000
-"""How many of the corpus's most frequent pairs and of its most frequent triples are drawn, as matisse-validate draws
+"""How many of the corpus's most frequent pairs and of its most frequent triples are drawn, as matisse-audit draws
 them unless told."""
 
 
@@ -174,7 +174,7 @@ def every_string(longest: int) -> list[bytes]:
 
 def most_frequent(text: bytes, width: int, count: int) -> list[bytes]:
     """Returns a text's windows of one width that occur most often, the most frequent first and a tie in the order of
-    the bytes, as matisse-validate draws them.
+    the bytes, as matisse-audit draws them.
 
     Args:
         text: The text.

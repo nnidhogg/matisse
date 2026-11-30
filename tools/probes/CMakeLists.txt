@@ -82,13 +82,13 @@ if (MATISSE_VOCAB_DIR)
     endforeach ()
 endif ()
 
-# The bench's test is one pass of the single mode's rows on the validator's sample, for its references and its exit.
+# The bench's test is one pass of the single mode's rows on matisse-audit's sample, for its references and its exit.
 if (MATISSE_VOCAB_COMPLETE)
     add_test(NAME matisse_corpus COMMAND matisse_corpus ${MATISSE_VOCAB_DIR})
 
     add_test(NAME matisse_bench
             COMMAND matisse_bench single ${MATISSE_VOCAB_DIR} gpt2,cl100k,o200k,llama3 1
-                    ${MATISSE_SOURCE_DIR}/tools/validate/tests/data/sample.txt)
+                    ${MATISSE_SOURCE_DIR}/tools/audit/tests/data/sample.txt)
 endif ()
 
 if (MATISSE_VOCAB_COMPLETE AND MATISSE_CORPUS_DIR)

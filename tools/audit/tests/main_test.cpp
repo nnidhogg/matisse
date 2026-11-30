@@ -21,13 +21,13 @@ namespace
  * @brief The rank file the tests read, from the repository's root: the 256 single bytes at their own ranks, a
  *        definition every pattern takes.
  */
-constexpr std::string_view bytes_file{"tools/validate/tests/data/bytes.tiktoken"};
+constexpr std::string_view bytes_file{"tools/audit/tests/data/bytes.tiktoken"};
 
 /**
  * @brief The input the tests measure the supply on, from the repository's root: a few lines of words, contractions,
  *        digits, white space runs and letters beyond ASCII.
  */
-constexpr std::string_view sample_file{"tools/validate/tests/data/sample.txt"};
+constexpr std::string_view sample_file{"tools/audit/tests/data/sample.txt"};
 
 /**
  * @brief What one run of the command left behind.
@@ -100,7 +100,7 @@ std::filesystem::path scratch()
 {
     const std::string_view test{testing::UnitTest::GetInstance()->current_test_info()->name()};
 
-    const auto name{std::format("matisse-validate-{}-{}", test, ::getpid())};
+    const auto name{std::format("matisse-audit-{}-{}", test, ::getpid())};
 
     const auto dir{std::filesystem::temp_directory_path() / name};
 
@@ -132,7 +132,7 @@ std::string data(const std::string_view path)
 }
 
 /**
- * @brief Runs matisse-validate through the shell, each argument quoted so that it reaches the command as written.
+ * @brief Runs matisse-audit through the shell, each argument quoted so that it reaches the command as written.
  * @param arguments The arguments after the program's name.
  * @return The exit status and the two streams.
  */
@@ -158,7 +158,7 @@ Run run(const std::vector<std::string>& arguments)
 
     const auto dir{scratch()};
 
-    auto command{quoted(MATISSE_VALIDATE)};
+    auto command{quoted(MATISSE_AUDIT)};
 
     for (const auto& argument : arguments)
     {
@@ -201,7 +201,7 @@ Run run(const std::vector<std::string>& arguments)
  */
 std::string fixture(const std::string_view name)
 {
-    const auto path{std::format("tools/validate/tests/data/{}", name)};
+    const auto path{std::format("tools/audit/tests/data/{}", name)};
 
     const auto text{contents(data(path))};
 
@@ -220,7 +220,7 @@ void expect_command_error(const Run& ran, const std::string_view diagnostic)
 
     EXPECT_EQ(status, 2);
     EXPECT_EQ(out, "");
-    EXPECT_TRUE(err.starts_with(std::format("matisse-validate: {}\n\nusage: matisse-validate", diagnostic))) << err;
+    EXPECT_TRUE(err.starts_with(std::format("matisse-audit: {}\n\nusage: matisse-audit", diagnostic))) << err;
 }
 
 /**
@@ -412,7 +412,7 @@ TEST(Command_line_test, A_file_or_an_input_the_command_cannot_read_exits_two_wit
 
     EXPECT_EQ(missing_status, 2);
     EXPECT_EQ(missing_out, "");
-    EXPECT_EQ(missing_err, std::format("matisse-validate: cannot read {}\n", missing));
+    EXPECT_EQ(missing_err, std::format("matisse-audit: cannot read {}\n", missing));
 
     const auto absent{(dir / "absent.txt").string()};
 
@@ -420,7 +420,7 @@ TEST(Command_line_test, A_file_or_an_input_the_command_cannot_read_exits_two_wit
             run({"--tiktoken", "gpt2", data(bytes_file), "--input", absent})};
 
     EXPECT_EQ(absent_status, 2);
-    EXPECT_EQ(absent_err, std::format("matisse-validate: cannot read {}\n", absent));
+    EXPECT_EQ(absent_err, std::format("matisse-audit: cannot read {}\n", absent));
 
     const auto [malformed_status, malformed_out, malformed_err]{
             run({"--tiktoken", "gpt2", data(bytes_file), "--windows", "2", "--input", malformed})};
@@ -429,7 +429,7 @@ TEST(Command_line_test, A_file_or_an_input_the_command_cannot_read_exits_two_wit
     EXPECT_EQ(malformed_out, "");
     EXPECT_EQ(
             malformed_err,
-            std::format("matisse-validate: cannot read {}: classes_of: the text is not UTF-8 at byte 2\n", malformed));
+            std::format("matisse-audit: cannot read {}: classes_of: the text is not UTF-8 at byte 2\n", malformed));
 
     std::filesystem::remove_all(dir);
 }
