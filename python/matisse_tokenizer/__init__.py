@@ -9,7 +9,7 @@ docs/python.md in matisse's repository lists every call and where the package re
 
 # The package's one version: pyproject.toml reads it for the package's metadata, and load.py for the User-Agent, so it
 # stands before the imports.
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 from matisse_tokenizer.core import Encoding  # noqa: E402
 from matisse_tokenizer.merges import MergeWindow, Refutation, validate_merges  # noqa: E402

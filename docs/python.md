@@ -1,6 +1,6 @@
 # **Python Package**
 
-matisse-tokenizer is matisse's Python package, imported as `matisse_tokenizer`, at version 0.1.0. It puts matisse's
+matisse-tokenizer is matisse's Python package, imported as `matisse_tokenizer`, at version 0.2.0. It puts matisse's
 encoder behind tiktoken's interface for GPT-2, cl100k_base, o200k_base and Llama 3, so that a program written against
 tiktoken runs on matisse by its import, and its ids are tiktoken's, held to them by the tests below. matisse's class
 tables are pinned to Unicode 16.0.0, the version of the tables tiktoken 0.14.0's regex engine reads, so the two class
@@ -17,9 +17,7 @@ The package needs CPython 3.12 or later. A wheel is built against the stable ABI
 every later CPython on its platform; free-threaded builds of CPython are not served, since the stable ABI does not cover
 them. NumPy is needed only by the calls that return arrays, `encode_to_numpy()`, `encode_batch_to_numpy()` and
 `encode_parallel_to_numpy()`, and is the extra `numpy`. This page describes the package as this repository builds it.
-PyPI holds its release 0.1.0, built from matisse 2.0.0's code. That release has neither `Encoding.kept_prefix()` nor the
-encodings tekken, qwen2, starcoder, deepseek_v3 and deepseek_coder, and it reads a tokenizer.json as matisse 2.0.0 does;
-the package's next release brings both and this repository's reader to PyPI. The release on PyPI is installed with:
+PyPI holds its release 0.2.0, built from matisse 3.0.0's code, and installed with:
 
 ```bash
 pip install matisse-tokenizer
@@ -303,7 +301,7 @@ as for tiktoken, and `get_encoding()` still holds the file it fetches to its dig
 with the cache off, in either package. A cached file with another digest is fetched again and replaced, and in a default
 directory that cannot be written it is left as it is and the bytes fetched are read instead; a fetched file with another
 digest is refused with `ValueError`. matisse's loader reads the bytes held to the digest, which `get_encoding()` writes
-to a temporary file for it. A request carries the User-Agent `matisse-tokenizer/0.1.0` and no other header of the
+to a temporary file for it. A request carries the User-Agent `matisse-tokenizer/0.2.0` and no other header of the
 caller's.
 
 ## **Reports shipped with the package**

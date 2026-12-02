@@ -6,8 +6,8 @@ abstract: >-
   encodes text in parallel by cutting only there, with token ids byte-identical to the sequential encoding. It covers
   GPT-2, cl100k_base, o200k_base, Llama 3, Tekken, Qwen2, StarCoder, DeepSeek-V3 and DeepSeek Coder, whose pre-tokenizer
   patterns have exact verifiers, read from the vendors' files or a Hugging Face tokenizer.json, encodes a text that
-  arrives in parts as a stream, returning each id once no continuation of the text can change it, and serves tiktoken's
-  interface from Python.
+  arrives in parts as a stream, returning each id once no continuation of the text can change it, keeps the ids that
+  every change of a text from a byte on leaves in place, and serves tiktoken's interface from Python.
 keywords:
   - tokenization
   - byte-pair encoding
@@ -22,8 +22,8 @@ authors:
 repository-code: "https://github.com/nnidhogg/matisse"
 url: "https://github.com/nnidhogg/matisse"
 license: MIT
-version: 2.0.0
-date-released: "2026-11-23"
+version: 3.0.0
+date-released: "2026-12-02"
 doi: "10.5281/zenodo.23782291"
 references:
   - type: software

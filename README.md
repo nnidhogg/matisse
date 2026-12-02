@@ -30,7 +30,7 @@ tables, and the runtime with its token ids, normalizers and special-token cuts.
 
 ## **Status**
 
-The version is 2.0.0, and matisse depends on munch 3.2.0, the release its submodule is pinned to. It loads GPT-2's
+The version is 3.0.0, and matisse depends on munch 3.2.0, the release its submodule is pinned to. It loads GPT-2's
 encoder.json and vocab.bpe, tiktoken rank files and Hugging Face tokenizer.json files, and it encodes text under GPT-2,
 cl100k_base, o200k_base, Llama 3, Tekken, Qwen2, StarCoder, DeepSeek-V3 and DeepSeek Coder sequentially, in parallel at
 certified cuts and as a stream, with the vendors' special tokens cut out where they are allowed and a tokenizer.json's
@@ -180,12 +180,9 @@ target_link_libraries(first PRIVATE matisse::cl100k matisse::encode)
 matisse-tokenizer, imported as `matisse_tokenizer`, puts the encoder behind tiktoken's interface for GPT-2, cl100k_base,
 o200k_base and Llama 3, with tiktoken's ids, so that `import matisse_tokenizer as tiktoken` serves tiktoken's common
 calls, and reads a Hugging Face tokenizer.json under its pattern with Hugging Face's ids. It is built from this
-repository with `pip install .`. PyPI holds its release 0.1.0, installed with `pip install matisse-tokenizer` and built
-from matisse 2.0.0's code. That release has neither `Encoding.kept_prefix()` nor the encodings tekken, qwen2, starcoder,
-deepseek_v3 and deepseek_coder, and it reads a tokenizer.json as matisse 2.0.0 does; the package's next release brings
-both and this repository's reader to PyPI. [docs/python.md](docs/python.md) lists its calls, the places where it refuses
-or differs from tiktoken, and its measured performance beside matisse's C++ encoder, tiktoken and Hugging Face
-tokenizers.
+repository with `pip install .`. PyPI holds its release 0.2.0, installed with `pip install matisse-tokenizer` and built
+from matisse 3.0.0's code. [docs/python.md](docs/python.md) lists its calls, the places where it refuses or differs from
+tiktoken, and its measured performance beside matisse's C++ encoder, tiktoken and Hugging Face tokenizers.
 
 ## **Documentation**
 
