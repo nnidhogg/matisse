@@ -203,6 +203,8 @@ jobs:
         run: |
           uname -a
           lsb_release -a
+          nproc
+          lscpu | grep 'Model name'
 
       - name: Checkout code with submodules
         uses: actions/checkout@v7
@@ -278,11 +280,11 @@ jobs:
 
       - name: Run tests with CTest
         # The tokenizers' tests read the vocabulary files fetched above, and under the instrumented build each
-        # tokenizer's suite runs for many minutes, so the suites run four at a time, one per processor of the runner,
-        # each given an hour.
+        # tokenizer's suite runs for many minutes. Run together, the suites compete for the runner's memory and slow
+        # past any limit, so they run one at a time, as in the other jobs, each given two hours.
         run: |
           cd build
-          ctest --output-on-failure -j 4 --timeout 3600
+          ctest --output-on-failure --timeout 7200
 
       - name: Generate code coverage report
         run: |
